@@ -11,6 +11,8 @@ import { openDb, Store, type OrderRow, type TaskRow } from "./db.ts";
 import { matchOrder, ORDER_TIMEOUT_MS } from "./orders.ts";
 import { runCode } from "./sandbox.ts";
 import { TaskManager } from "./tasks.ts";
+import { errorLine, errorMessage } from "./util/errors.ts";
+import { chunk } from "./util/text.ts";
 
 const client = new Client({
   intents: [
@@ -104,13 +106,6 @@ function extractCommand(message: Message): string | null {
   return message.mentions.users.has(me.id) ? strip() : null;
 }
 
-/** Discord caps messages at 2000 characters. */
-function chunk(text: string, size = 1900): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < text.length; i += size) out.push(text.slice(i, i + size));
-  return out.length ? out : [""];
-}
-
 async function replyInChunks(message: Message, text: string, files: AttachmentBuilder[] = []): Promise<void> {
   const parts = chunk(text);
   for (const [i, part] of parts.entries()) {
@@ -144,7 +139,7 @@ async function handleCommand(message: Message, command: string, requester: Reque
       if (attachments.lines.length) context += `\nAttachments:\n${attachments.lines.join("\n")}`;
       return await runAgent(command, context, { ctx, requester, store, tasks, commandId }, attachments.blocks);
     } catch (err) {
-      return { ok: false, text: err instanceof Error ? err.message : String(err) };
+      return { ok: false, text: errorMessage(err) };
     }
   });
   await finishCommand(message, commandId, command, requester, result, pending);
@@ -166,9 +161,9 @@ async function handleOrder(message: Message, command: string, order: OrderRow, a
       console.log(`[cmd ${commandId}] order ${order.name} (args: ${JSON.stringify(args)})`);
       const run = await runCode(order.code, { ctx, discord }, { timeoutMs: ORDER_TIMEOUT_MS });
       if (run.ok) return { ok: true, text: `Order "${order.name}" cast.` };
-      return { ok: false, text: `Order "${order.name}" failed: ${run.error!.name}: ${run.error!.message}` };
+      return { ok: false, text: `Order "${order.name}" failed: ${errorLine(run.error!)}` };
     } catch (err) {
-      return { ok: false, text: err instanceof Error ? err.message : String(err) };
+      return { ok: false, text: errorMessage(err) };
     }
   });
   await finishCommand(message, commandId, command, requester, result, pending);

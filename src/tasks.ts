@@ -1,7 +1,8 @@
 import * as discord from "discord.js";
 import type { Store, TaskRow } from "./db.ts";
 import type { TaskApi } from "./ctx.ts";
-import { describeError, runCode, type RunResult } from "./sandbox.ts";
+import { runCode, type RunResult } from "./sandbox.ts";
+import { describeError, errorLine, formatError } from "./util/errors.ts";
 
 /** Enough of an EventEmitter for tests to pass a fake client. */
 export interface Emitter {
@@ -87,7 +88,7 @@ export class TaskManager implements TaskApi {
         ctx = await this.deps.restoreCtx(row);
       } catch (err) {
         const e = describeError(err);
-        this.deps.store.setTaskStatus(row.id, "error", `restore failed: ${e.name}: ${e.message}`);
+        this.deps.store.setTaskStatus(row.id, "error", `restore failed: ${errorLine(e)}`);
         failed.push({ row, error: e.message });
         continue;
       }
@@ -159,8 +160,7 @@ export class TaskManager implements TaskApi {
     const taskCtx = this.deps.prepareCtx ? this.deps.prepareCtx(ctx, row) : ctx;
     const result = await this.runAs(row, () => runCode(row.code, { ctx: taskCtx, task: running.handle, discord }));
     if (!result.ok) {
-      const e = result.error!;
-      this.stop(running, "error", `setup failed: ${e.name}: ${e.message}`);
+      this.stop(running, "error", `setup failed: ${errorLine(result.error!)}`);
     } else if (!running.stopped) {
       this.persistState(running);
     }
@@ -234,8 +234,7 @@ export class TaskManager implements TaskApi {
   }
 
   private recordFailure(r: Running, err: unknown): void {
-    const e = describeError(err);
-    const message = `${e.name}: ${e.message}`;
+    const message = formatError(err);
     console.error(`[task ${r.row.id}] ${message}`);
     r.failures++;
     if (r.failures >= MAX_CONSECUTIVE_FAILURES) {

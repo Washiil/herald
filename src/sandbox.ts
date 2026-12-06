@@ -1,4 +1,5 @@
-import { inspect } from "node:util";
+import { describeError, errorLine, type ErrorInfo } from "./util/errors.ts";
+import { show, truncate } from "./util/text.ts";
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (
   ...args: string[]
@@ -15,7 +16,7 @@ export interface RunResult {
   ok: boolean;
   value?: unknown;
   logs: string[];
-  error?: { name: string; message: string; stack?: string };
+  error?: ErrorInfo;
   timedOut?: boolean;
   ms: number;
 }
@@ -28,11 +29,6 @@ export interface RunBindings {
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_LOG_LINES = 200;
-
-export function show(value: unknown): string {
-  if (typeof value === "string") return value;
-  return inspect(value, { depth: 2, maxArrayLength: 50, maxStringLength: 2000, breakLength: 120 });
-}
 
 function captureConsole(logs: string[]) {
   const push =
@@ -58,13 +54,14 @@ export async function runCode(
 ): Promise<RunResult> {
   const started = performance.now();
   const logs = opts.logs ?? [];
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const elapsed = () => Math.round(performance.now() - started);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const fn = compile(code);
     const run = fn(bindings.ctx, bindings.task, bindings.discord, captureConsole(logs), undefined, undefined, undefined);
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new TimeoutError(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+      timer = setTimeout(() => reject(new TimeoutError(timeoutMs)), timeoutMs);
     });
     const value = await Promise.race([run, timeout]);
     return { ok: true, value, logs, ms: elapsed() };
@@ -82,24 +79,11 @@ class TimeoutError extends Error {
   }
 }
 
-export function describeError(err: unknown): { name: string; message: string; stack?: string } {
-  if (err instanceof Error) {
-    const stack = err.stack?.split("\n").slice(1, 6).join("\n");
-    const extra = "code" in err && err.code !== undefined ? ` (code ${String(err.code)})` : "";
-    return { name: err.name, message: err.message + extra, stack };
-  }
-  return { name: "Thrown", message: show(err) };
-}
-
-export function truncate(text: string, max = 4000): string {
-  return text.length <= max ? text : `${text.slice(0, max)}\n…[truncated ${text.length - max} chars]`;
-}
-
 /** Renders a run result as text for the model. */
 export function formatResult(r: RunResult): string {
   const parts: string[] = [];
   if (r.ok) parts.push(`OK in ${r.ms}ms. Return value:\n${show(r.value)}`);
-  else parts.push(`FAILED in ${r.ms}ms: ${r.error!.name}: ${r.error!.message}${r.error!.stack ? `\n${r.error!.stack}` : ""}`);
+  else parts.push(`FAILED in ${r.ms}ms: ${errorLine(r.error!)}${r.error!.stack ? `\n${r.error!.stack}` : ""}`);
   if (r.logs.length) parts.push(`Console output:\n${r.logs.join("\n")}`);
   return truncate(parts.join("\n\n"));
 }

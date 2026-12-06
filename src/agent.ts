@@ -11,6 +11,7 @@ import { invalidOrderName } from "./orders.ts";
 import type { Store } from "./db.ts";
 import { usageFields } from "./pricing.ts";
 import { compile, formatResult, runCode } from "./sandbox.ts";
+import { errorMessage } from "./util/errors.ts";
 import type { TaskManager } from "./tasks.ts";
 
 export const SYSTEM_PROMPT = `You are Herald, a Discord bot with almost no built-in features. Your monarch (the server's ruler) gives you commands in plain English, and you carry them out by writing JavaScript that runs live inside the bot process with discord.js v14. The monarch's word is law: do what was asked, with flair.
@@ -203,7 +204,7 @@ function buildTools({ ctx, store, tasks, commandId, requester }: AgentDeps) {
       try {
         compile(code);
       } catch (err) {
-        return `Not saved: the code doesn't parse: ${err instanceof Error ? err.message : String(err)}`;
+        return `Not saved: the code doesn't parse: ${errorMessage(err)}`;
       }
       store.appendCommandCode(commandId, { tool: "save_order", description: `${lower}: ${description}`, code });
       const replaced = store.saveOrder({ name: lower, description, code });

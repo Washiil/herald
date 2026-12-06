@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Attachment, Message } from "discord.js";
+import { errorMessage } from "./util/errors.ts";
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 type ImageType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
@@ -52,7 +53,7 @@ export async function collectAttachments(message: Message): Promise<CollectedAtt
         shown = "text shown to you";
       }
     } catch (err) {
-      shown = `couldn't load: ${err instanceof Error ? err.message : String(err)}`;
+      shown = `couldn't load: ${errorMessage(err)}`;
     }
     lines.push(`- ${a.name} (${type || "unknown type"}, ${Math.ceil(a.size / 1024)} KB, from ${from}; ${shown}) url: ${a.url}`);
   }
