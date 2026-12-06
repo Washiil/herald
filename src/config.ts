@@ -10,11 +10,13 @@ function required(name: string): string {
   return value;
 }
 
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+
 export const config = {
   discordToken: () => required("DISCORD_TOKEN"),
   monarchId: () => required("MONARCH_ID"),
   model: process.env.HERALD_MODEL || "claude-opus-5-5",
-  effort: (process.env.HERALD_EFFORT || "medium") as "low" | "medium" | "high" | "xhigh" | "max",
+  effort: (process.env.HERALD_EFFORT || "medium") as Effort,
   dbPath: resolve(ROOT, process.env.HERALD_DB || "herald.db"),
   safeMode: process.env.HERALD_SAFE_MODE === "1",
   /** The server that DM decrees act on. Optional when Herald is in a single server. */

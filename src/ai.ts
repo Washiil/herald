@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { config } from "./config.ts";
-import type { UsageLike } from "./pricing.ts";
+import { config, type Effort } from "./config.ts";
+import type { UsageCallback } from "./usage.ts";
 
 /** Resolves credentials from ANTHROPIC_API_KEY or an `ant auth login` profile. */
 export const anthropic = new Anthropic();
@@ -14,10 +14,16 @@ export const FALLBACK = {
 export interface AskOptions {
   system?: string;
   maxTokens?: number;
-  effort?: "low" | "medium" | "high";
+  effort?: Extract<Effort, "low" | "medium" | "high">;
 }
 
-export type UsageCallback = (model: string, usage: UsageLike) => void;
+/** The text of a Claude response, with tool calls and other blocks left out. */
+export function textOf(message: { content: Anthropic.Beta.BetaContentBlock[] }): string {
+  return message.content
+    .flatMap((b) => (b.type === "text" ? [b.text] : []))
+    .join("")
+    .trim();
+}
 
 /** One plain-text Claude call with no tools. Used by generated code for heckles, summaries, etc. */
 export async function ask(prompt: string, opts: AskOptions = {}, onUsage?: UsageCallback): Promise<string> {
@@ -33,8 +39,5 @@ export async function ask(prompt: string, opts: AskOptions = {}, onUsage?: Usage
   if (response.stop_reason === "refusal") {
     throw new Error(`Claude declined (${response.stop_details?.category ?? "unknown"})`);
   }
-  return response.content
-    .flatMap((b) => (b.type === "text" ? [b.text] : []))
-    .join("")
-    .trim();
+  return textOf(response);
 }

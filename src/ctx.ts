@@ -4,7 +4,7 @@ import type { Database } from "bun:sqlite";
 import { ask, type AskOptions } from "./ai.ts";
 import { CourtierForbiddenError, courtierDb, type Requester } from "./court.ts";
 import type { Store } from "./db.ts";
-import { usageFields } from "./pricing.ts";
+import { usageRecorder, type Attribution } from "./usage.ts";
 
 export interface TaskApi {
   list(): { id: string; description: string }[];
@@ -49,15 +49,10 @@ export interface CtxInput {
   attribution?: Attribution;
 }
 
-export interface Attribution {
-  commandId?: number | null;
-  taskId?: string | null;
-}
-
 /** A ctx.ai that records its token usage against `attribution`. */
 export function trackedAi(store: Store, attribution: Attribution): HeraldCtx["ai"] {
-  return (prompt, opts) =>
-    ask(prompt, opts, (model, usage) => store.recordUsage({ source: "ai", ...attribution, ...usageFields(model, usage) }));
+  const onUsage = usageRecorder(store, "ai", attribution);
+  return (prompt, opts) => ask(prompt, opts, onUsage);
 }
 
 /** The same ctx, with ctx.ai spend charged to a task instead of the decree that created it. */

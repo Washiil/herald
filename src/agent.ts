@@ -3,14 +3,14 @@ import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { Guild, Message } from "discord.js";
 import * as discord from "discord.js";
 import { z } from "zod";
-import { anthropic, FALLBACK } from "./ai.ts";
+import { anthropic, FALLBACK, textOf } from "./ai.ts";
 import { config } from "./config.ts";
 import type { Requester } from "./court.ts";
 import type { HeraldCtx } from "./ctx.ts";
 import { invalidOrderName } from "./orders.ts";
 import type { Store } from "./db.ts";
-import { usageFields } from "./pricing.ts";
 import { compile, formatResult, runCode } from "./sandbox.ts";
+import { usageRecorder } from "./usage.ts";
 import { errorMessage } from "./util/errors.ts";
 import type { TaskManager } from "./tasks.ts";
 
@@ -322,16 +322,14 @@ export async function runAgent(
       ],
     });
     // Iterate rather than runUntilDone() so every turn's token usage gets recorded.
+    const recordUsage = usageRecorder(deps.store, "decree", { commandId: deps.commandId });
     let final: Anthropic.Beta.BetaMessage | undefined;
     for await (const message of runner) {
-      deps.store.recordUsage({ source: "decree", commandId: deps.commandId, ...usageFields(message.model, message.usage) });
+      recordUsage(message.model, message.usage);
       final = message;
     }
     if (!final) return { ok: false, text: "Claude returned nothing." };
-    const text = final.content
-      .flatMap((b) => (b.type === "text" ? [b.text] : []))
-      .join("")
-      .trim();
+    const text = textOf(final);
 
     if (final.stop_reason === "refusal") {
       return { ok: false, text: `The herald declines this decree (${final.stop_details?.category ?? "policy"}).` };
