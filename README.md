@@ -20,26 +20,38 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 - **One-shot decrees** (`run_code`): Claude writes a snippet, Herald runs it and shows Claude the result or error, and Claude retries until it's done. Up to 8 rounds per decree.
 - **Ongoing decrees** (`create_task`): anything that reacts to future events or happens later becomes a *task*. A task is a setup script stored in SQLite and run again on every boot. It registers listeners and timers through `task.on`, `task.every` and `task.at`, and keeps its progress in `task.state`. Tasks therefore **survive restarts**: a "delete the next 10" task that has already deleted 4 deletes exactly 6 more after a restart.
 - **Memory**: generated code gets `ctx.db` (SQLite) and `ctx.kv`, so decrees can build on each other (tallies, quotes, scores). Its own tables use the `x_` prefix.
-- Generated code also gets helpers: `ctx.findMember`, `ctx.ai` (a tool-less Claude call for heckles and summaries) and `ctx.fetchMessages`. The full list is in the system prompt in `src/agent.ts`.
+- Generated code also gets helpers: `ctx.findMember`, `ctx.ai` (a tool-less Claude call for heckles and summaries) and `ctx.fetchMessages`. The full list is in the system prompt in `src/agent/prompt.ts`.
 - **Attachments**: images, PDFs and small text files on a decree, or on the message it replies to, are shown to Claude, and every attachment's URL is passed to the code, so "make this the server icon" works.
 - **Orders**: saved, reusable commands. The monarch makes one in plain English ("make an order called roll-call that pings everyone online"), and Claude writes and saves the code. After that, `@herald roll-call` runs the saved code directly with **no Claude call to plan it**, so it's instant and does the same thing every time. Words after the name are passed to it as `ctx.args`. A `summary` order is included: `summary` covers this channel for the last 3 hours, and `summary general 6` picks a channel and number of hours (max 48). It works from DMs too.
 - **The court**: the monarch can appoint courtiers (`add Z to the court`), stored by user ID. Courtiers can give decrees and cast orders, but only mild ones, and the bot itself enforces this, not just the instructions to Claude. While a courtier's decree, order or task runs, every Discord API call is checked against an allowlist. Allowed: reading, posting, replying, reacting, threads, DMs, **nicknames, timeouts and voice actions** (server mute, deafen, move, disconnect). A member edit gets through only if it changes nothing but those. Refused: kicks, bans, deletes, roles, channel or server edits, **Herald's own nickname**, and **anything aimed at the monarch**. Courtiers also get a read-only kv store and no access to Herald's own tables, and they can cancel only their own tasks. Removing a courtier cancels their tasks.
 - **Cost tracking**: every Claude call (decrees, plus `ctx.ai` calls made by decrees, tasks and orders) is logged with its token counts and an estimated cost. `cost` shows the totals and the most expensive items, and `history` shows each decree's cost.
 - **Quiet by design**: Herald never chats in the channel about its work. Your decree gets ⏳ while it runs, then ✅ on success or ❌ on failure, and failures are explained to you **by DM**. Anything a decree is *meant* to say in the channel (a summary, an answer, a heckle) is posted by the generated code itself.
 
-| File | Role |
+| Path | Role |
 |---|---|
-| `src/index.ts` | Discord client, monarch gate, boot-time task restore |
-| `src/agent.ts` | System prompt, tools, Claude tool-runner loop |
+| `src/index.ts` | Entry point: wires the client, store and handlers together, then logs in |
+| `src/bot/` | Discord side: client setup (`client.ts`), shared state and lookups (`herald.ts`), message routing (`router.ts`), the decree and order lifecycle (`decrees.ts`), DMs (`notify.ts`), boot-time task restore (`boot.ts`) |
+| `src/agent/` | Claude: system prompt (`prompt.ts`), context block (`context.ts`), tool-runner loop (`run.ts`), and one module per group of tools (`tools/`) |
+| `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` |
+| `src/court/` | Requesters and permissions (`requester.ts`), the courtier Discord API allowlist (`rest-guard.ts`) and SQL checks (`sql-guard.ts`) |
+| `src/orders/` | Order names and casting (`names.ts`), plus the built-in `summary` order (`summary.ts`) |
+| `src/db/` | Row types (`schema.ts`), migrations (`migrations.ts`) and the typed `Store` (`store.ts`) |
+| `src/discord/` | Discord helpers: member lookup (`members.ts`), message paging and chunked sends (`messages.ts`) |
 | `src/tasks.ts` | Persistent task runtime |
 | `src/sandbox.ts` | Runs generated code and captures its output and errors |
 | `src/ctx.ts` | The `ctx` object handed to generated code |
-| `src/db.ts` | SQLite schema, migrations, store |
-| `src/builtins.ts` | Commands that skip the AI |
-| `src/court.ts` | Courtier guard: Discord API allowlist and SQL checks |
-| `src/orders.ts` | Order names and casting, plus the built-in `summary` order |
-| `src/attachments.ts` | Turns attachments into content Claude can see |
-| `src/pricing.ts` | Per-model token prices and cost estimates |
+| `src/attachments.ts` | Turns attachments into content Claude can see (one reader per kind) |
+| `src/ai.ts`, `src/usage.ts`, `src/pricing.ts` | Tool-less Claude calls, usage recording, and per-model token prices |
+| `src/util/` | Shared text and error helpers |
+
+### Where to add things
+
+- **A built-in command**: add a `Builtin` (a pattern, optional `monarchOnly`, and `run`) to the topic module in `src/builtins/`, or a new module listed in `src/builtins/index.ts`. Add its first word to `RESERVED_NAMES` in `src/orders/names.ts`, and mention it in the help text.
+- **A tool for Claude**: add a `ToolDef` in `src/agent/tools/`, list it in `src/agent/tools/index.ts` (set `monarchOnly` if courtiers mustn't have it), and describe it in `src/agent/prompt.ts`.
+- **Something generated code can use**: add it to `HeraldCtx` in `src/ctx.ts` (and restrict it in `restrictForCourtier` if needed), then document it in the system prompt.
+- **A courtier power**: add the Discord route to `COURTIER_ALLOWED` (or the member field to `COURTIER_MEMBER_FIELDS`) in `src/court/rest-guard.ts`.
+- **An attachment kind Claude can see**: add an entry to `READERS` in `src/attachments.ts`.
+- **A schema change**: append a migration to `src/db/migrations.ts` (never edit a shipped one), update `src/db/schema.ts`, and add `Store` methods.
 
 ## Talking to Herald by DM
 
@@ -96,7 +108,7 @@ Herald only makes outbound connections, so it needs no open port. Allow DMs from
 ## Development
 
 ```sh
-bun test            # sandbox, db, tasks, court guard, orders, attachments, built-ins
+bun test            # sandbox, db, tasks, court guard, orders, attachments, built-ins, routing
 bun run typecheck
 ```
 
