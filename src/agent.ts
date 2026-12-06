@@ -7,7 +7,7 @@ import { anthropic, FALLBACK, textOf } from "./ai.ts";
 import { config } from "./config.ts";
 import { cancelPermission, isCourtier, isMonarch, type Requester } from "./court/index.ts";
 import type { HeraldCtx } from "./ctx.ts";
-import { invalidOrderName } from "./orders.ts";
+import { invalidOrderName } from "./orders/index.ts";
 import type { Store } from "./db/index.ts";
 import { decreeSnippets, formatSnippets } from "./decree-code.ts";
 import { compile, formatResult, runCode } from "./sandbox.ts";

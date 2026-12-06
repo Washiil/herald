@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { Collection } from "discord.js";
-import { openDb, migrate, Store } from "./db/index.ts";
-import { invalidOrderName, matchOrder, SUMMARY_ORDER } from "./orders.ts";
-import { runCode } from "./sandbox.ts";
+import { openDb, migrate, Store } from "../db/index.ts";
+import { invalidOrderName, matchOrder, SUMMARY_ORDER } from "./index.ts";
+import { runCode } from "../sandbox.ts";
 
 test("order names are one lowercase word and not a built-in", () => {
   expect(invalidOrderName("summary")).toBeNull();

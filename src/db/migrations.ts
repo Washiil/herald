@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { SUMMARY_ORDER } from "../orders.ts";
+import { SUMMARY_ORDER } from "../orders/summary.ts";
 
 /** Each entry upgrades the schema by one version; never edit a shipped entry, append a new one. */
 /** A schema step: SQL to run, or a function for data changes. */
