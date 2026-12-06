@@ -1,0 +1,54 @@
+import type { Store } from "./db.ts";
+import type { TaskManager } from "./tasks.ts";
+
+export interface BuiltinReply {
+  text: string;
+  /** Long output is sent as a file attachment with this name instead of inline. */
+  file?: { name: string; content: string };
+}
+
+const HELP = `**Herald** obeys the monarch's plain-English decrees. Built-in commands (no AI):
+- \`tasks\`: list active tasks
+- \`stop <task id>\` or \`stop all\`: cancel tasks
+- \`code [command #]\`: show the code a command ran (default: the latest)
+- \`history\`: the last 10 commands
+Anything else is a decree.`;
+
+/** Handles commands that bypass the AI. Returns null if `command` is a decree for the AI. */
+export function handleBuiltin(command: string, store: Store, tasks: TaskManager): BuiltinReply | null {
+  const c = command.trim();
+  let m: RegExpMatchArray | null;
+
+  if (/^help$/i.test(c)) return { text: HELP };
+
+  if (/^tasks$/i.test(c)) {
+    const list = tasks.list();
+    return { text: list.length ? `**Active tasks**\n${list.map((t) => `\`${t.id}\` ${t.description}`).join("\n")}` : "No tasks are active, my liege." };
+  }
+
+  if ((m = c.match(/^stop\s+(all|t[a-z0-9]{4})$/i))) {
+    const target = m[1]!.toLowerCase();
+    if (target === "all") return { text: `Cancelled ${tasks.cancelAll()} task(s).` };
+    return { text: tasks.cancel(target) ? `Task \`${target}\` cancelled.` : `No active task \`${target}\`.` };
+  }
+
+  if ((m = c.match(/^code(?:\s+#?(\d+))?$/i))) {
+    const row = m[1] ? store.getCommand(Number(m[1])) : store.recentCommands(50).find((r) => r.code !== "[]");
+    if (!row) return { text: "No such command." };
+    const snippets = JSON.parse(row.code) as { tool: string; description: string; code: string }[];
+    if (!snippets.length) return { text: `Command #${row.id} ran no code.` };
+    const body = snippets.map((s, i) => `// ${i + 1}. ${s.tool}: ${s.description}\n${s.code}`).join("\n\n");
+    const header = `Command #${row.id}: "${row.text}"`;
+    if (body.length > 1800) return { text: header, file: { name: `command-${row.id}.js`, content: body } };
+    return { text: `${header}\n\`\`\`js\n${body}\n\`\`\`` };
+  }
+
+  if (/^history$/i.test(c)) {
+    const rows = store.recentCommands(10);
+    if (!rows.length) return { text: "No decrees yet." };
+    const icon = { ok: "✅", error: "❌", running: "⏳" } as const;
+    return { text: rows.map((r) => `${icon[r.status]} #${r.id} <t:${Math.floor(r.at / 1000)}:R> ${r.text.slice(0, 80)}`).join("\n") };
+  }
+
+  return null;
+}

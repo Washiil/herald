@@ -1,5 +1,6 @@
-import { Client, Events, GatewayIntentBits, Partials, type Message } from "discord.js";
+import { AttachmentBuilder, Client, Events, GatewayIntentBits, Partials, type Message } from "discord.js";
 import { describeContext, runAgent } from "./agent.ts";
+import { handleBuiltin } from "./builtins.ts";
 import { config } from "./config.ts";
 import { buildCtx } from "./ctx.ts";
 import { openDb, Store, type TaskRow } from "./db.ts";
@@ -84,7 +85,13 @@ client.on(Events.MessageCreate, async (message) => {
   if (command === null) return;
   if (message.author.id !== MONARCH_ID) return; // only the monarch may command the herald
   if (!command) {
-    await message.reply("Yes, my liege?");
+    await message.reply("Yes, my liege? (say `help` for my built-in commands)");
+    return;
+  }
+  const builtin = handleBuiltin(command, store, tasks);
+  if (builtin) {
+    const files = builtin.file ? [new AttachmentBuilder(Buffer.from(builtin.file.content), { name: builtin.file.name })] : [];
+    await message.reply({ content: builtin.text.slice(0, 2000), files, allowedMentions: { repliedUser: false } });
     return;
   }
   await handleCommand(message, command);
