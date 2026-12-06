@@ -1,6 +1,12 @@
+import "./env.ts";
+import { resolve } from "node:path";
+
+/** The herald/ directory, so relative paths don't depend on where the bot is started. */
+const ROOT = resolve(import.meta.dir, "..");
+
 function required(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`Missing required env var ${name} (see .env.example)`);
+  if (!value) throw new Error(`Missing required env var ${name}: set it in herald/.env (see .env.example)`);
   return value;
 }
 
@@ -9,6 +15,6 @@ export const config = {
   monarchId: () => required("MONARCH_ID"),
   model: process.env.HERALD_MODEL || "claude-opus-5-5",
   effort: (process.env.HERALD_EFFORT || "medium") as "low" | "medium" | "high" | "xhigh" | "max",
-  dbPath: process.env.HERALD_DB || "herald.db",
+  dbPath: resolve(ROOT, process.env.HERALD_DB || "herald.db"),
   safeMode: process.env.HERALD_SAFE_MODE === "1",
 };

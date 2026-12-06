@@ -1,3 +1,4 @@
+import "./env.ts"; // must run before anything reads process.env
 import { AttachmentBuilder, Client, Events, GatewayIntentBits, Partials, type Message } from "discord.js";
 import { describeContext, runAgent } from "./agent.ts";
 import { handleBuiltin } from "./builtins.ts";
