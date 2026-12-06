@@ -59,6 +59,7 @@ The monarch may also command you by DM. Then ctx.channel and ctx.message are the
 - await ctx.sleep(ms).
 - ctx.tasks.list() / ctx.tasks.cancel(id): the active tasks.
 - ctx.db: a bun:sqlite Database (db.query(sql).all(...params), .get(), .run(); db.exec(sql)). ctx.kv.get(key) / ctx.kv.set(key, value) / ctx.kv.delete(key): a JSON key-value store. Both persist across restarts.
+- Attachments: images, PDFs and small text files on the command (or on the message it replies to) are shown to you, and every attachment is listed in the context with its URL. Code can use the URLs directly, e.g. await ctx.guild.setIcon(url), await ctx.channel.send({ files: [url] }), or fetch(url). ctx.message.attachments holds the command's own.
 - console.log: captured and shown to you.
 - process, Bun and require are not available.
 
@@ -194,7 +195,16 @@ export function describeContext(
   return lines.join("\n");
 }
 
-export async function runAgent(command: string, context: string, deps: AgentDeps): Promise<AgentResult> {
+/**
+ * Runs a decree through Claude. `attachments` are extra content blocks (images, PDFs, text files)
+ * placed before the command text.
+ */
+export async function runAgent(
+  command: string,
+  context: string,
+  deps: AgentDeps,
+  attachments: Anthropic.Beta.BetaContentBlockParam[] = [],
+): Promise<AgentResult> {
   try {
     const runner = anthropic.beta.messages.toolRunner({
       ...FALLBACK,
@@ -205,7 +215,12 @@ export async function runAgent(command: string, context: string, deps: AgentDeps
       cache_control: { type: "ephemeral" },
       system: SYSTEM_PROMPT,
       tools: buildTools(deps),
-      messages: [{ role: "user", content: `<context>\n${context}\n</context>\n\nCommand from the monarch: ${command}` }],
+      messages: [
+        {
+          role: "user",
+          content: [...attachments, { type: "text", text: `<context>\n${context}\n</context>\n\nCommand from the monarch: ${command}` }],
+        },
+      ],
     });
     // Iterate rather than runUntilDone() so every turn's token usage gets recorded.
     let final: Anthropic.Beta.BetaMessage | undefined;

@@ -1,6 +1,7 @@
 import "./env.ts"; // must run before anything reads process.env
 import { AttachmentBuilder, Client, Events, GatewayIntentBits, Partials, type Guild, type Message } from "discord.js";
 import { describeContext, runAgent } from "./agent.ts";
+import { collectAttachments } from "./attachments.ts";
 import { handleBuiltin } from "./builtins.ts";
 import { config } from "./config.ts";
 import { buildCtx, forTask, type HeraldCtx } from "./ctx.ts";
@@ -99,7 +100,10 @@ async function handleCommand(message: Message, command: string): Promise<void> {
     const guild = message.guild ?? homeGuild();
     const channel = message.channel;
     const ctx = await buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild, channel, message, attribution: { commandId } });
-    result = await runAgent(command, describeContext(message, guild, store, tasks.list()), { ctx, store, tasks, commandId });
+    const attachments = await collectAttachments(message);
+    let context = describeContext(message, guild, store, tasks.list());
+    if (attachments.lines.length) context += `\nAttachments:\n${attachments.lines.join("\n")}`;
+    result = await runAgent(command, context, { ctx, store, tasks, commandId }, attachments.blocks);
   } catch (err) {
     result = { ok: false, text: err instanceof Error ? err.message : String(err) };
   }
