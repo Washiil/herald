@@ -1,5 +1,5 @@
 import "./env.ts"; // must run before anything reads process.env
-import { AttachmentBuilder, Client, Events, GatewayIntentBits, Partials, type Message } from "discord.js";
+import { AttachmentBuilder, Client, Events, GatewayIntentBits, Partials, type Guild, type Message } from "discord.js";
 import { describeContext, runAgent } from "./agent.ts";
 import { handleBuiltin } from "./builtins.ts";
 import { config } from "./config.ts";
@@ -15,6 +15,7 @@ const client = new Client({
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.GuildModeration,
+    GatewayIntentBits.DirectMessages,
   ],
   partials: [Partials.Message, Partials.Reaction, Partials.User, Partials.GuildMember, Partials.Channel],
 });
@@ -33,9 +34,23 @@ const tasks: TaskManager = new TaskManager({
 async function restoreCtx(row: TaskRow) {
   const channelId = row.command_id ? store.getCommand(row.command_id)?.channel_id : undefined;
   const fetched = channelId ? await client.channels.fetch(channelId).catch(() => null) : null;
-  const channel = fetched && fetched.isTextBased() && "guild" in fetched ? fetched : null;
-  const guild = channel?.guild ?? client.guilds.cache.first() ?? null;
+  const channel = fetched?.isTextBased() ? fetched : null;
+  const guild = (channel && !channel.isDMBased() ? channel.guild : null) ?? homeGuild();
   return buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild, channel });
+}
+
+/**
+ * The server a DM decree acts on: HERALD_GUILD_ID if set, else the only server Herald is in,
+ * else the server of the monarch's most recent in-server decree.
+ */
+function homeGuild(): Guild | null {
+  if (config.guildId) return client.guilds.cache.get(config.guildId) ?? null;
+  if (client.guilds.cache.size <= 1) return client.guilds.cache.first() ?? null;
+  for (const c of store.recentCommands(50)) {
+    const channel = client.channels.cache.get(c.channel_id);
+    if (channel && !channel.isDMBased() && "guild" in channel) return channel.guild;
+  }
+  return client.guilds.cache.first() ?? null;
 }
 
 /** DMs the monarch. Returns false if the DM couldn't be delivered (e.g. DMs closed). */
@@ -51,11 +66,16 @@ async function tellMonarch(text: string, files: AttachmentBuilder[] = []): Promi
   }
 }
 
-/** Returns the command text if `message` addresses the bot, else null. */
+/**
+ * Returns the command text if `message` is addressed to the bot, else null.
+ * In a server that means an @mention; in a DM every message counts (a stray mention is stripped).
+ */
 function extractCommand(message: Message): string | null {
   const me = client.user;
-  if (!me || !message.mentions.users.has(me.id)) return null;
-  return message.content.replace(new RegExp(`<@!?${me.id}>`, "g"), "").trim();
+  if (!me) return null;
+  const strip = () => message.content.replace(new RegExp(`<@!?${me.id}>`, "g"), "").trim();
+  if (message.channel.isDMBased()) return strip();
+  return message.mentions.users.has(me.id) ? strip() : null;
 }
 
 /** Discord caps messages at 2000 characters. */
@@ -66,36 +86,57 @@ function chunk(text: string, size = 1900): string[] {
 }
 
 /**
- * Runs a decree. The channel only ever sees reactions: ✅ on success, ❌ on failure.
- * Failure details go to the monarch by DM. Anything meant for the channel is posted by the generated code itself.
+ * Runs a decree. In a server the channel only ever sees reactions (✅ / ❌), and failure details go to the
+ * monarch by DM. In a DM, failures are replied to right there. Anything a decree is meant to say is posted
+ * by the generated code itself.
  */
-async function handleCommand(message: Message<true>, command: string): Promise<void> {
+async function handleCommand(message: Message, command: string): Promise<void> {
   const commandId = store.insertCommand(message.channelId, command);
   const pending = await message.react("⏳").catch(() => null);
   let result: { ok: boolean; text: string };
   try {
-    const ctx = await buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild: message.guild, channel: message.channel, message });
-    result = await runAgent(command, describeContext(message, store, tasks.list()), { ctx, store, tasks, commandId });
+    const guild = message.guild ?? homeGuild();
+    const channel = message.channel;
+    const ctx = await buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild, channel, message });
+    result = await runAgent(command, describeContext(message, guild, store, tasks.list()), { ctx, store, tasks, commandId });
   } catch (err) {
     result = { ok: false, text: err instanceof Error ? err.message : String(err) };
   }
   store.finishCommand(commandId, result.ok ? "ok" : "error", result.text);
   await pending?.users.remove(client.user!.id).catch(() => {});
   await message.react(result.ok ? "✅" : "❌").catch(() => {});
-  if (!result.ok) await tellMonarch(`❌ Decree #${commandId} failed: ${message.url}\n> ${command.slice(0, 300)}\n${result.text}`);
+  if (result.ok) return;
+  if (message.inGuild()) {
+    await tellMonarch(`❌ Decree #${commandId} failed: ${message.url}\n> ${command.slice(0, 300)}\n${result.text}`);
+  } else {
+    await replyInChunks(message, `❌ ${result.text}`);
+  }
+}
+
+async function replyInChunks(message: Message, text: string, files: AttachmentBuilder[] = []): Promise<void> {
+  const parts = chunk(text);
+  for (const [i, part] of parts.entries()) {
+    const payload = { content: part, files: i === parts.length - 1 ? files : [] };
+    await (i === 0 ? message.reply(payload) : message.channel.isSendable() ? message.channel.send(payload) : null);
+  }
 }
 
 client.on(Events.MessageCreate, async (message) => {
-  if (message.author.bot || !message.inGuild()) return;
+  if (message.author.bot || message.author.id !== MONARCH_ID) return; // only the monarch may command the herald
+  if (!message.inGuild() && !message.channel.isDMBased()) return;
   const command = extractCommand(message);
   if (command === null) return;
-  if (message.author.id !== MONARCH_ID) return; // only the monarch may command the herald
-  // Built-in commands (and a bare mention, which gets the help text) answer by DM.
+
+  // Built-in commands (and an empty message, which gets the help text). In a server they answer by DM.
   const builtin = handleBuiltin(command || "help", store, tasks);
   if (builtin) {
     const files = builtin.file ? [new AttachmentBuilder(Buffer.from(builtin.file.content), { name: builtin.file.name })] : [];
-    const sent = await tellMonarch(builtin.text, files);
-    await message.react(sent ? "📬" : "❌").catch(() => {});
+    if (message.inGuild()) {
+      const sent = await tellMonarch(builtin.text, files);
+      await message.react(sent ? "📬" : "❌").catch(() => {});
+    } else {
+      await replyInChunks(message, builtin.text, files).catch((err) => console.error("[dm reply failed]", err));
+    }
     return;
   }
   await handleCommand(message, command);

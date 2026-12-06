@@ -17,4 +17,6 @@ export const config = {
   effort: (process.env.HERALD_EFFORT || "medium") as "low" | "medium" | "high" | "xhigh" | "max",
   dbPath: resolve(ROOT, process.env.HERALD_DB || "herald.db"),
   safeMode: process.env.HERALD_SAFE_MODE === "1",
+  /** The server that DM decrees act on. Optional when Herald is in a single server. */
+  guildId: process.env.HERALD_GUILD_ID || undefined,
 };

@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
-import type { Message } from "discord.js";
+import type { Guild, Message } from "discord.js";
 import * as discord from "discord.js";
 import { z } from "zod";
 import { anthropic, FALLBACK } from "./ai.ts";
@@ -45,6 +45,9 @@ task.on("messageCreate", async (m) => {
   const heckle = await ctx.ai(\`Write a short, playful heckle in reply to this Discord message. Reply with the heckle only.\\n\\n\${m.author.displayName}: \${m.content}\`);
   await m.reply(heckle);
 });
+
+# Direct messages
+The monarch may also command you by DM. Then ctx.channel and ctx.message are the DM, so ctx.message.reply(...) answers privately, and ctx.guild is the server you act on. To act in a server channel, look it up by id from the context: ctx.guild.channels.cache.get(id). When a DM command names no channel ("summarize the last 3 hours"), use the server's most likely main channel (often #general) and mention which one you used in what you post.
 
 # What the code can use
 - ctx.client: the discord.js Client. ctx.guild, ctx.channel: where the command was given. ctx.message: the monarch's command message. ctx.monarch: the monarch's GuildMember.
@@ -140,14 +143,28 @@ function buildTools({ ctx, store, tasks, commandId }: AgentDeps) {
 }
 
 /** Summarizes the situation for the model: where it is, who was mentioned, and what's been happening. */
-export function describeContext(message: Message<true>, store: Store, activeTasks: { id: string; description: string }[]): string {
+export function describeContext(
+  message: Message,
+  guild: Guild | null,
+  store: Store,
+  activeTasks: { id: string; description: string }[],
+): string {
   const botId = message.client.user.id;
   const lines = [
-    `Server: ${message.guild.name} (id ${message.guild.id})`,
-    `Channel: #${message.channel.name} (id ${message.channel.id})`,
+    guild ? `Server: ${guild.name} (id ${guild.id})` : "Server: none (Herald isn't in a server it can act on)",
+    message.inGuild()
+      ? `Channel: #${message.channel.name} (id ${message.channel.id})`
+      : `This command was sent by DM. ctx.channel and ctx.message are the DM with the monarch (id ${message.channel.id}); ctx.guild is the server above.`,
     `Monarch: ${message.author.username} (id ${message.author.id})`,
     `Now: ${new Date().toISOString()}`,
   ];
+  if (guild) {
+    const channels = guild.channels.cache
+      .filter((c) => c.isTextBased() && !c.isThread())
+      .sort((a, b) => ("position" in a && "position" in b ? a.position - b.position : 0))
+      .first(50);
+    lines.push(`Server text channels: ${channels.map((c) => `#${c.name} = ${c.id}`).join(", ")}`);
+  }
   const users = message.mentions.users.filter((u) => u.id !== botId);
   if (users.size) lines.push(`Mentioned users: ${users.map((u) => `@${u.username} = ${u.id}`).join(", ")}`);
   if (message.mentions.roles.size)

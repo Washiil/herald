@@ -1,5 +1,5 @@
 import * as discord from "discord.js";
-import type { Client, Guild, GuildMember, GuildTextBasedChannel, Message } from "discord.js";
+import type { Client, Guild, GuildMember, TextBasedChannel, Message } from "discord.js";
 import type { Database } from "bun:sqlite";
 import { ask, type AskOptions } from "./ai.ts";
 import type { Store } from "./db.ts";
@@ -13,13 +13,13 @@ export interface TaskApi {
 export interface HeraldCtx {
   client: Client;
   guild: Guild | null;
-  channel: GuildTextBasedChannel | null;
+  channel: TextBasedChannel | null;
   message: Message | null;
   monarch: GuildMember | null;
   discord: typeof discord;
   findMember(query: string): Promise<GuildMember[]>;
   ai(prompt: string, opts?: AskOptions): Promise<string>;
-  fetchMessages(channel: GuildTextBasedChannel, opts?: { since?: Date | number; limit?: number }): Promise<Message[]>;
+  fetchMessages(channel: TextBasedChannel, opts?: { since?: Date | number; limit?: number }): Promise<Message[]>;
   sleep(ms: number): Promise<void>;
   db: Database;
   kv: { get<T = unknown>(key: string): T | undefined; set(key: string, value: unknown): void; delete(key: string): void };
@@ -32,7 +32,7 @@ export interface CtxInput {
   monarchId: string;
   tasks: TaskApi;
   guild: Guild | null;
-  channel: GuildTextBasedChannel | null;
+  channel: TextBasedChannel | null;
   message?: Message | null;
 }
 
@@ -87,7 +87,7 @@ export async function findMember(guild: Guild, query: string): Promise<GuildMemb
 
 /** Pages back through a channel's history. Returns messages oldest-first. */
 export async function fetchMessages(
-  channel: GuildTextBasedChannel,
+  channel: TextBasedChannel,
   opts: { since?: Date | number; limit?: number } = {},
 ): Promise<Message[]> {
   const since = opts.since === undefined ? 0 : +opts.since;
