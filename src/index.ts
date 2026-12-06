@@ -112,4 +112,9 @@ client.once(Events.ClientReady, async (c) => {
   }
 });
 
+// Generated code can leave stray promises or throw from callbacks; log it instead of dying.
+process.on("unhandledRejection", (reason) => console.error("[unhandled rejection]", reason));
+process.on("uncaughtException", (err) => console.error("[uncaught exception]", err));
+client.on(Events.Error, (err) => console.error("[discord client error]", err));
+
 await client.login(config.discordToken());
