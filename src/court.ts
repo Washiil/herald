@@ -26,8 +26,9 @@ const MESSAGE = `/channels/${SNOWFLAKE}/messages/${SNOWFLAKE}`;
 
 /**
  * Discord API calls a courtier's code may make: read anything, post, reply, react, edit or thread
- * its own messages, and open DMs. Everything else (kicks, bans, deletes, nicknames, roles, channel
- * and server edits, permissions, webhooks...) is refused.
+ * its own messages, and open DMs. Member edits are handled separately (nicknames and timeouts only).
+ * Everything else (kicks, bans, deletes, roles, channel and server edits, permissions, webhooks...)
+ * is refused.
  */
 const COURTIER_ALLOWED: [string, RegExp][] = [
   ["GET", /^\/.*/],
@@ -40,26 +41,64 @@ const COURTIER_ALLOWED: [string, RegExp][] = [
   ["POST", /^\/users\/@me\/channels$/],
 ];
 
-export function courtierMayCall(method: string, route: string): boolean {
-  const m = method.toUpperCase();
-  return COURTIER_ALLOWED.some(([allowed, pattern]) => allowed === m && pattern.test(route));
+/** PATCH on a guild member: nicknames, timeouts, but also roles, mute/deafen and voice moves. */
+const MEMBER_EDIT = new RegExp(`^/guilds/${SNOWFLAKE}/members/(${SNOWFLAKE}|@me)$`);
+/**
+ * The only member fields a courtier may change. discord.js's timeout() sends the camelCase key
+ * alongside the API one (Discord ignores it), so both are accepted.
+ */
+const COURTIER_MEMBER_FIELDS = new Set(["nick", "communication_disabled_until", "communicationDisabledUntil"]);
+
+export interface CourtierRequest {
+  method: string;
+  fullRoute: string;
+  body?: unknown;
+}
+
+/**
+ * Returns why a courtier may not make this request, or null if they may.
+ * `protectedUserIds` are members a courtier may never edit (the monarch).
+ */
+export function courtierDenial(request: CourtierRequest, protectedUserIds: readonly string[] = []): string | null {
+  const method = request.method.toUpperCase();
+  const route = request.fullRoute;
+  if (COURTIER_ALLOWED.some(([allowed, pattern]) => allowed === method && pattern.test(route))) return null;
+
+  const member = method === "PATCH" ? route.match(MEMBER_EDIT) : null;
+  if (member) {
+    if (protectedUserIds.includes(member[1]!)) return "changing the monarch";
+    const body = request.body;
+    // Keys set to undefined are dropped by JSON.stringify, so they never reach Discord.
+    const fields =
+      body && typeof body === "object" && !Array.isArray(body)
+        ? Object.entries(body).filter(([, v]) => v !== undefined).map(([k]) => k)
+        : null;
+    if (fields?.length && fields.every((f) => COURTIER_MEMBER_FIELDS.has(f))) return null;
+    return "changing a member's roles, voice state or anything but their nickname or timeout";
+  }
+  return `${method} ${route}`;
+}
+
+export function courtierMayCall(method: string, route: string, body?: unknown, protectedUserIds: readonly string[] = []): boolean {
+  return courtierDenial({ method, fullRoute: route, body }, protectedUserIds) === null;
 }
 
 /**
  * Patches discord.js's REST layer so every API request made while a courtier is acting is checked
  * against the allowlist. All discord.js calls go through `queueRequest`.
  */
-export function installRestGuard(rest: object): void {
+export function installRestGuard(rest: object, opts: { protectedUserIds?: () => readonly string[] } = {}): void {
   const proto = Object.getPrototypeOf(rest) as {
-    queueRequest: (request: { method: string; fullRoute: string }) => Promise<unknown>;
+    queueRequest: (request: CourtierRequest) => Promise<unknown>;
     __heraldGuarded?: boolean;
   };
   if (proto.__heraldGuarded) return;
   const original = proto.queueRequest;
   proto.queueRequest = function (this: unknown, request) {
     const who = acting.getStore();
-    if (who?.role === "courtier" && !courtierMayCall(request.method, request.fullRoute)) {
-      return Promise.reject(new CourtierForbiddenError(`${request.method} ${request.fullRoute}`));
+    if (who?.role === "courtier") {
+      const denial = courtierDenial(request, opts.protectedUserIds?.() ?? []);
+      if (denial) return Promise.reject(new CourtierForbiddenError(denial));
     }
     return original.call(this, request);
   };

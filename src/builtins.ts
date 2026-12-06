@@ -24,7 +24,7 @@ const HELP = `**Herald** obeys plain-English decrees from the monarch and the co
 - In a server: \`@herald <decree>\`. You'll see ⏳, then ✅ when it's done or ❌ if it failed (I'll DM you why).
 - In a DM with me: just type the decree, no @ needed. I act on the server and reply here only if something fails.
 - Orders are saved decrees anyone in the court can cast by name, like \`@herald summary\` or \`@herald summary 6 hours\`. The monarch makes them in plain English: "@herald make an order called summary that summarizes the last 3 hours".
-- Courtiers may give decrees too, but only harmless ones: posting, replying, reacting, reading and summarizing. Kicking, deleting, renaming and changing roles or the server stay with the monarch.
+- Courtiers may give decrees too, but only mild ones: posting, replying, reacting, reading, summarizing, nicknames and timeouts. Kicking, banning, deleting, roles, the server itself and anything aimed at the monarch stay with the monarch.
 
 **Built-in commands** (no AI; in a server they're answered by DM)
 - \`help\`: this message (also \`commands\` or \`?\`)
