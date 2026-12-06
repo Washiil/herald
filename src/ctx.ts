@@ -3,6 +3,7 @@ import type { Client, Guild, GuildMember, TextBasedChannel, Message } from "disc
 import type { Database } from "bun:sqlite";
 import { ask, type AskOptions } from "./ai.ts";
 import type { Store } from "./db.ts";
+import { usageFields } from "./pricing.ts";
 
 export interface TaskApi {
   list(): { id: string; description: string }[];
@@ -34,6 +35,24 @@ export interface CtxInput {
   guild: Guild | null;
   channel: TextBasedChannel | null;
   message?: Message | null;
+  /** What ctx.ai spend is charged to in the usage table. */
+  attribution?: Attribution;
+}
+
+export interface Attribution {
+  commandId?: number | null;
+  taskId?: string | null;
+}
+
+/** A ctx.ai that records its token usage against `attribution`. */
+export function trackedAi(store: Store, attribution: Attribution): HeraldCtx["ai"] {
+  return (prompt, opts) =>
+    ask(prompt, opts, (model, usage) => store.recordUsage({ source: "ai", ...attribution, ...usageFields(model, usage) }));
+}
+
+/** The same ctx, with ctx.ai spend charged to a task instead of the decree that created it. */
+export function forTask(ctx: HeraldCtx, store: Store, taskId: string): HeraldCtx {
+  return { ...ctx, ai: trackedAi(store, { taskId }) };
 }
 
 export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
@@ -47,7 +66,7 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
     monarch,
     discord,
     findMember: (query) => (guild ? findMember(guild, query) : Promise.resolve([])),
-    ai: ask,
+    ai: trackedAi(store, input.attribution ?? {}),
     fetchMessages,
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     db: store.db,

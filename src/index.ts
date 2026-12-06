@@ -3,7 +3,7 @@ import { AttachmentBuilder, Client, Events, GatewayIntentBits, Partials, type Gu
 import { describeContext, runAgent } from "./agent.ts";
 import { handleBuiltin } from "./builtins.ts";
 import { config } from "./config.ts";
-import { buildCtx } from "./ctx.ts";
+import { buildCtx, forTask, type HeraldCtx } from "./ctx.ts";
 import { openDb, Store, type TaskRow } from "./db.ts";
 import { TaskManager } from "./tasks.ts";
 
@@ -27,6 +27,7 @@ const tasks: TaskManager = new TaskManager({
   store,
   botId: () => client.user?.id,
   restoreCtx,
+  prepareCtx: (ctx, row) => forTask(ctx as HeraldCtx, store, row.id),
   onFailure: (row, error) => void tellMonarch(`Task ${row.id} ("${row.description}") was switched off after repeated failures: ${error}`),
 });
 
@@ -97,7 +98,7 @@ async function handleCommand(message: Message, command: string): Promise<void> {
   try {
     const guild = message.guild ?? homeGuild();
     const channel = message.channel;
-    const ctx = await buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild, channel, message });
+    const ctx = await buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild, channel, message, attribution: { commandId } });
     result = await runAgent(command, describeContext(message, guild, store, tasks.list()), { ctx, store, tasks, commandId });
   } catch (err) {
     result = { ok: false, text: err instanceof Error ? err.message : String(err) };

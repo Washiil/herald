@@ -7,6 +7,7 @@ import { anthropic, FALLBACK } from "./ai.ts";
 import { config } from "./config.ts";
 import type { HeraldCtx } from "./ctx.ts";
 import type { Store } from "./db.ts";
+import { usageFields } from "./pricing.ts";
 import { formatResult, runCode } from "./sandbox.ts";
 import type { TaskManager } from "./tasks.ts";
 
@@ -206,7 +207,13 @@ export async function runAgent(command: string, context: string, deps: AgentDeps
       tools: buildTools(deps),
       messages: [{ role: "user", content: `<context>\n${context}\n</context>\n\nCommand from the monarch: ${command}` }],
     });
-    const final = await runner.runUntilDone();
+    // Iterate rather than runUntilDone() so every turn's token usage gets recorded.
+    let final: Anthropic.Beta.BetaMessage | undefined;
+    for await (const message of runner) {
+      deps.store.recordUsage({ source: "decree", commandId: deps.commandId, ...usageFields(message.model, message.usage) });
+      final = message;
+    }
+    if (!final) return { ok: false, text: "Claude returned nothing." };
     const text = final.content
       .flatMap((b) => (b.type === "text" ? [b.text] : []))
       .join("")

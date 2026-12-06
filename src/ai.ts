@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { config } from "./config.ts";
+import type { UsageLike } from "./pricing.ts";
 
 /** Resolves credentials from ANTHROPIC_API_KEY or an `ant auth login` profile. */
 export const anthropic = new Anthropic();
@@ -16,8 +17,10 @@ export interface AskOptions {
   effort?: "low" | "medium" | "high";
 }
 
+export type UsageCallback = (model: string, usage: UsageLike) => void;
+
 /** One plain-text Claude call with no tools. Used by generated code for heckles, summaries, etc. */
-export async function ask(prompt: string, opts: AskOptions = {}): Promise<string> {
+export async function ask(prompt: string, opts: AskOptions = {}, onUsage?: UsageCallback): Promise<string> {
   const response = await anthropic.beta.messages.create({
     ...FALLBACK,
     model: config.model,
@@ -26,6 +29,7 @@ export async function ask(prompt: string, opts: AskOptions = {}): Promise<string
     ...(opts.system ? { system: opts.system } : {}),
     messages: [{ role: "user", content: prompt }],
   });
+  onUsage?.(response.model, response.usage);
   if (response.stop_reason === "refusal") {
     throw new Error(`Claude declined (${response.stop_details?.category ?? "unknown"})`);
   }

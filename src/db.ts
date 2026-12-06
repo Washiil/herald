@@ -24,7 +24,26 @@ export interface CommandRow {
   status: CommandStatus;
 }
 
-export const CORE_TABLES = ["tasks", "commands", "kv"] as const;
+export const CORE_TABLES = ["tasks", "commands", "kv", "usage"] as const;
+
+export interface UsageInput {
+  source: "decree" | "ai";
+  commandId?: number | null;
+  taskId?: string | null;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costUsd: number;
+}
+
+export interface UsageTotals {
+  calls: number;
+  input: number;
+  output: number;
+  cost: number;
+}
 
 /** Each entry upgrades the schema by one version; never edit a shipped entry, append a new one. */
 const MIGRATIONS: string[] = [
@@ -52,6 +71,24 @@ const MIGRATIONS: string[] = [
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
+  `,
+  `
+  CREATE TABLE usage (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    at                 INTEGER NOT NULL,
+    source             TEXT NOT NULL,
+    command_id         INTEGER,
+    task_id            TEXT,
+    model              TEXT NOT NULL,
+    input_tokens       INTEGER NOT NULL,
+    output_tokens      INTEGER NOT NULL,
+    cache_read_tokens  INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd           REAL NOT NULL
+  );
+  CREATE INDEX usage_at ON usage (at);
+  CREATE INDEX usage_command ON usage (command_id);
+  CREATE INDEX usage_task ON usage (task_id);
   `,
 ];
 
@@ -133,6 +170,49 @@ export class Store {
   }
   recentCommands(limit: number): CommandRow[] {
     return this.db.query("SELECT * FROM commands ORDER BY id DESC LIMIT ?").all(limit) as CommandRow[];
+  }
+
+  // --- usage ---
+  recordUsage(u: UsageInput): void {
+    this.db
+      .query(
+        `INSERT INTO usage (at, source, command_id, task_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(Date.now(), u.source, u.commandId ?? null, u.taskId ?? null, u.model, u.inputTokens, u.outputTokens, u.cacheReadTokens, u.cacheWriteTokens, u.costUsd);
+  }
+  usageSince(sinceMs: number): UsageTotals {
+    return this.db
+      .query(
+        `SELECT COUNT(*) AS calls, COALESCE(SUM(input_tokens + cache_read_tokens + cache_write_tokens), 0) AS input,
+                COALESCE(SUM(output_tokens), 0) AS output, COALESCE(SUM(cost_usd), 0) AS cost
+         FROM usage WHERE at >= ?`,
+      )
+      .get(sinceMs) as UsageTotals;
+  }
+  /** Cost per command, counting both the decree itself and ctx.ai calls it made directly. */
+  commandCosts(ids: number[]): Map<number, number> {
+    if (!ids.length) return new Map();
+    const rows = this.db
+      .query(`SELECT command_id AS id, SUM(cost_usd) AS cost FROM usage WHERE command_id IN (${ids.map(() => "?").join(",")}) GROUP BY command_id`)
+      .all(...ids) as { id: number; cost: number }[];
+    return new Map(rows.map((r) => [r.id, r.cost]));
+  }
+  topCommands(limit: number): { id: number; text: string; cost: number }[] {
+    return this.db
+      .query(
+        `SELECT c.id, c.text, SUM(u.cost_usd) AS cost FROM usage u JOIN commands c ON c.id = u.command_id
+         GROUP BY c.id ORDER BY cost DESC LIMIT ?`,
+      )
+      .all(limit) as { id: number; text: string; cost: number }[];
+  }
+  topTasks(limit: number): { id: string; description: string; calls: number; cost: number }[] {
+    return this.db
+      .query(
+        `SELECT t.id, t.description, COUNT(*) AS calls, SUM(u.cost_usd) AS cost FROM usage u JOIN tasks t ON t.id = u.task_id
+         GROUP BY t.id ORDER BY cost DESC LIMIT ?`,
+      )
+      .all(limit) as { id: string; description: string; calls: number; cost: number }[];
   }
 
   /** Names of tables created by generated code (the `x_` namespace). */

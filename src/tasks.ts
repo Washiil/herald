@@ -28,6 +28,8 @@ export interface TaskManagerDeps {
   botId: () => string | undefined;
   /** Builds the `ctx` for a task restored at boot (no triggering command message). */
   restoreCtx: (row: TaskRow) => Promise<unknown>;
+  /** Adjusts the ctx a task's code sees (e.g. to charge its ctx.ai spend to the task). */
+  prepareCtx?: (ctx: unknown, row: TaskRow) => unknown;
   /** Called when a task is shut off after repeated failures. */
   onFailure?: (row: TaskRow, error: string) => void;
 }
@@ -130,7 +132,8 @@ export class TaskManager implements TaskApi {
     running.handle = this.makeHandle(running);
     this.running.set(row.id, running);
 
-    const result = await runCode(row.code, { ctx, task: running.handle, discord });
+    const taskCtx = this.deps.prepareCtx ? this.deps.prepareCtx(ctx, row) : ctx;
+    const result = await runCode(row.code, { ctx: taskCtx, task: running.handle, discord });
     if (!result.ok) {
       const e = result.error!;
       this.stop(running, "error", `setup failed: ${e.name}: ${e.message}`);
