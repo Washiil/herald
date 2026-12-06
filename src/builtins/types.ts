@@ -1,5 +1,6 @@
 import type { Requester } from "../court/index.ts";
 import type { Store } from "../db/index.ts";
+import type { ChannelFinder } from "../discord/channels.ts";
 import type { MemberFinder } from "../discord/members.ts";
 import type { TaskManager } from "../tasks.ts";
 
@@ -15,6 +16,8 @@ export interface BuiltinEnv {
   requester: Requester;
   /** Fuzzy member lookup in the server Herald acts on. */
   findMember: MemberFinder;
+  /** Channel lookup in the server Herald acts on. */
+  findChannel: ChannelFinder;
 }
 
 /** A command answered without the AI. */

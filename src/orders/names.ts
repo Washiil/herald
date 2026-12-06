@@ -2,7 +2,7 @@ import type { OrderRow } from "../db/schema.ts";
 
 /** Words built-in commands start with; an order can't be named after one. Keep in step with builtins/. */
 export const RESERVED_NAMES = new Set([
-  "help", "commands", "tasks", "stop", "court", "add", "remove", "code", "history", "cost", "costs", "spend", "orders", "forget", "the",
+  "help", "commands", "tasks", "stop", "court", "add", "remove", "code", "history", "cost", "costs", "spend", "orders", "forget", "the", "block", "unblock", "blocked",
 ]);
 
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;

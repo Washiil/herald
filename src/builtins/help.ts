@@ -12,6 +12,7 @@ const HELP = `**Herald** obeys plain-English decrees from the monarch and the co
 - \`help\`: this message (also \`commands\` or \`?\`)
 - \`tasks\`: list active tasks
 - \`stop <task id>\`: cancel a task (courtiers: only their own) · \`stop all\` 👑
+- \`blocked\`: list blocked channels, which Herald ignores and stays out of · \`block #channel\` 👑 · \`unblock #channel\` 👑
 - \`court\`: list the courtiers · \`add <name> to the court\` 👑 · \`remove <name> from the court\` 👑
 - \`orders\`: list saved orders · \`forget order <name>\` 👑
 - \`code [decree #]\` 👑: show the code a decree ran (default: the latest)

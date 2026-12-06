@@ -8,6 +8,8 @@ import { TaskManager } from "../tasks.ts";
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
 
+const CHANNELS: Record<string, string> = { "100000000000000001": "general", "100000000000000002": "staff" };
+
 function member(id: string, username: string, displayName = username, bot = false) {
   return { id, displayName, nickname: null, user: { username, globalName: null, bot } } as any;
 }
@@ -20,6 +22,12 @@ function setup(requester: Requester = MONARCH, members: any[] = []) {
     tasks,
     requester,
     findMember: async (q) => members.filter((m) => m.id === q || m.user.username.toLowerCase().includes(q.toLowerCase())),
+    findChannel: (q) => {
+      const id = q.match(/^<#(\d+)>$/)?.[1] ?? (/^\d{15,}$/.test(q) ? q : null);
+      if (id) return { id, name: CHANNELS[id] ?? null };
+      const found = Object.entries(CHANNELS).find(([, name]) => name === q.replace(/^#/, ""));
+      return found ? { id: found[0], name: found[1] } : `I can't find a channel called ${q}.`;
+    },
   };
   const run = async (command: string, as?: Requester) => (await handleBuiltin(command, as ? { ...env, requester: as } : env))?.text;
   return { store, tasks, env, run };
@@ -120,4 +128,26 @@ test("orders lists saved orders; only the monarch may forget one", async () => {
   expect(await run("forget order rollcall", COURTIER)).toBe("Only the monarch may do that.");
   expect(await run("forget order rollcall")).toBe("Order `rollcall` forgotten.");
   expect(await run("delete order rollcall")).toBe("No order called `rollcall`.");
+});
+
+test("the monarch blocks and unblocks channels; everyone may list them; decrees starting with 'block' still reach Claude", async () => {
+  const { store, env, run } = setup();
+  expect(store.blockedChannels().map((r) => r.channel_id)).toEqual(["1494015869431451728", "1545429716436262983"]); // the defaults
+  expect(await run("blocked", COURTIER)).toContain("<#1494015869431451728>");
+
+  expect(await run("block #staff", COURTIER)).toBe("Only the monarch may do that.");
+  expect(await run("unblock #staff", COURTIER)).toBe("Only the monarch may do that.");
+  expect(await run("block #staff")).toStartWith("Blocked <#100000000000000002> (#staff).");
+  expect(await run("block <#100000000000000002>")).toBe("<#100000000000000002> (#staff) is already blocked.");
+  expect(await run("block channel general")).toStartWith("Blocked <#100000000000000001> (#general).");
+  expect(await run("block #nowhere")).toBe("I can't find a channel called #nowhere.");
+  expect(await run("blocked channels")).toContain("<#100000000000000001> (#general)");
+
+  expect(await run("unblock 1494015869431451728")).toBe("Unblocked <#1494015869431451728>.");
+  expect(await run("unblock 1494015869431451728")).toBe("<#1494015869431451728> wasn't blocked.");
+  expect(store.blockedChannelIds()).toEqual(new Set(["1545429716436262983", "100000000000000002", "100000000000000001"]));
+
+  for (const decree of ["block Z from posting in general", "block everyone from #memes for an hour"]) {
+    expect(await handleBuiltin(decree, env)).toBeNull();
+  }
 });

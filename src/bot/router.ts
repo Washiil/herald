@@ -38,7 +38,13 @@ export async function onMessage(herald: Herald, message: Message): Promise<void>
   if (!requester) return;
 
   const { store, tasks } = herald;
-  const builtin = await handleBuiltin(command || "help", { store, tasks, requester, findMember: herald.memberFinderFor(message) });
+  const builtin = await handleBuiltin(command || "help", {
+    store,
+    tasks,
+    requester,
+    findMember: herald.memberFinderFor(message),
+    findChannel: herald.channelFinderFor(message),
+  });
   if (builtin) return answerBuiltin(message, requester, builtin);
 
   const cast = matchOrder(command, (name) => store.getOrder(name));

@@ -1,4 +1,5 @@
 import { isMonarch } from "../court/index.ts";
+import { channelBuiltins } from "./channels.ts";
 import { costBuiltins } from "./cost.ts";
 import { courtBuiltins } from "./court.ts";
 import { decreeBuiltins } from "./decrees.ts";
@@ -14,7 +15,7 @@ export type { Builtin, BuiltinEnv, BuiltinReply } from "./types.ts";
  * (or a new one), list it here, add its first word to RESERVED_NAMES in orders/names.ts, and
  * mention it in the help text.
  */
-const BUILTINS: Builtin[] = [...helpBuiltins, ...taskBuiltins, ...courtBuiltins, ...orderBuiltins, ...decreeBuiltins, ...costBuiltins];
+const BUILTINS: Builtin[] = [...helpBuiltins, ...taskBuiltins, ...courtBuiltins, ...channelBuiltins, ...orderBuiltins, ...decreeBuiltins, ...costBuiltins];
 
 /** Handles commands that bypass the AI. Returns null if `command` is a decree for the AI. */
 export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<BuiltinReply | null> {
