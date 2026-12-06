@@ -26,7 +26,7 @@ const MESSAGE = `/channels/${SNOWFLAKE}/messages/${SNOWFLAKE}`;
 
 /**
  * Discord API calls a courtier's code may make: read anything, post, reply, react, edit or thread
- * its own messages, and open DMs. Member edits are handled separately (nicknames and timeouts only).
+ * its own messages, and open DMs. Member edits are handled separately (nicknames, timeouts, voice).
  * Everything else (kicks, bans, deletes, roles, channel and server edits, permissions, webhooks...)
  * is refused.
  */
@@ -41,13 +41,14 @@ const COURTIER_ALLOWED: [string, RegExp][] = [
   ["POST", /^\/users\/@me\/channels$/],
 ];
 
-/** PATCH on a guild member: nicknames, timeouts, but also roles, mute/deafen and voice moves. */
-const MEMBER_EDIT = new RegExp(`^/guilds/${SNOWFLAKE}/members/(${SNOWFLAKE}|@me)$`);
+/** PATCH on a guild member: nicknames, timeouts, voice (mute, deafen, move), but also roles and flags. */
+const MEMBER_EDIT = new RegExp(`^/guilds/${SNOWFLAKE}/members/(${SNOWFLAKE}|@me|%40me)$`); // discord.js encodes @me
 /**
- * The only member fields a courtier may change. discord.js's timeout() sends the camelCase key
+ * The member fields a courtier may change: nickname, timeout, and voice (server mute, deafen, move or
+ * disconnect). Roles and flags stay with the monarch. discord.js's timeout() sends the camelCase key
  * alongside the API one (Discord ignores it), so both are accepted.
  */
-const COURTIER_MEMBER_FIELDS = new Set(["nick", "communication_disabled_until", "communicationDisabledUntil"]);
+const COURTIER_MEMBER_FIELDS = new Set(["nick", "communication_disabled_until", "communicationDisabledUntil", "mute", "deaf", "channel_id"]);
 
 export interface CourtierRequest {
   method: string;
@@ -55,18 +56,23 @@ export interface CourtierRequest {
   body?: unknown;
 }
 
+/** Members a courtier may never edit, by user id, with how to name them in the refusal. */
+export type ProtectedMembers = Readonly<Record<string, string>>;
+
 /**
  * Returns why a courtier may not make this request, or null if they may.
- * `protectedUserIds` are members a courtier may never edit (the monarch).
+ * Herald itself (`@me`) and `protectedMembers` (the monarch, Herald's own id) can never be edited.
  */
-export function courtierDenial(request: CourtierRequest, protectedUserIds: readonly string[] = []): string | null {
+export function courtierDenial(request: CourtierRequest, protectedMembers: ProtectedMembers = {}): string | null {
   const method = request.method.toUpperCase();
   const route = request.fullRoute;
   if (COURTIER_ALLOWED.some(([allowed, pattern]) => allowed === method && pattern.test(route))) return null;
 
   const member = method === "PATCH" ? route.match(MEMBER_EDIT) : null;
   if (member) {
-    if (protectedUserIds.includes(member[1]!)) return "changing the monarch";
+    const target = member[1]!;
+    if (target === "@me" || target === "%40me") return "changing Herald";
+    if (protectedMembers[target]) return `changing ${protectedMembers[target]}`;
     const body = request.body;
     // Keys set to undefined are dropped by JSON.stringify, so they never reach Discord.
     const fields =
@@ -74,20 +80,20 @@ export function courtierDenial(request: CourtierRequest, protectedUserIds: reado
         ? Object.entries(body).filter(([, v]) => v !== undefined).map(([k]) => k)
         : null;
     if (fields?.length && fields.every((f) => COURTIER_MEMBER_FIELDS.has(f))) return null;
-    return "changing a member's roles, voice state or anything but their nickname or timeout";
+    return "changing a member's roles or anything but their nickname, timeout or voice state";
   }
   return `${method} ${route}`;
 }
 
-export function courtierMayCall(method: string, route: string, body?: unknown, protectedUserIds: readonly string[] = []): boolean {
-  return courtierDenial({ method, fullRoute: route, body }, protectedUserIds) === null;
+export function courtierMayCall(method: string, route: string, body?: unknown, protectedMembers: ProtectedMembers = {}): boolean {
+  return courtierDenial({ method, fullRoute: route, body }, protectedMembers) === null;
 }
 
 /**
  * Patches discord.js's REST layer so every API request made while a courtier is acting is checked
  * against the allowlist. All discord.js calls go through `queueRequest`.
  */
-export function installRestGuard(rest: object, opts: { protectedUserIds?: () => readonly string[] } = {}): void {
+export function installRestGuard(rest: object, opts: { protectedMembers?: () => ProtectedMembers } = {}): void {
   const proto = Object.getPrototypeOf(rest) as {
     queueRequest: (request: CourtierRequest) => Promise<unknown>;
     __heraldGuarded?: boolean;
@@ -97,7 +103,7 @@ export function installRestGuard(rest: object, opts: { protectedUserIds?: () => 
   proto.queueRequest = function (this: unknown, request) {
     const who = acting.getStore();
     if (who?.role === "courtier") {
-      const denial = courtierDenial(request, opts.protectedUserIds?.() ?? []);
+      const denial = courtierDenial(request, opts.protectedMembers?.() ?? {});
       if (denial) return Promise.reject(new CourtierForbiddenError(denial));
     }
     return original.call(this, request);

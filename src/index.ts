@@ -26,7 +26,9 @@ const client = new Client({
 });
 const MONARCH_ID = config.monarchId();
 // Every Discord API call made while a courtier is acting is checked against their allowlist.
-installRestGuard(client.rest, { protectedUserIds: () => [MONARCH_ID] });
+installRestGuard(client.rest, {
+  protectedMembers: () => ({ [MONARCH_ID]: "the monarch", ...(client.user ? { [client.user.id]: "Herald" } : {}) }),
+});
 const store = new Store(openDb(config.dbPath));
 const tasks: TaskManager = new TaskManager({
   client,
