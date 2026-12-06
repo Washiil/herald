@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { acting, checkCourtierSql, courtierDb, courtierMayCall, CourtierForbiddenError, installRestGuard, type Requester } from "./court.ts";
+import {
+  acting,
+  checkCourtierSql,
+  courtierDb,
+  courtierDenial,
+  courtierMayCall,
+  CourtierForbiddenError,
+  installRestGuard,
+  type Requester,
+} from "./court.ts";
 import { openDb } from "./db.ts";
 
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
@@ -19,7 +28,7 @@ test("courtier allowlist: read, post, react; nothing destructive", () => {
   const denied: [string, string][] = [
     ["DELETE", "/guilds/1/members/2"], // kick
     ["PUT", "/guilds/1/bans/2"], // ban
-    ["PATCH", "/guilds/1/members/2"], // nickname, timeout
+    ["PATCH", "/guilds/1/members/2"], // member edit with no body
     ["PUT", "/guilds/1/members/2/roles/3"], // give a role
     ["DELETE", "/channels/1/messages/2"], // delete a message
     ["POST", "/channels/1/messages/bulk-delete"],
@@ -32,6 +41,23 @@ test("courtier allowlist: read, post, react; nothing destructive", () => {
   ];
   for (const [m, r] of allowed) expect([m, r, courtierMayCall(m, r)]).toEqual([m, r, true]);
   for (const [m, r] of denied) expect([m, r, courtierMayCall(m, r)]).toEqual([m, r, false]);
+});
+
+test("courtiers may change nicknames and timeouts, but nothing else about a member, and never the monarch", () => {
+  const edit = (body: unknown, who = "2") => courtierDenial({ method: "PATCH", fullRoute: `/guilds/1/members/${who}`, body }, ["777"]);
+  expect(edit({ nick: "peasant" })).toBeNull();
+  expect(edit({ nick: "herald" }, "@me")).toBeNull();
+  expect(edit({ communicationDisabledUntil: 1, communication_disabled_until: "2026-12-07T00:00:00.000Z" })).toBeNull(); // discord.js timeout()
+  expect(edit({ communication_disabled_until: null })).toBeNull(); // lift a timeout
+  expect(edit({ nick: "x", channel: undefined })).toBeNull(); // undefined keys never reach Discord
+  expect(edit({ nick: "x", roles: ["3"] })).toContain("roles");
+  expect(edit({ mute: true })).toContain("roles, voice state");
+  expect(edit({ channel_id: "9" })).not.toBeNull();
+  expect(edit({})).not.toBeNull();
+  expect(edit("nick=x")).not.toBeNull();
+  expect(edit({ nick: "jester" }, "777")).toBe("changing the monarch");
+  expect(edit({ communication_disabled_until: "2026-12-07T00:00:00.000Z" }, "777")).toBe("changing the monarch");
+  expect(courtierMayCall("PATCH", "/guilds/1/members/2", { nick: "ok" })).toBe(true);
 });
 
 test("the REST guard blocks courtiers only, including inside timers", async () => {
