@@ -7,9 +7,10 @@ import { anthropic, FALLBACK } from "./ai.ts";
 import { config } from "./config.ts";
 import type { Requester } from "./court.ts";
 import type { HeraldCtx } from "./ctx.ts";
+import { invalidOrderName } from "./orders.ts";
 import type { Store } from "./db.ts";
 import { usageFields } from "./pricing.ts";
-import { formatResult, runCode } from "./sandbox.ts";
+import { compile, formatResult, runCode } from "./sandbox.ts";
 import type { TaskManager } from "./tasks.ts";
 
 export const SYSTEM_PROMPT = `You are Herald, a Discord bot with almost no built-in features. Your monarch (the server's ruler) gives you commands in plain English, and you carry them out by writing JavaScript that runs live inside the bot process with discord.js v14. The monarch's word is law: do what was asked, with flair.
@@ -59,6 +60,7 @@ The monarch may also command you by DM. Then ctx.channel and ctx.message are the
 - await ctx.fetchMessages(channel, { since?, limit? }): message history, oldest first. \`since\` is a Date or ms timestamp.
 - await ctx.sleep(ms).
 - ctx.tasks.list() / ctx.tasks.cancel(id): the active tasks.
+- ctx.requester: { id, role: "monarch" | "courtier", name } of whoever gave the command. ctx.args: an order's arguments (see Orders).
 - ctx.db: a bun:sqlite Database (db.query(sql).all(...params), .get(), .run(); db.exec(sql)). ctx.kv.get(key) / ctx.kv.set(key, value) / ctx.kv.delete(key): a JSON key-value store. Both persist across restarts.
 - Attachments: images, PDFs and small text files on the command (or on the message it replies to) are shown to you, and every attachment is listed in the context with its URL. Code can use the URLs directly, e.g. await ctx.guild.setIcon(url), await ctx.channel.send({ files: [url] }), or fetch(url). ctx.message.attachments holds the command's own.
 - console.log: captured and shown to you.
@@ -76,6 +78,15 @@ The monarch may also command you by DM. Then ctx.channel and ctx.message are the
 - Call await ctx.guild.members.fetch() before iterating over all members; the cache is incomplete otherwise.
 - Do mass operations one after another (for...of with await), not with Promise.all. discord.js waits out rate limits for you, so large jobs take a while; that's fine.
 - Wrap per-item actions in try/catch so one failure doesn't stop the batch, and return counts of what worked and what was skipped.
+
+# Orders
+Orders are saved, reusable commands. Anyone in the court can cast one by name ("@herald summary", "@herald summary 6 hours"), and it runs its saved code directly, without you. When the monarch asks you to make or save an order, write its code with save_order:
+- Write it for whenever and wherever it's cast: use ctx.channel, ctx.guild and ctx.message at cast time (never hard-code the channel it was made in), and ctx.requester for who cast it.
+- ctx.args is the text after the order's name ("" if none). Parse it for optional parameters and fall back to sensible defaults (e.g. "summary 6 hours" → 6 hours, default 3).
+- The order must post its own output (await ctx.message.reply(...)), since nothing else is shown on success. Keep output short unless asked otherwise.
+- Throw an Error with a clear message when it can't do its job; the caster gets that message privately.
+- You may test it with run_code first if that's harmless (it only reads and posts). To save a previous decree as an order, read its code with read_decree_code and adapt it.
+- Only the monarch can save or replace orders.
 
 # Courtiers
 Most decrees come from the monarch. The monarch may also appoint courtiers, who can give decrees with limited powers; the context says who is asking. A courtier's decree may only do harmless things: read anything, post and reply, react, summarize, use ctx.ai, create their own tasks for those same things, and use their own x_ tables. Herald itself blocks everything else for courtiers (kicking, banning, timeouts, deleting messages, nicknames, roles, channel or server edits, kv writes, Herald's own tables), so such calls throw CourtierForbiddenError. If a courtier asks for something beyond their powers, don't attempt it or look for a workaround: reply "FAILED: only the monarch may ..." instead. Only the monarch can change who is in the court (manage_court).
@@ -174,8 +185,47 @@ function buildTools({ ctx, store, tasks, commandId, requester }: AgentDeps) {
     },
   });
 
+  const saveOrderTool = betaZodTool({
+    name: "save_order",
+    description:
+      "Monarch only: save (or replace) a reusable order that anyone in the court can cast by name. `code` is the body of an async function with `ctx` and `discord` in scope, run at cast time; ctx.args holds the words after the name.",
+    inputSchema: z.object({
+      name: z.string().describe("One lowercase word (dashes allowed), e.g. 'summary'."),
+      description: z.string().describe("What it does and its arguments, shown in the orders list, e.g. 'Summarize the last N hours (default 3)'."),
+      code: z.string(),
+    }),
+    run: async ({ name, description, code }) => {
+      if (requester.role !== "monarch") return "Refused: only the monarch may save orders.";
+      const lower = name.trim().toLowerCase();
+      const problem = invalidOrderName(lower);
+      if (problem) return `Not saved: ${problem}`;
+      try {
+        compile(code);
+      } catch (err) {
+        return `Not saved: the code doesn't parse: ${err instanceof Error ? err.message : String(err)}`;
+      }
+      store.appendCommandCode(commandId, { tool: "save_order", description: `${lower}: ${description}`, code });
+      const replaced = store.saveOrder({ name: lower, description, code });
+      return `Order "${lower}" ${replaced ? "replaced" : "saved"}. Cast it with "@herald ${lower}".`;
+    },
+  });
+
+  const readDecreeCodeTool = betaZodTool({
+    name: "read_decree_code",
+    description: "Monarch only: read the code a previous decree ran (by its # number), e.g. to save it as an order.",
+    inputSchema: z.object({ id: z.number().int() }),
+    run: async ({ id }) => {
+      if (requester.role !== "monarch") return "Refused: only the monarch may read past decrees.";
+      const row = store.getCommand(id);
+      if (!row) return `No decree #${id}.`;
+      const snippets = JSON.parse(row.code) as { tool: string; description: string; code: string }[];
+      if (!snippets.length) return `Decree #${id} ("${row.text}") ran no code.`;
+      return `Decree #${id}: "${row.text}"\n\n${snippets.map((s, i) => `// ${i + 1}. ${s.tool}: ${s.description}\n${s.code}`).join("\n\n")}`;
+    },
+  });
+
   return requester.role === "monarch"
-    ? [runCodeTool, createTaskTool, cancelTaskTool, manageCourtTool]
+    ? [runCodeTool, createTaskTool, cancelTaskTool, manageCourtTool, saveOrderTool, readDecreeCodeTool]
     : [runCodeTool, createTaskTool, cancelTaskTool];
 }
 
@@ -223,6 +273,8 @@ export function describeContext(
           .join("\n")}`
       : "Active tasks: none",
   );
+  const orders = store.orders();
+  lines.push(`Saved orders: ${orders.length ? orders.map((o) => `${o.name} (${o.description})`).join("; ") : "none"}`);
   const court = store.courtiers();
   lines.push(`Court: ${court.length ? court.map((c) => `${c.name} = ${c.user_id}`).join(", ") : "empty"}`);
   const tables = store.customTables();

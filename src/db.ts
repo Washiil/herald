@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { SUMMARY_ORDER } from "./orders.ts";
 
 export type TaskStatus = "active" | "done" | "cancelled" | "error";
 export type CommandStatus = "running" | "ok" | "error";
@@ -28,7 +29,16 @@ export interface CommandRow {
   user_id: string | null;
 }
 
-export const CORE_TABLES = ["tasks", "commands", "kv", "usage", "courtiers"] as const;
+export const CORE_TABLES = ["tasks", "commands", "kv", "usage", "courtiers", "orders"] as const;
+
+export interface OrderRow {
+  name: string;
+  description: string;
+  code: string;
+  created_at: number;
+  uses: number;
+  last_used_at: number | null;
+}
 
 export interface CourtierRow {
   user_id: string;
@@ -56,7 +66,7 @@ export interface UsageTotals {
 }
 
 /** Each entry upgrades the schema by one version; never edit a shipped entry, append a new one. */
-const MIGRATIONS: string[] = [
+const MIGRATIONS: (string | ((db: Database) => void))[] = [
   `
   CREATE TABLE tasks (
     id          TEXT PRIMARY KEY,
@@ -109,6 +119,25 @@ const MIGRATIONS: string[] = [
   ALTER TABLE tasks ADD COLUMN owner_id TEXT;
   ALTER TABLE commands ADD COLUMN user_id TEXT;
   `,
+  `
+  CREATE TABLE orders (
+    name         TEXT PRIMARY KEY,
+    description  TEXT NOT NULL,
+    code         TEXT NOT NULL,
+    created_at   INTEGER NOT NULL,
+    uses         INTEGER NOT NULL DEFAULT 0,
+    last_used_at INTEGER
+  );
+  `,
+  // Seed the default "summary" order once; forgetting it later sticks.
+  (db) => {
+    db.query("INSERT OR IGNORE INTO orders (name, description, code, created_at) VALUES (?, ?, ?, ?)").run(
+      SUMMARY_ORDER.name,
+      SUMMARY_ORDER.description,
+      SUMMARY_ORDER.code,
+      Date.now(),
+    );
+  },
 ];
 
 export function openDb(path: string): Database {
@@ -122,7 +151,9 @@ export function migrate(db: Database): void {
   const { user_version } = db.query("PRAGMA user_version").get() as { user_version: number };
   for (let v = user_version; v < MIGRATIONS.length; v++) {
     db.transaction(() => {
-      db.exec(MIGRATIONS[v]!);
+      const step = MIGRATIONS[v]!;
+      if (typeof step === "string") db.exec(step);
+      else step(db);
       db.exec(`PRAGMA user_version = ${v + 1}`);
     })();
   }
@@ -209,6 +240,31 @@ export class Store {
   }
   courtiers(): CourtierRow[] {
     return this.db.query("SELECT * FROM courtiers ORDER BY added_at").all() as CourtierRow[];
+  }
+
+  // --- orders ---
+  /** Saves an order, replacing any with the same name. Returns true if it replaced one. */
+  saveOrder(o: { name: string; description: string; code: string }): boolean {
+    const existed = !!this.getOrder(o.name);
+    this.db
+      .query(
+        `INSERT INTO orders (name, description, code, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(name) DO UPDATE SET description = excluded.description, code = excluded.code`,
+      )
+      .run(o.name, o.description, o.code, Date.now());
+    return existed;
+  }
+  getOrder(name: string): OrderRow | null {
+    return this.db.query("SELECT * FROM orders WHERE name = ?").get(name.toLowerCase()) as OrderRow | null;
+  }
+  orders(): OrderRow[] {
+    return this.db.query("SELECT * FROM orders ORDER BY name").all() as OrderRow[];
+  }
+  deleteOrder(name: string): boolean {
+    return this.db.query("DELETE FROM orders WHERE name = ?").run(name.toLowerCase()).changes > 0;
+  }
+  markOrderUsed(name: string): void {
+    this.db.query("UPDATE orders SET uses = uses + 1, last_used_at = ? WHERE name = ?").run(Date.now(), name);
   }
 
   // --- usage ---

@@ -1,12 +1,15 @@
 import "./env.ts"; // must run before anything reads process.env
-import { AttachmentBuilder, Client, Events, GatewayIntentBits, Partials, type Guild, type Message } from "discord.js";
+import * as discord from "discord.js";
+import { AttachmentBuilder, Client, Events, GatewayIntentBits, Partials, type Guild, type Message, type MessageReaction } from "discord.js";
 import { describeContext, runAgent } from "./agent.ts";
 import { collectAttachments } from "./attachments.ts";
 import { handleBuiltin } from "./builtins.ts";
 import { config } from "./config.ts";
 import { acting, installRestGuard, type Requester } from "./court.ts";
 import { buildCtx, findMember, forTask, type HeraldCtx } from "./ctx.ts";
-import { openDb, Store, type TaskRow } from "./db.ts";
+import { openDb, Store, type OrderRow, type TaskRow } from "./db.ts";
+import { matchOrder, ORDER_TIMEOUT_MS } from "./orders.ts";
+import { runCode } from "./sandbox.ts";
 import { TaskManager } from "./tasks.ts";
 
 const client = new Client({
@@ -143,6 +146,42 @@ async function handleCommand(message: Message, command: string, requester: Reque
       return { ok: false, text: err instanceof Error ? err.message : String(err) };
     }
   });
+  await finishCommand(message, commandId, command, requester, result, pending);
+}
+
+/**
+ * Casts a saved order: runs its code directly, with no Claude call to plan it (ctx.ai calls inside it
+ * still cost). It runs as the caster, so a courtier's order is held to courtier limits.
+ */
+async function handleOrder(message: Message, command: string, order: OrderRow, args: string, requester: Requester): Promise<void> {
+  const commandId = store.insertCommand(message.channelId, command, requester.id);
+  store.appendCommandCode(commandId, { tool: "order", description: order.name, code: order.code });
+  store.markOrderUsed(order.name);
+  const pending = await message.react("⏳").catch(() => null);
+  const result = await acting.run(requester, async (): Promise<{ ok: boolean; text: string }> => {
+    try {
+      const guild = message.guild ?? homeGuild();
+      const ctx = await buildCtx({ client, store, monarchId: MONARCH_ID, tasks, requester, guild, channel: message.channel, message, args, attribution: { commandId } });
+      console.log(`[cmd ${commandId}] order ${order.name} (args: ${JSON.stringify(args)})`);
+      const run = await runCode(order.code, { ctx, discord }, { timeoutMs: ORDER_TIMEOUT_MS });
+      if (run.ok) return { ok: true, text: `Order "${order.name}" cast.` };
+      return { ok: false, text: `Order "${order.name}" failed: ${run.error!.name}: ${run.error!.message}` };
+    } catch (err) {
+      return { ok: false, text: err instanceof Error ? err.message : String(err) };
+    }
+  });
+  await finishCommand(message, commandId, command, requester, result, pending);
+}
+
+/** Records the outcome, swaps ⏳ for ✅ or ❌, and tells the requester privately about failures. */
+async function finishCommand(
+  message: Message,
+  commandId: number,
+  command: string,
+  requester: Requester,
+  result: { ok: boolean; text: string },
+  pending: MessageReaction | null,
+): Promise<void> {
   store.finishCommand(commandId, result.ok ? "ok" : "error", result.text);
   await pending?.users.remove(client.user!.id).catch(() => {});
   await message.react(result.ok ? "✅" : "❌").catch(() => {});
@@ -150,7 +189,7 @@ async function handleCommand(message: Message, command: string, requester: Reque
   await tellPrivately(
     message,
     requester,
-    message.inGuild() ? `❌ Decree #${commandId} failed: ${message.url}\n> ${command.slice(0, 300)}\n${result.text}` : `❌ ${result.text}`,
+    message.inGuild() ? `❌ #${commandId} failed: ${message.url}\n> ${command.slice(0, 300)}\n${result.text}` : `❌ ${result.text}`,
   );
 }
 
@@ -177,6 +216,11 @@ client.on(Events.MessageCreate, async (message) => {
     const files = builtin.file ? [new AttachmentBuilder(Buffer.from(builtin.file.content), { name: builtin.file.name })] : [];
     const sent = await tellPrivately(message, requester, builtin.text, files);
     if (message.inGuild()) await message.react(sent ? "📬" : "❌").catch(() => {});
+    return;
+  }
+  const cast = matchOrder(command, (name) => store.getOrder(name));
+  if (cast) {
+    await handleOrder(message, command, cast.order, cast.args, requester);
     return;
   }
   await handleCommand(message, command, requester);

@@ -22,6 +22,8 @@ export interface HeraldCtx {
   monarch: GuildMember | null;
   /** Who gave this decree or created this task: the monarch or a courtier. */
   requester: Requester;
+  /** When an order is cast: the words after its name ("summary 6 hours" → "6 hours"). Otherwise "". */
+  args: string;
   discord: typeof discord;
   findMember(query: string): Promise<GuildMember[]>;
   ai(prompt: string, opts?: AskOptions): Promise<string>;
@@ -41,6 +43,8 @@ export interface CtxInput {
   guild: Guild | null;
   channel: TextBasedChannel | null;
   message?: Message | null;
+  /** Words after an order's name when an order is cast. */
+  args?: string;
   /** What ctx.ai spend is charged to in the usage table. */
   attribution?: Attribution;
 }
@@ -83,6 +87,7 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
     },
     tasks: input.tasks,
     requester: input.requester,
+    args: input.args ?? "",
   };
   return input.requester.role === "courtier" ? restrictForCourtier(ctx, input.tasks, input.requester) : ctx;
 }

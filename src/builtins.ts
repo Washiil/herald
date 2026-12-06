@@ -23,6 +23,7 @@ const HELP = `**Herald** obeys plain-English decrees from the monarch and the co
 **Giving decrees**
 - In a server: \`@herald <decree>\`. You'll see ⏳, then ✅ when it's done or ❌ if it failed (I'll DM you why).
 - In a DM with me: just type the decree, no @ needed. I act on the server and reply here only if something fails.
+- Orders are saved decrees anyone in the court can cast by name, like \`@herald summary\` or \`@herald summary 6 hours\`. The monarch makes them in plain English: "@herald make an order called summary that summarizes the last 3 hours".
 - Courtiers may give decrees too, but only harmless ones: posting, replying, reacting, reading and summarizing. Kicking, deleting, renaming and changing roles or the server stay with the monarch.
 
 **Built-in commands** (no AI; in a server they're answered by DM)
@@ -30,6 +31,7 @@ const HELP = `**Herald** obeys plain-English decrees from the monarch and the co
 - \`tasks\`: list active tasks
 - \`stop <task id>\`: cancel a task (courtiers: only their own) · \`stop all\` 👑
 - \`court\`: list the courtiers · \`add <name> to the court\` 👑 · \`remove <name> from the court\` 👑
+- \`orders\`: list saved orders · \`forget order <name>\` 👑
 - \`code [decree #]\` 👑: show the code a decree ran (default: the latest)
 - \`history\` 👑: the last 10 decrees
 - \`cost\` 👑: estimated Claude spend
@@ -103,6 +105,18 @@ export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<B
     if (!store.removeCourtier(id)) return { text: `${name} isn't in the court.` };
     const cancelled = tasks.cancelOwnedBy(id);
     return { text: `${name} has been removed from the court.${cancelled ? ` Cancelled ${cancelled} of their task(s).` : ""}` };
+  }
+
+  if (/^orders$/i.test(c)) {
+    const list = store.orders();
+    if (!list.length) return { text: 'No orders yet. The monarch can make one: "make an order called summary that summarizes the last 3 hours".' };
+    return { text: `**Orders**\n${list.map((o) => `\`${o.name}\` ${o.description}${o.uses ? ` · cast ${o.uses}×` : ""}`).join("\n")}` };
+  }
+
+  if ((m = c.match(/^(?:forget|delete|remove)\s+(?:the\s+)?order\s+(\S+)$/i))) {
+    if (!isMonarch) return { text: MONARCH_ONLY };
+    const name = m[1]!.toLowerCase();
+    return { text: store.deleteOrder(name) ? `Order \`${name}\` forgotten.` : `No order called \`${name}\`.` };
   }
 
   if ((m = c.match(/^code(?:\s+#?(\d+))?$/i))) {
