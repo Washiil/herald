@@ -1,8 +1,20 @@
 import * as discord from "discord.js";
-import type { Store, TaskRow } from "./db/index.ts";
-import type { TaskApi } from "./ctx.ts";
+import type { TaskOwners } from "./court/index.ts";
+import type { Store, TaskRow, TaskStatus } from "./db/index.ts";
 import { runCode, type RunResult } from "./sandbox.ts";
 import { describeError, errorLine, formatError } from "./util/errors.ts";
+
+/** What a task list shows. */
+export interface TaskSummary {
+  id: string;
+  description: string;
+}
+
+/** The task controls generated code gets as ctx.tasks. */
+export interface TaskApi extends TaskOwners {
+  list(): TaskSummary[];
+  cancel(id: string): boolean;
+}
 
 /** Enough of an EventEmitter for tests to pass a fake client. */
 export interface Emitter {
@@ -56,8 +68,8 @@ export class TaskManager implements TaskApi {
 
   constructor(private deps: TaskManagerDeps) {}
 
-  list(): { id: string; description: string }[] {
-    return [...this.running.values()].map((r) => ({ id: r.row.id, description: r.row.description }));
+  list(): TaskSummary[] {
+    return [...this.running.values()].map((r) => summarize(r.row));
   }
 
   has(id: string): boolean {
@@ -100,11 +112,11 @@ export class TaskManager implements TaskApi {
   }
 
   /** Tasks marked active in the database but not running (e.g. in safe mode). */
-  dormant(): { id: string; description: string }[] {
+  dormant(): TaskSummary[] {
     return this.deps.store
       .activeTasks()
       .filter((row) => !this.running.has(row.id))
-      .map((row) => ({ id: row.id, description: row.description }));
+      .map(summarize);
   }
 
   /** Cancels a running task, or a dormant one so it isn't restored on the next boot. */
@@ -200,18 +212,8 @@ export class TaskManager implements TaskApi {
         r.intervals.add(interval);
       },
       at(when, fn) {
-        const target = +when;
         const run = guard(fn);
-        const schedule = () => {
-          const delay = Math.max(0, target - Date.now());
-          const timer = setTimeout(() => {
-            r.timers.delete(timer);
-            if (delay > MAX_TIMEOUT_MS) schedule();
-            else void run();
-          }, Math.min(delay, MAX_TIMEOUT_MS));
-          r.timers.add(timer);
-        };
-        schedule();
+        scheduleAt(+when, () => void run(), r.timers);
       },
       save() {
         manager.persistState(r);
@@ -245,7 +247,7 @@ export class TaskManager implements TaskApi {
     }
   }
 
-  private stop(r: Running, status: "done" | "cancelled" | "error", error: string | null = null): void {
+  private stop(r: Running, status: Exclude<TaskStatus, "active">, error: string | null = null): void {
     if (r.stopped) return;
     r.stopped = true;
     for (const { event, fn } of r.listeners) this.deps.client.off(event, fn);
@@ -262,6 +264,24 @@ export class TaskManager implements TaskApi {
       if (!this.deps.store.getTask(id)) return id;
     }
   }
+}
+
+/**
+ * Runs `fn` at `target` (a ms timestamp), or right away if it's past. Delays beyond setTimeout's
+ * limit are covered by re-arming. The pending timer is kept in `timers` so it can be cleared.
+ */
+function scheduleAt(target: number, fn: () => void, timers: Set<ReturnType<typeof setTimeout>>): void {
+  const delay = Math.max(0, target - Date.now());
+  const timer = setTimeout(() => {
+    timers.delete(timer);
+    if (delay > MAX_TIMEOUT_MS) scheduleAt(target, fn, timers);
+    else fn();
+  }, Math.min(delay, MAX_TIMEOUT_MS));
+  timers.add(timer);
+}
+
+function summarize(row: TaskRow): TaskSummary {
+  return { id: row.id, description: row.description };
 }
 
 /** True if an event was caused by the bot itself (its own message, reaction, member update...). */

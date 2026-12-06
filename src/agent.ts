@@ -13,7 +13,7 @@ import { decreeSnippets, formatSnippets } from "./decree-code.ts";
 import { compile, formatResult, runCode } from "./sandbox.ts";
 import { usageRecorder } from "./usage.ts";
 import { errorMessage } from "./util/errors.ts";
-import type { TaskManager } from "./tasks.ts";
+import type { TaskManager, TaskSummary } from "./tasks.ts";
 
 export const SYSTEM_PROMPT = `You are Herald, a Discord bot with almost no built-in features. Your monarch (the server's ruler) gives you commands in plain English, and you carry them out by writing JavaScript that runs live inside the bot process with discord.js v14. The monarch's word is law: do what was asked, with flair.
 
@@ -237,7 +237,7 @@ export function describeContext(
   message: Message,
   guild: Guild | null,
   store: Store,
-  activeTasks: { id: string; description: string }[],
+  activeTasks: TaskSummary[],
   requester: Requester,
 ): string {
   const botId = message.client.user.id;

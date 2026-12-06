@@ -6,14 +6,8 @@ import { cancelPermission, CourtierForbiddenError, courtierDb, isCourtier, type 
 import { memberFinder, type MemberFinder } from "./discord/members.ts";
 import { fetchMessages } from "./discord/messages.ts";
 import type { Store } from "./db/index.ts";
+import type { TaskApi } from "./tasks.ts";
 import { usageRecorder, type Attribution } from "./usage.ts";
-
-export interface TaskApi {
-  list(): { id: string; description: string }[];
-  cancel(id: string): boolean;
-  /** The courtier who owns a task (null for the monarch's), or undefined if there's no such task. */
-  ownerOf(id: string): string | null | undefined;
-}
 
 /** Everything generated code can reach, passed in as `ctx`. */
 export interface HeraldCtx {
