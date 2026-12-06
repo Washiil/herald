@@ -1,4 +1,5 @@
 import type { Store } from "./db.ts";
+import { formatUsd } from "./pricing.ts";
 import type { TaskManager } from "./tasks.ts";
 
 export interface BuiltinReply {
@@ -19,6 +20,7 @@ const HELP = `**Herald** obeys the monarch's plain-English decrees.
 - \`stop <task id>\` or \`stop all\`: cancel tasks
 - \`code [command #]\`: show the code a decree ran (default: the latest)
 - \`history\`: the last 10 decrees
+- \`cost\`: estimated Claude spend
 
 Anything else is a decree.`;
 
@@ -58,8 +60,39 @@ export function handleBuiltin(command: string, store: Store, tasks: TaskManager)
     const rows = store.recentCommands(10);
     if (!rows.length) return { text: "No decrees yet." };
     const icon = { ok: "✅", error: "❌", running: "⏳" } as const;
-    return { text: rows.map((r) => `${icon[r.status]} #${r.id} <t:${Math.floor(r.at / 1000)}:R> ${r.text.slice(0, 80)}`).join("\n") };
+    const costs = store.commandCosts(rows.map((r) => r.id));
+    return {
+      text: rows
+        .map((r) => {
+          const cost = costs.get(r.id);
+          return `${icon[r.status]} #${r.id} <t:${Math.floor(r.at / 1000)}:R> ${r.text.slice(0, 80)}${cost ? ` · ${formatUsd(cost)}` : ""}`;
+        })
+        .join("\n"),
+    };
   }
 
+  if (/^(cost|costs|spend)$/i.test(c)) return { text: costReport(store) };
+
   return null;
+}
+
+function costReport(store: Store, now = new Date()): string {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  const line = (label: string, since: number) => {
+    const t = store.usageSince(since);
+    return `${label}: **${formatUsd(t.cost)}** (${t.calls} calls, ${Math.round(t.input / 1000)}k in / ${Math.round(t.output / 1000)}k out)`;
+  };
+  const lines = [
+    "**Claude spend** (estimated from token counts)",
+    line("Today", +midnight),
+    line("Last 7 days", +now - 7 * 86_400_000),
+    line("All time", 0),
+  ];
+  const commands = store.topCommands(5);
+  if (commands.length) lines.push("", "**Priciest decrees**", ...commands.map((c) => `#${c.id} ${formatUsd(c.cost)} · ${c.text.slice(0, 60)}`));
+  const tasks = store.topTasks(5);
+  if (tasks.length)
+    lines.push("", "**Priciest tasks** (their ctx.ai calls)", ...tasks.map((t) => `\`${t.id}\` ${formatUsd(t.cost)} over ${t.calls} calls · ${t.description.slice(0, 60)}`));
+  return lines.join("\n");
 }
