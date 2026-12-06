@@ -33,7 +33,7 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 | `src/bot/` | Discord side: client setup (`client.ts`), shared state and lookups (`herald.ts`), message routing (`router.ts`), the decree and order lifecycle (`decrees.ts`), DMs (`notify.ts`), boot-time task restore (`boot.ts`) |
 | `src/agent/` | Claude: system prompt (`prompt.ts`), context block (`context.ts`), tool-runner loop (`run.ts`), and one module per group of tools (`tools/`) |
 | `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` |
-| `src/court/` | Requesters and permissions (`requester.ts`), the courtier Discord API allowlist (`rest-guard.ts`) and SQL checks (`sql-guard.ts`) |
+| `src/court/` | Requesters and permissions (`requester.ts`), the courtier Discord API allowlist (`rest-guard.ts`), keeping courtier limits on their event listeners and collectors (`listener-guard.ts`), and SQL checks (`sql-guard.ts`) |
 | `src/orders/` | Order names and casting (`names.ts`), plus the built-in `summary` order (`summary.ts`) |
 | `src/db/` | Row types (`schema.ts`), migrations (`migrations.ts`) and the typed `Store` (`store.ts`) |
 | `src/discord/` | Discord helpers: member lookup (`members.ts`), message paging and chunked sends (`messages.ts`) |
