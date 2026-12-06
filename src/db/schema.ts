@@ -4,7 +4,7 @@ export type TaskStatus = "active" | "done" | "cancelled" | "error";
 export type CommandStatus = "running" | "ok" | "error";
 
 /** Herald's own tables, which courtiers' code may never touch. */
-export const CORE_TABLES = ["tasks", "commands", "kv", "usage", "courtiers", "orders"] as const;
+export const CORE_TABLES = ["tasks", "commands", "kv", "usage", "courtiers", "orders", "blocked_channels"] as const;
 
 export interface TaskRow {
   id: string;
@@ -50,6 +50,13 @@ export interface OrderRow {
 export interface CourtierRow {
   user_id: string;
   name: string;
+  added_at: number;
+}
+
+export interface BlockedChannelRow {
+  channel_id: string;
+  /** The channel's name when it was blocked, for display (null for the defaults). */
+  name: string | null;
   added_at: number;
 }
 

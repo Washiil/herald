@@ -1,5 +1,6 @@
 import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
 import type {
+  BlockedChannelRow,
   CodeEntry,
   CommandRow,
   CommandStatus,
@@ -137,6 +138,21 @@ export class Store {
   }
   markOrderUsed(name: string): void {
     this.run("UPDATE orders SET uses = uses + 1, last_used_at = ? WHERE name = ?", Date.now(), name);
+  }
+
+  // --- blocked channels ---
+  /** Blocks a channel. Returns false if it was already blocked. */
+  blockChannel(channelId: string, name: string | null): boolean {
+    return this.run("INSERT OR IGNORE INTO blocked_channels (channel_id, name, added_at) VALUES (?, ?, ?)", channelId, name, Date.now()).changes > 0;
+  }
+  unblockChannel(channelId: string): boolean {
+    return this.run("DELETE FROM blocked_channels WHERE channel_id = ?", channelId).changes > 0;
+  }
+  blockedChannels(): BlockedChannelRow[] {
+    return this.all<BlockedChannelRow>("SELECT * FROM blocked_channels ORDER BY added_at, channel_id");
+  }
+  blockedChannelIds(): Set<string> {
+    return new Set(this.all<{ channel_id: string }>("SELECT channel_id FROM blocked_channels").map((r) => r.channel_id));
   }
 
   // --- usage ---

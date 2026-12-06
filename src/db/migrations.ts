@@ -77,6 +77,18 @@ const MIGRATIONS: Migration[] = [
       Date.now(),
     );
   },
+  `
+  CREATE TABLE blocked_channels (
+    channel_id TEXT PRIMARY KEY,
+    name       TEXT,
+    added_at   INTEGER NOT NULL
+  );
+  `,
+  // Block the server's serious channels by default, once; unblocking them later sticks.
+  (db) => {
+    const insert = db.query("INSERT OR IGNORE INTO blocked_channels (channel_id, added_at) VALUES (?, ?)");
+    for (const id of ["1494015869431451728", "1545429716436262983"]) insert.run(id, Date.now());
+  },
 ];
 
 export function openDb(path: string): Database {
