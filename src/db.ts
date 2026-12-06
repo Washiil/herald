@@ -12,6 +12,8 @@ export interface TaskRow {
   last_error: string | null;
   created_at: number;
   command_id: number | null;
+  /** The courtier who created the task; null for the monarch's. */
+  owner_id: string | null;
 }
 
 export interface CommandRow {
@@ -22,9 +24,17 @@ export interface CommandRow {
   code: string; // JSON array of { tool, description, code }
   outcome: string | null;
   status: CommandStatus;
+  /** Who gave the decree (null in rows from before this was recorded). */
+  user_id: string | null;
 }
 
-export const CORE_TABLES = ["tasks", "commands", "kv", "usage"] as const;
+export const CORE_TABLES = ["tasks", "commands", "kv", "usage", "courtiers"] as const;
+
+export interface CourtierRow {
+  user_id: string;
+  name: string;
+  added_at: number;
+}
 
 export interface UsageInput {
   source: "decree" | "ai";
@@ -90,6 +100,15 @@ const MIGRATIONS: string[] = [
   CREATE INDEX usage_command ON usage (command_id);
   CREATE INDEX usage_task ON usage (task_id);
   `,
+  `
+  CREATE TABLE courtiers (
+    user_id  TEXT PRIMARY KEY,
+    name     TEXT NOT NULL,
+    added_at INTEGER NOT NULL
+  );
+  ALTER TABLE tasks ADD COLUMN owner_id TEXT;
+  ALTER TABLE commands ADD COLUMN user_id TEXT;
+  `,
 ];
 
 export function openDb(path: string): Database {
@@ -130,10 +149,10 @@ export class Store {
   }
 
   // --- tasks ---
-  insertTask(t: { id: string; description: string; code: string; commandId: number | null }): void {
+  insertTask(t: { id: string; description: string; code: string; commandId: number | null; ownerId?: string | null }): void {
     this.db
-      .query("INSERT INTO tasks (id, description, code, created_at, command_id) VALUES (?, ?, ?, ?, ?)")
-      .run(t.id, t.description, t.code, Date.now(), t.commandId);
+      .query("INSERT INTO tasks (id, description, code, created_at, command_id, owner_id) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(t.id, t.description, t.code, Date.now(), t.commandId, t.ownerId ?? null);
   }
   getTask(id: string): TaskRow | null {
     return this.db.query("SELECT * FROM tasks WHERE id = ?").get(id) as TaskRow | null;
@@ -149,10 +168,10 @@ export class Store {
   }
 
   // --- commands ---
-  insertCommand(channelId: string, text: string): number {
+  insertCommand(channelId: string, text: string, userId: string | null = null): number {
     const row = this.db
-      .query("INSERT INTO commands (at, channel_id, text) VALUES (?, ?, ?) RETURNING id")
-      .get(Date.now(), channelId, text) as { id: number };
+      .query("INSERT INTO commands (at, channel_id, text, user_id) VALUES (?, ?, ?, ?) RETURNING id")
+      .get(Date.now(), channelId, text, userId) as { id: number };
     return row.id;
   }
   appendCommandCode(id: number, entry: { tool: string; description: string; code: string }): void {
@@ -170,6 +189,26 @@ export class Store {
   }
   recentCommands(limit: number): CommandRow[] {
     return this.db.query("SELECT * FROM commands ORDER BY id DESC LIMIT ?").all(limit) as CommandRow[];
+  }
+
+  // --- courtiers ---
+  addCourtier(userId: string, name: string): boolean {
+    const result = this.db
+      .query("INSERT INTO courtiers (user_id, name, added_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET name = excluded.name")
+      .run(userId, name, Date.now());
+    return result.changes > 0;
+  }
+  removeCourtier(userId: string): boolean {
+    return this.db.query("DELETE FROM courtiers WHERE user_id = ?").run(userId).changes > 0;
+  }
+  isCourtier(userId: string): boolean {
+    return !!this.db.query("SELECT 1 FROM courtiers WHERE user_id = ?").get(userId);
+  }
+  getCourtier(userId: string): CourtierRow | null {
+    return this.db.query("SELECT * FROM courtiers WHERE user_id = ?").get(userId) as CourtierRow | null;
+  }
+  courtiers(): CourtierRow[] {
+    return this.db.query("SELECT * FROM courtiers ORDER BY added_at").all() as CourtierRow[];
   }
 
   // --- usage ---

@@ -2,12 +2,15 @@ import * as discord from "discord.js";
 import type { Client, Guild, GuildMember, TextBasedChannel, Message } from "discord.js";
 import type { Database } from "bun:sqlite";
 import { ask, type AskOptions } from "./ai.ts";
+import { CourtierForbiddenError, courtierDb, type Requester } from "./court.ts";
 import type { Store } from "./db.ts";
 import { usageFields } from "./pricing.ts";
 
 export interface TaskApi {
   list(): { id: string; description: string }[];
   cancel(id: string): boolean;
+  /** The courtier who owns a task (null for the monarch's), or undefined if there's no such task. */
+  ownerOf(id: string): string | null | undefined;
 }
 
 /** Everything generated code can reach, passed in as `ctx`. */
@@ -17,6 +20,8 @@ export interface HeraldCtx {
   channel: TextBasedChannel | null;
   message: Message | null;
   monarch: GuildMember | null;
+  /** Who gave this decree or created this task: the monarch or a courtier. */
+  requester: Requester;
   discord: typeof discord;
   findMember(query: string): Promise<GuildMember[]>;
   ai(prompt: string, opts?: AskOptions): Promise<string>;
@@ -32,6 +37,7 @@ export interface CtxInput {
   store: Store;
   monarchId: string;
   tasks: TaskApi;
+  requester: Requester;
   guild: Guild | null;
   channel: TextBasedChannel | null;
   message?: Message | null;
@@ -58,7 +64,7 @@ export function forTask(ctx: HeraldCtx, store: Store, taskId: string): HeraldCtx
 export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
   const { client, store, guild } = input;
   const monarch = guild ? await guild.members.fetch(input.monarchId).catch(() => null) : null;
-  return {
+  const ctx: HeraldCtx = {
     client,
     guild,
     channel: input.channel,
@@ -76,6 +82,28 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
       delete: (key) => store.kvDelete(key),
     },
     tasks: input.tasks,
+    requester: input.requester,
+  };
+  return input.requester.role === "courtier" ? restrictForCourtier(ctx, input.tasks, input.requester) : ctx;
+}
+
+/** A courtier's code gets a guarded database, a read-only kv store, and can cancel only its own tasks. */
+function restrictForCourtier(ctx: HeraldCtx, tasks: TaskApi, requester: Requester): HeraldCtx {
+  const denied = (what: string) => () => {
+    throw new CourtierForbiddenError(what);
+  };
+  return {
+    ...ctx,
+    db: courtierDb(ctx.db),
+    kv: { get: ctx.kv.get, set: denied("writing to the kv store"), delete: denied("deleting from the kv store") },
+    tasks: {
+      list: () => tasks.list(),
+      ownerOf: (id) => tasks.ownerOf(id),
+      cancel: (id) => {
+        if (tasks.ownerOf(id) !== requester.id) throw new CourtierForbiddenError("cancelling someone else's task");
+        return tasks.cancel(id);
+      },
+    },
   };
 }
 

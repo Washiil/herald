@@ -30,6 +30,8 @@ export interface TaskManagerDeps {
   restoreCtx: (row: TaskRow) => Promise<unknown>;
   /** Adjusts the ctx a task's code sees (e.g. to charge its ctx.ai spend to the task). */
   prepareCtx?: (ctx: unknown, row: TaskRow) => unknown;
+  /** Runs a task's code (setup and every handler) on behalf of its owner, e.g. inside a courtier's guard. */
+  runAs?: <T>(row: TaskRow, fn: () => T) => T;
   /** Called when a task is shut off after repeated failures. */
   onFailure?: (row: TaskRow, error: string) => void;
 }
@@ -62,9 +64,15 @@ export class TaskManager implements TaskApi {
   }
 
   /** Saves a new task and starts it. If the setup code fails, the task is marked as errored. */
-  async create(input: { description: string; code: string; commandId: number | null; ctx: unknown }): Promise<{ id: string; result: RunResult }> {
+  async create(input: {
+    description: string;
+    code: string;
+    commandId: number | null;
+    ctx: unknown;
+    ownerId?: string | null;
+  }): Promise<{ id: string; result: RunResult }> {
     const id = this.newId();
-    this.deps.store.insertTask({ id, description: input.description, code: input.code, commandId: input.commandId });
+    this.deps.store.insertTask({ id, description: input.description, code: input.code, commandId: input.commandId, ownerId: input.ownerId });
     const result = await this.start(this.deps.store.getTask(id)!, input.ctx);
     return { id, result };
   }
@@ -112,6 +120,22 @@ export class TaskManager implements TaskApi {
     return false;
   }
 
+  /** The courtier who owns a task (null for the monarch's), or undefined if there's no such active task. */
+  ownerOf(id: string): string | null | undefined {
+    const row = this.running.get(id)?.row ?? this.deps.store.getTask(id);
+    return row && row.status === "active" ? row.owner_id : undefined;
+  }
+
+  /** Cancels every active task a courtier owns. */
+  cancelOwnedBy(userId: string): number {
+    const ids = this.deps.store
+      .activeTasks()
+      .filter((row) => row.owner_id === userId)
+      .map((row) => row.id);
+    for (const id of ids) this.cancel(id);
+    return ids.length;
+  }
+
   cancelAll(): number {
     const ids = [...this.running.keys(), ...this.dormant().map((t) => t.id)];
     for (const id of ids) this.cancel(id);
@@ -133,7 +157,7 @@ export class TaskManager implements TaskApi {
     this.running.set(row.id, running);
 
     const taskCtx = this.deps.prepareCtx ? this.deps.prepareCtx(ctx, row) : ctx;
-    const result = await runCode(row.code, { ctx: taskCtx, task: running.handle, discord });
+    const result = await this.runAs(row, () => runCode(row.code, { ctx: taskCtx, task: running.handle, discord }));
     if (!result.ok) {
       const e = result.error!;
       this.stop(running, "error", `setup failed: ${e.name}: ${e.message}`);
@@ -150,7 +174,7 @@ export class TaskManager implements TaskApi {
       async (...args: A) => {
         if (r.stopped) return;
         try {
-          await fn(...args);
+          await manager.runAs(r.row, () => fn(...args));
           r.failures = 0;
           if (!r.stopped) manager.persistState(r);
         } catch (err) {
@@ -196,6 +220,10 @@ export class TaskManager implements TaskApi {
         manager.stop(r, "done");
       },
     };
+  }
+
+  private runAs<T>(row: TaskRow, fn: () => T): T {
+    return this.deps.runAs ? this.deps.runAs(row, fn) : fn();
   }
 
   private persistState(r: Running): void {

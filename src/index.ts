@@ -4,7 +4,8 @@ import { describeContext, runAgent } from "./agent.ts";
 import { collectAttachments } from "./attachments.ts";
 import { handleBuiltin } from "./builtins.ts";
 import { config } from "./config.ts";
-import { buildCtx, forTask, type HeraldCtx } from "./ctx.ts";
+import { acting, installRestGuard, type Requester } from "./court.ts";
+import { buildCtx, findMember, forTask, type HeraldCtx } from "./ctx.ts";
 import { openDb, Store, type TaskRow } from "./db.ts";
 import { TaskManager } from "./tasks.ts";
 
@@ -20,6 +21,8 @@ const client = new Client({
   ],
   partials: [Partials.Message, Partials.Reaction, Partials.User, Partials.GuildMember, Partials.Channel],
 });
+// Every Discord API call made while a courtier is acting is checked against their allowlist.
+installRestGuard(client.rest);
 
 const MONARCH_ID = config.monarchId();
 const store = new Store(openDb(config.dbPath));
@@ -29,8 +32,24 @@ const tasks: TaskManager = new TaskManager({
   botId: () => client.user?.id,
   restoreCtx,
   prepareCtx: (ctx, row) => forTask(ctx as HeraldCtx, store, row.id),
-  onFailure: (row, error) => void tellMonarch(`Task ${row.id} ("${row.description}") was switched off after repeated failures: ${error}`),
+  runAs: (row, fn) => (row.owner_id ? acting.run(courtierRequester(row.owner_id), fn) : fn()),
+  onFailure: (row, error) => {
+    const text = `Task ${row.id} ("${row.description}") was switched off after repeated failures: ${error}`;
+    void tellUser(MONARCH_ID, text);
+    if (row.owner_id) void tellUser(row.owner_id, text);
+  },
 });
+
+/** The monarch, a courtier, or null for anyone else. */
+function requesterFor(userId: string, fallbackName: string): Requester | null {
+  if (userId === MONARCH_ID) return { id: userId, role: "monarch", name: fallbackName };
+  const courtier = store.getCourtier(userId);
+  return courtier ? { id: userId, role: "courtier", name: courtier.name } : null;
+}
+
+function courtierRequester(userId: string): Requester {
+  return { id: userId, role: "courtier", name: store.getCourtier(userId)?.name ?? userId };
+}
 
 /** Rebuilds a task's ctx at boot, pointing at the channel where it was created. */
 async function restoreCtx(row: TaskRow) {
@@ -38,12 +57,13 @@ async function restoreCtx(row: TaskRow) {
   const fetched = channelId ? await client.channels.fetch(channelId).catch(() => null) : null;
   const channel = fetched?.isTextBased() ? fetched : null;
   const guild = (channel && !channel.isDMBased() ? channel.guild : null) ?? homeGuild();
-  return buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild, channel });
+  const requester: Requester = row.owner_id ? courtierRequester(row.owner_id) : { id: MONARCH_ID, role: "monarch", name: "the monarch" };
+  return buildCtx({ client, store, monarchId: MONARCH_ID, tasks, requester, guild, channel });
 }
 
 /**
  * The server a DM decree acts on: HERALD_GUILD_ID if set, else the only server Herald is in,
- * else the server of the monarch's most recent in-server decree.
+ * else the server of the most recent in-server decree.
  */
 function homeGuild(): Guild | null {
   if (config.guildId) return client.guilds.cache.get(config.guildId) ?? null;
@@ -55,15 +75,15 @@ function homeGuild(): Guild | null {
   return client.guilds.cache.first() ?? null;
 }
 
-/** DMs the monarch. Returns false if the DM couldn't be delivered (e.g. DMs closed). */
-async function tellMonarch(text: string, files: AttachmentBuilder[] = []): Promise<boolean> {
+/** DMs a user. Returns false if the DM couldn't be delivered (e.g. DMs closed). */
+async function tellUser(userId: string, text: string, files: AttachmentBuilder[] = []): Promise<boolean> {
   try {
-    const monarch = await client.users.fetch(MONARCH_ID);
+    const user = await client.users.fetch(userId);
     const parts = chunk(text);
-    for (const [i, part] of parts.entries()) await monarch.send({ content: part, files: i === parts.length - 1 ? files : [] });
+    for (const [i, part] of parts.entries()) await user.send({ content: part, files: i === parts.length - 1 ? files : [] });
     return true;
   } catch {
-    console.warn(`Could not DM the monarch:\n${text}`);
+    console.warn(`Could not DM ${userId}:\n${text}`);
     return false;
   }
 }
@@ -87,37 +107,6 @@ function chunk(text: string, size = 1900): string[] {
   return out.length ? out : [""];
 }
 
-/**
- * Runs a decree. In a server the channel only ever sees reactions (✅ / ❌), and failure details go to the
- * monarch by DM. In a DM, failures are replied to right there. Anything a decree is meant to say is posted
- * by the generated code itself.
- */
-async function handleCommand(message: Message, command: string): Promise<void> {
-  const commandId = store.insertCommand(message.channelId, command);
-  const pending = await message.react("⏳").catch(() => null);
-  let result: { ok: boolean; text: string };
-  try {
-    const guild = message.guild ?? homeGuild();
-    const channel = message.channel;
-    const ctx = await buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild, channel, message, attribution: { commandId } });
-    const attachments = await collectAttachments(message);
-    let context = describeContext(message, guild, store, tasks.list());
-    if (attachments.lines.length) context += `\nAttachments:\n${attachments.lines.join("\n")}`;
-    result = await runAgent(command, context, { ctx, store, tasks, commandId }, attachments.blocks);
-  } catch (err) {
-    result = { ok: false, text: err instanceof Error ? err.message : String(err) };
-  }
-  store.finishCommand(commandId, result.ok ? "ok" : "error", result.text);
-  await pending?.users.remove(client.user!.id).catch(() => {});
-  await message.react(result.ok ? "✅" : "❌").catch(() => {});
-  if (result.ok) return;
-  if (message.inGuild()) {
-    await tellMonarch(`❌ Decree #${commandId} failed: ${message.url}\n> ${command.slice(0, 300)}\n${result.text}`);
-  } else {
-    await replyInChunks(message, `❌ ${result.text}`);
-  }
-}
-
 async function replyInChunks(message: Message, text: string, files: AttachmentBuilder[] = []): Promise<void> {
   const parts = chunk(text);
   for (const [i, part] of parts.entries()) {
@@ -126,25 +115,71 @@ async function replyInChunks(message: Message, text: string, files: AttachmentBu
   }
 }
 
+/** Tells the requester something privately: by DM from a server, or as a reply inside the DM. */
+async function tellPrivately(message: Message, requester: Requester, text: string, files: AttachmentBuilder[] = []): Promise<boolean> {
+  if (message.inGuild()) return tellUser(requester.id, text, files);
+  await replyInChunks(message, text, files).catch((err) => console.error("[dm reply failed]", err));
+  return true;
+}
+
+/**
+ * Runs a decree. In a server the channel only ever sees reactions (✅ / ❌), and failure details go to the
+ * requester by DM. In a DM, failures are replied to right there. Anything a decree is meant to say is posted
+ * by the generated code itself. The whole run happens "as" the requester, so courtier limits apply.
+ */
+async function handleCommand(message: Message, command: string, requester: Requester): Promise<void> {
+  const commandId = store.insertCommand(message.channelId, command, requester.id);
+  const pending = await message.react("⏳").catch(() => null);
+  const result = await acting.run(requester, async (): Promise<{ ok: boolean; text: string }> => {
+    try {
+      const guild = message.guild ?? homeGuild();
+      const channel = message.channel;
+      const ctx = await buildCtx({ client, store, monarchId: MONARCH_ID, tasks, requester, guild, channel, message, attribution: { commandId } });
+      const attachments = await collectAttachments(message);
+      let context = describeContext(message, guild, store, tasks.list(), requester);
+      if (attachments.lines.length) context += `\nAttachments:\n${attachments.lines.join("\n")}`;
+      return await runAgent(command, context, { ctx, requester, store, tasks, commandId }, attachments.blocks);
+    } catch (err) {
+      return { ok: false, text: err instanceof Error ? err.message : String(err) };
+    }
+  });
+  store.finishCommand(commandId, result.ok ? "ok" : "error", result.text);
+  await pending?.users.remove(client.user!.id).catch(() => {});
+  await message.react(result.ok ? "✅" : "❌").catch(() => {});
+  if (result.ok) return;
+  await tellPrivately(
+    message,
+    requester,
+    message.inGuild() ? `❌ Decree #${commandId} failed: ${message.url}\n> ${command.slice(0, 300)}\n${result.text}` : `❌ ${result.text}`,
+  );
+}
+
 client.on(Events.MessageCreate, async (message) => {
-  if (message.author.bot || message.author.id !== MONARCH_ID) return; // only the monarch may command the herald
+  if (message.author.bot) return;
   if (!message.inGuild() && !message.channel.isDMBased()) return;
   const command = extractCommand(message);
   if (command === null) return;
+  // Only the monarch and courtiers may command the herald.
+  const requester = requesterFor(message.author.id, message.member?.displayName ?? message.author.username);
+  if (!requester) return;
 
-  // Built-in commands (and an empty message, which gets the help text). In a server they answer by DM.
-  const builtin = handleBuiltin(command || "help", store, tasks);
+  // Built-in commands (and an empty message, which gets the help text) are answered privately.
+  const builtin = await handleBuiltin(command || "help", {
+    store,
+    tasks,
+    requester,
+    findMember: (query) => {
+      const guild = message.guild ?? homeGuild();
+      return guild ? findMember(guild, query) : Promise.resolve([]);
+    },
+  });
   if (builtin) {
     const files = builtin.file ? [new AttachmentBuilder(Buffer.from(builtin.file.content), { name: builtin.file.name })] : [];
-    if (message.inGuild()) {
-      const sent = await tellMonarch(builtin.text, files);
-      await message.react(sent ? "📬" : "❌").catch(() => {});
-    } else {
-      await replyInChunks(message, builtin.text, files).catch((err) => console.error("[dm reply failed]", err));
-    }
+    const sent = await tellPrivately(message, requester, builtin.text, files);
+    if (message.inGuild()) await message.react(sent ? "📬" : "❌").catch(() => {});
     return;
   }
-  await handleCommand(message, command);
+  await handleCommand(message, command, requester);
 });
 
 client.once(Events.ClientReady, async (c) => {
@@ -156,7 +191,8 @@ client.once(Events.ClientReady, async (c) => {
   const { restored, failed } = await tasks.restoreAll();
   console.log(`Restored ${restored} task(s); ${failed.length} failed.`);
   if (failed.length) {
-    await tellMonarch(
+    await tellUser(
+      MONARCH_ID,
       `On waking, ${failed.length} task(s) failed to restore:\n${failed.map((f) => `- ${f.row.id} ("${f.row.description}"): ${f.error}`).join("\n")}`,
     );
   }
