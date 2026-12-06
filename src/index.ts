@@ -38,9 +38,17 @@ async function restoreCtx(row: TaskRow) {
   return buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild, channel });
 }
 
-async function tellMonarch(text: string): Promise<void> {
-  const monarch = await client.users.fetch(MONARCH_ID).catch(() => null);
-  await monarch?.send(text).catch(() => console.warn(`Could not DM the monarch: ${text}`));
+/** DMs the monarch. Returns false if the DM couldn't be delivered (e.g. DMs closed). */
+async function tellMonarch(text: string, files: AttachmentBuilder[] = []): Promise<boolean> {
+  try {
+    const monarch = await client.users.fetch(MONARCH_ID);
+    const parts = chunk(text);
+    for (const [i, part] of parts.entries()) await monarch.send({ content: part, files: i === parts.length - 1 ? files : [] });
+    return true;
+  } catch {
+    console.warn(`Could not DM the monarch:\n${text}`);
+    return false;
+  }
 }
 
 /** Returns the command text if `message` addresses the bot, else null. */
@@ -57,27 +65,24 @@ function chunk(text: string, size = 1900): string[] {
   return out.length ? out : [""];
 }
 
+/**
+ * Runs a decree. The channel only ever sees reactions: ✅ on success, ❌ on failure.
+ * Failure details go to the monarch by DM. Anything meant for the channel is posted by the generated code itself.
+ */
 async function handleCommand(message: Message<true>, command: string): Promise<void> {
   const commandId = store.insertCommand(message.channelId, command);
   const pending = await message.react("⏳").catch(() => null);
-  await message.channel.sendTyping().catch(() => {});
-  const typing = setInterval(() => message.channel.sendTyping().catch(() => {}), 8000);
+  let result: { ok: boolean; text: string };
   try {
     const ctx = await buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild: message.guild, channel: message.channel, message });
-    const result = await runAgent(command, describeContext(message, store, tasks.list()), { ctx, store, tasks, commandId });
-    store.finishCommand(commandId, result.ok ? "ok" : "error", result.text);
-    const [first, ...rest] = chunk(result.text);
-    await message.reply({ content: first, allowedMentions: { repliedUser: false } });
-    for (const part of rest) await message.channel.send(part);
-    await message.react(result.ok ? "✅" : "❌").catch(() => {});
+    result = await runAgent(command, describeContext(message, store, tasks.list()), { ctx, store, tasks, commandId });
   } catch (err) {
-    const text = err instanceof Error ? err.message : String(err);
-    store.finishCommand(commandId, "error", text);
-    await message.reply(`Alas, my liege: ${text}`).catch(() => {});
-  } finally {
-    clearInterval(typing);
-    await pending?.users.remove(client.user!.id).catch(() => {});
+    result = { ok: false, text: err instanceof Error ? err.message : String(err) };
   }
+  store.finishCommand(commandId, result.ok ? "ok" : "error", result.text);
+  await pending?.users.remove(client.user!.id).catch(() => {});
+  await message.react(result.ok ? "✅" : "❌").catch(() => {});
+  if (!result.ok) await tellMonarch(`❌ Decree #${commandId} failed: ${message.url}\n> ${command.slice(0, 300)}\n${result.text}`);
 }
 
 client.on(Events.MessageCreate, async (message) => {
@@ -85,14 +90,12 @@ client.on(Events.MessageCreate, async (message) => {
   const command = extractCommand(message);
   if (command === null) return;
   if (message.author.id !== MONARCH_ID) return; // only the monarch may command the herald
-  if (!command) {
-    await message.reply("Yes, my liege? (say `help` for my built-in commands)");
-    return;
-  }
-  const builtin = handleBuiltin(command, store, tasks);
+  // Built-in commands (and a bare mention, which gets the help text) answer by DM.
+  const builtin = handleBuiltin(command || "help", store, tasks);
   if (builtin) {
     const files = builtin.file ? [new AttachmentBuilder(Buffer.from(builtin.file.content), { name: builtin.file.name })] : [];
-    await message.reply({ content: builtin.text.slice(0, 2000), files, allowedMentions: { repliedUser: false } });
+    const sent = await tellMonarch(builtin.text, files);
+    await message.react(sent ? "📬" : "❌").catch(() => {});
     return;
   }
   await handleCommand(message, command);

@@ -12,7 +12,7 @@ const HELP = `**Herald** obeys the monarch's plain-English decrees. Built-in com
 - \`stop <task id>\` or \`stop all\`: cancel tasks
 - \`code [command #]\`: show the code a command ran (default: the latest)
 - \`history\`: the last 10 commands
-Anything else is a decree.`;
+Anything else is a decree: ✅ means it was done, ❌ means it failed and I'll DM you why.`;
 
 /** Handles commands that bypass the AI. Returns null if `command` is a decree for the AI. */
 export function handleBuiltin(command: string, store: Store, tasks: TaskManager): BuiltinReply | null {
