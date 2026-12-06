@@ -47,3 +47,18 @@ test("help has aliases and explains DMs", () => {
   expect(handleBuiltin("help", store, tasks)!.text).toContain("no @ needed");
   expect(handleBuiltin("help me rename everyone", store, tasks)).toBeNull();
 });
+
+test("cost reports totals, priciest decrees and tasks; history shows per-decree cost", () => {
+  const { store, tasks } = setup();
+  const id = store.insertCommand("c", "summarize everything");
+  const usage = { model: "claude-opus-5-5", inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  store.recordUsage({ source: "decree", commandId: id, ...usage, costUsd: 0.25 });
+  store.recordUsage({ source: "ai", commandId: id, ...usage, costUsd: 0.05 });
+  store.insertTask({ id: "tabcd", description: "heckle everyone", code: "", commandId: id });
+  store.recordUsage({ source: "ai", taskId: "tabcd", ...usage, costUsd: 0.1 });
+  const report = handleBuiltin("cost", store, tasks)!.text;
+  expect(report).toContain("All time: **$0.40** (3 calls");
+  expect(report).toContain("#1 $0.30");
+  expect(report).toContain("`tabcd` $0.10 over 1 calls");
+  expect(handleBuiltin("history", store, tasks)!.text).toContain("· $0.30");
+});

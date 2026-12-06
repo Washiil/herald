@@ -5,9 +5,9 @@ test("migrations apply once and are idempotent", () => {
   const db = openDb(":memory:");
   migrate(db); // second run is a no-op
   const { user_version } = db.query("PRAGMA user_version").get() as { user_version: number };
-  expect(user_version).toBe(1);
+  expect(user_version).toBeGreaterThanOrEqual(2);
   const tables = (db.query("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((r) => r.name);
-  expect(tables).toEqual(expect.arrayContaining(["tasks", "commands", "kv"]));
+  expect(tables).toEqual(expect.arrayContaining(["tasks", "commands", "kv", "usage"]));
 });
 
 test("kv round-trips JSON values", () => {
