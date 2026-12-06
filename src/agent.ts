@@ -8,7 +8,7 @@ import { config } from "./config.ts";
 import { cancelPermission, isCourtier, isMonarch, type Requester } from "./court/index.ts";
 import type { HeraldCtx } from "./ctx.ts";
 import { invalidOrderName } from "./orders.ts";
-import type { Store } from "./db.ts";
+import type { Store } from "./db/index.ts";
 import { decreeSnippets, formatSnippets } from "./decree-code.ts";
 import { compile, formatResult, runCode } from "./sandbox.ts";
 import { usageRecorder } from "./usage.ts";

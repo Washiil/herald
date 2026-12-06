@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { migrate, openDb, Store } from "./db.ts";
+import { migrate, openDb, Store } from "./index.ts";
 
 test("migrations apply once and are idempotent", () => {
   const db = openDb(":memory:");

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { CORE_TABLES } from "../db.ts";
+import { CORE_TABLES } from "../db/schema.ts";
 import { CourtierForbiddenError } from "./requester.ts";
 
 const CORE_TABLE = new RegExp(`\\b(${CORE_TABLES.join("|")})\\b`, "i");

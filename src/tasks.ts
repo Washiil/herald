@@ -1,5 +1,5 @@
 import * as discord from "discord.js";
-import type { Store, TaskRow } from "./db.ts";
+import type { Store, TaskRow } from "./db/index.ts";
 import type { TaskApi } from "./ctx.ts";
 import { runCode, type RunResult } from "./sandbox.ts";
 import { describeError, errorLine, formatError } from "./util/errors.ts";

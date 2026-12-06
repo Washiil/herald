@@ -1,0 +1,196 @@
+import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
+import type {
+  CodeEntry,
+  CommandRow,
+  CommandStatus,
+  CourtierRow,
+  OrderRow,
+  TaskRow,
+  TaskStatus,
+  UsageInput,
+  UsageTotals,
+} from "./schema.ts";
+
+type Params = SQLQueryBindings[];
+
+/** Typed access to Herald's own tables. Generated code gets the raw `db` (and `kv`) instead. */
+export class Store {
+  constructor(readonly db: Database) {}
+
+  // --- query helpers ---
+  private one<T>(sql: string, ...params: Params): T | null {
+    return this.db.query(sql).get(...params) as T | null;
+  }
+  private all<T>(sql: string, ...params: Params): T[] {
+    return this.db.query(sql).all(...params) as T[];
+  }
+  private run(sql: string, ...params: Params): Changes {
+    return this.db.query(sql).run(...params);
+  }
+
+  // --- kv ---
+  kvGet<T = unknown>(key: string): T | undefined {
+    const row = this.one<{ value: string }>("SELECT value FROM kv WHERE key = ?", key);
+    return row ? (JSON.parse(row.value) as T) : undefined;
+  }
+  kvSet(key: string, value: unknown): void {
+    this.run("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, JSON.stringify(value ?? null));
+  }
+  kvDelete(key: string): void {
+    this.run("DELETE FROM kv WHERE key = ?", key);
+  }
+  kvKeys(): string[] {
+    return this.all<{ key: string }>("SELECT key FROM kv ORDER BY key").map((r) => r.key);
+  }
+
+  // --- tasks ---
+  insertTask(t: { id: string; description: string; code: string; commandId: number | null; ownerId?: string | null }): void {
+    this.run(
+      "INSERT INTO tasks (id, description, code, created_at, command_id, owner_id) VALUES (?, ?, ?, ?, ?, ?)",
+      t.id,
+      t.description,
+      t.code,
+      Date.now(),
+      t.commandId,
+      t.ownerId ?? null,
+    );
+  }
+  getTask(id: string): TaskRow | null {
+    return this.one<TaskRow>("SELECT * FROM tasks WHERE id = ?", id);
+  }
+  activeTasks(): TaskRow[] {
+    return this.all<TaskRow>("SELECT * FROM tasks WHERE status = 'active' ORDER BY created_at");
+  }
+  saveTaskState(id: string, state: unknown): void {
+    this.run("UPDATE tasks SET state = ? WHERE id = ?", JSON.stringify(state ?? {}), id);
+  }
+  setTaskStatus(id: string, status: TaskStatus, lastError: string | null = null): void {
+    this.run("UPDATE tasks SET status = ?, last_error = ? WHERE id = ?", status, lastError, id);
+  }
+
+  // --- commands ---
+  insertCommand(channelId: string, text: string, userId: string | null = null): number {
+    return this.one<{ id: number }>("INSERT INTO commands (at, channel_id, text, user_id) VALUES (?, ?, ?, ?) RETURNING id", Date.now(), channelId, text, userId)!.id;
+  }
+  appendCommandCode(id: number, entry: CodeEntry): void {
+    const row = this.one<{ code: string }>("SELECT code FROM commands WHERE id = ?", id);
+    if (!row) return;
+    const list = JSON.parse(row.code) as unknown[];
+    list.push(entry);
+    this.run("UPDATE commands SET code = ? WHERE id = ?", JSON.stringify(list), id);
+  }
+  finishCommand(id: number, status: CommandStatus, outcome: string): void {
+    this.run("UPDATE commands SET status = ?, outcome = ? WHERE id = ?", status, outcome, id);
+  }
+  getCommand(id: number): CommandRow | null {
+    return this.one<CommandRow>("SELECT * FROM commands WHERE id = ?", id);
+  }
+  recentCommands(limit: number): CommandRow[] {
+    return this.all<CommandRow>("SELECT * FROM commands ORDER BY id DESC LIMIT ?", limit);
+  }
+
+  // --- courtiers ---
+  addCourtier(userId: string, name: string): boolean {
+    const result = this.run(
+      "INSERT INTO courtiers (user_id, name, added_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET name = excluded.name",
+      userId,
+      name,
+      Date.now(),
+    );
+    return result.changes > 0;
+  }
+  removeCourtier(userId: string): boolean {
+    return this.run("DELETE FROM courtiers WHERE user_id = ?", userId).changes > 0;
+  }
+  isCourtier(userId: string): boolean {
+    return !!this.one("SELECT 1 FROM courtiers WHERE user_id = ?", userId);
+  }
+  getCourtier(userId: string): CourtierRow | null {
+    return this.one<CourtierRow>("SELECT * FROM courtiers WHERE user_id = ?", userId);
+  }
+  courtiers(): CourtierRow[] {
+    return this.all<CourtierRow>("SELECT * FROM courtiers ORDER BY added_at");
+  }
+
+  // --- orders ---
+  /** Saves an order, replacing any with the same name. Returns true if it replaced one. */
+  saveOrder(o: { name: string; description: string; code: string }): boolean {
+    const existed = !!this.getOrder(o.name);
+    this.run(
+      `INSERT INTO orders (name, description, code, created_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(name) DO UPDATE SET description = excluded.description, code = excluded.code`,
+      o.name,
+      o.description,
+      o.code,
+      Date.now(),
+    );
+    return existed;
+  }
+  getOrder(name: string): OrderRow | null {
+    return this.one<OrderRow>("SELECT * FROM orders WHERE name = ?", name.toLowerCase());
+  }
+  orders(): OrderRow[] {
+    return this.all<OrderRow>("SELECT * FROM orders ORDER BY name");
+  }
+  deleteOrder(name: string): boolean {
+    return this.run("DELETE FROM orders WHERE name = ?", name.toLowerCase()).changes > 0;
+  }
+  markOrderUsed(name: string): void {
+    this.run("UPDATE orders SET uses = uses + 1, last_used_at = ? WHERE name = ?", Date.now(), name);
+  }
+
+  // --- usage ---
+  recordUsage(u: UsageInput): void {
+    this.run(
+      `INSERT INTO usage (at, source, command_id, task_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      Date.now(),
+      u.source,
+      u.commandId ?? null,
+      u.taskId ?? null,
+      u.model,
+      u.inputTokens,
+      u.outputTokens,
+      u.cacheReadTokens,
+      u.cacheWriteTokens,
+      u.costUsd,
+    );
+  }
+  usageSince(sinceMs: number): UsageTotals {
+    return this.one<UsageTotals>(
+      `SELECT COUNT(*) AS calls, COALESCE(SUM(input_tokens + cache_read_tokens + cache_write_tokens), 0) AS input,
+              COALESCE(SUM(output_tokens), 0) AS output, COALESCE(SUM(cost_usd), 0) AS cost
+       FROM usage WHERE at >= ?`,
+      sinceMs,
+    )!;
+  }
+  /** Cost per command, counting both the decree itself and ctx.ai calls it made directly. */
+  commandCosts(ids: number[]): Map<number, number> {
+    if (!ids.length) return new Map();
+    const placeholders = ids.map(() => "?").join(",");
+    const rows = this.all<{ id: number; cost: number }>(
+      `SELECT command_id AS id, SUM(cost_usd) AS cost FROM usage WHERE command_id IN (${placeholders}) GROUP BY command_id`,
+      ...ids,
+    );
+    return new Map(rows.map((r) => [r.id, r.cost]));
+  }
+  topCommands(limit: number): { id: number; text: string; cost: number }[] {
+    return this.all(
+      `SELECT c.id, c.text, SUM(u.cost_usd) AS cost FROM usage u JOIN commands c ON c.id = u.command_id
+       GROUP BY c.id ORDER BY cost DESC LIMIT ?`,
+      limit,
+    );
+  }
+  topTasks(limit: number): { id: string; description: string; calls: number; cost: number }[] {
+    return this.all(
+      `SELECT t.id, t.description, COUNT(*) AS calls, SUM(u.cost_usd) AS cost FROM usage u JOIN tasks t ON t.id = u.task_id
+       GROUP BY t.id ORDER BY cost DESC LIMIT ?`,
+      limit,
+    );
+  }
+
+  /** Names of tables created by generated code (the `x_` namespace). */
+  customTables(): string[] {
+    return this.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'x\\_%' ESCAPE '\\' ORDER BY name").map((r) => r.name);
+  }
+}

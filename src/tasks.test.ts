@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { openDb, Store } from "./db.ts";
+import { openDb, Store } from "./db/index.ts";
 import { TaskManager } from "./tasks.ts";
 
 function setup(dbStore = new Store(openDb(":memory:"))) {

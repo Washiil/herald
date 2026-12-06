@@ -1,4 +1,4 @@
-import type { Store, UsageInput } from "./db.ts";
+import type { Store, UsageInput } from "./db/index.ts";
 import { usageFields, type UsageLike } from "./pricing.ts";
 
 /** What a Claude call's spend is charged to in the usage table. */

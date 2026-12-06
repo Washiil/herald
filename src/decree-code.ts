@@ -1,4 +1,4 @@
-import type { CodeEntry, CommandRow } from "./db.ts";
+import type { CodeEntry, CommandRow } from "./db/index.ts";
 
 /** The snippets a decree ran, in order (stored as JSON on its command row). */
 export function decreeSnippets(row: CommandRow): CodeEntry[] {

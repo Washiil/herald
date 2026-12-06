@@ -10,7 +10,7 @@ import {
   installRestGuard,
   type Requester,
 } from "./index.ts";
-import { openDb } from "../db.ts";
+import { openDb } from "../db/index.ts";
 
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };

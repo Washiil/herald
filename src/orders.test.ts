@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Collection } from "discord.js";
-import { openDb, migrate, Store } from "./db.ts";
+import { openDb, migrate, Store } from "./db/index.ts";
 import { invalidOrderName, matchOrder, SUMMARY_ORDER } from "./orders.ts";
 import { runCode } from "./sandbox.ts";
 

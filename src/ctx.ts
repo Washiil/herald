@@ -5,7 +5,7 @@ import { ask, type AskOptions } from "./ai.ts";
 import { cancelPermission, CourtierForbiddenError, courtierDb, isCourtier, type Requester } from "./court/index.ts";
 import { memberFinder, type MemberFinder } from "./discord/members.ts";
 import { fetchMessages } from "./discord/messages.ts";
-import type { Store } from "./db.ts";
+import type { Store } from "./db/index.ts";
 import { usageRecorder, type Attribution } from "./usage.ts";
 
 export interface TaskApi {

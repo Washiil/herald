@@ -1,4 +1,4 @@
-import type { OrderRow } from "./db.ts";
+import type { OrderRow } from "./db/index.ts";
 
 /** Words built-in commands start with; an order can't be named after one. */
 export const RESERVED_NAMES = new Set([

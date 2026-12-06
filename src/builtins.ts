@@ -1,5 +1,5 @@
 import { cancelPermission, isMonarch as isMonarchRequester, type Requester } from "./court/index.ts";
-import type { Store } from "./db.ts";
+import type { Store } from "./db/index.ts";
 import { resolveMember, type MemberFinder } from "./discord/members.ts";
 import { decreeSnippets, formatSnippets } from "./decree-code.ts";
 import { formatUsd } from "./pricing.ts";

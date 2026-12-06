@@ -9,7 +9,7 @@ import { acting, installRestGuard, type Requester } from "./court/index.ts";
 import { buildCtx, forTask, type HeraldCtx } from "./ctx.ts";
 import { memberFinder } from "./discord/members.ts";
 import { sendInChunks } from "./discord/messages.ts";
-import { openDb, Store, type OrderRow, type TaskRow } from "./db.ts";
+import { openDb, Store, type OrderRow, type TaskRow } from "./db/index.ts";
 import { matchOrder, ORDER_TIMEOUT_MS } from "./orders.ts";
 import { runCode } from "./sandbox.ts";
 import { TaskManager } from "./tasks.ts";
