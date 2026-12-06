@@ -1,0 +1,106 @@
+import type { Client, Guild, Message } from "discord.js";
+import { config } from "../config.ts";
+import { acting, type ProtectedMembers, type Requester } from "../court/index.ts";
+import { buildCtx, forTask, type CtxInput, type HeraldCtx } from "../ctx.ts";
+import type { Store, TaskRow } from "../db/index.ts";
+import { memberFinder, type MemberFinder } from "../discord/members.ts";
+import { TaskManager } from "../tasks.ts";
+import { tellUser } from "./notify.ts";
+
+/** How far back to look for the server of the most recent in-server decree. */
+const HOME_GUILD_LOOKBACK = 50;
+
+/** What a ctx needs beyond Herald's own state. */
+export type CtxRequest = Omit<CtxInput, "client" | "store" | "monarchId" | "tasks">;
+
+/** Herald's shared state (client, store, tasks, monarch) and the lookups built on it. */
+export class Herald {
+  readonly tasks: TaskManager;
+
+  constructor(
+    readonly client: Client,
+    readonly store: Store,
+    readonly monarchId: string,
+  ) {
+    this.tasks = new TaskManager({
+      client,
+      store,
+      botId: () => client.user?.id,
+      restoreCtx: (row) => this.restoreCtx(row),
+      prepareCtx: (ctx, row) => forTask(ctx as HeraldCtx, store, row.id),
+      runAs: (row, fn) => (row.owner_id ? acting.run(this.courtier(row.owner_id), fn) : fn()),
+      onFailure: (row, error) => {
+        const text = `Task ${row.id} ("${row.description}") was switched off after repeated failures: ${error}`;
+        void this.tellUser(this.monarchId, text);
+        if (row.owner_id) void this.tellUser(row.owner_id, text);
+      },
+    });
+  }
+
+  // --- who is asking ---
+  monarch(name = "the monarch"): Requester {
+    return { id: this.monarchId, role: "monarch", name };
+  }
+
+  courtier(userId: string): Requester {
+    return { id: userId, role: "courtier", name: this.store.getCourtier(userId)?.name ?? userId };
+  }
+
+  /** The monarch, a courtier, or null for anyone else. */
+  requesterFor(userId: string, fallbackName: string): Requester | null {
+    if (userId === this.monarchId) return this.monarch(fallbackName);
+    const courtier = this.store.getCourtier(userId);
+    return courtier ? { id: userId, role: "courtier", name: courtier.name } : null;
+  }
+
+  /** Members no courtier may ever change: the monarch and Herald itself. */
+  protectedMembers(): ProtectedMembers {
+    const me = this.client.user;
+    return { [this.monarchId]: "the monarch", ...(me ? { [me.id]: "Herald" } : {}) };
+  }
+
+  // --- where to act ---
+  /**
+   * The server a DM decree acts on: HERALD_GUILD_ID if set, else the only server Herald is in,
+   * else the server of the most recent in-server decree.
+   */
+  homeGuild(): Guild | null {
+    const guilds = this.client.guilds.cache;
+    if (config.guildId) return guilds.get(config.guildId) ?? null;
+    if (guilds.size <= 1) return guilds.first() ?? null;
+    for (const c of this.store.recentCommands(HOME_GUILD_LOOKBACK)) {
+      const channel = this.client.channels.cache.get(c.channel_id);
+      if (channel && !channel.isDMBased() && "guild" in channel) return channel.guild;
+    }
+    return guilds.first() ?? null;
+  }
+
+  /** The server a message acts on: its own, or the home guild for DMs. */
+  guildFor(message: Message): Guild | null {
+    return message.guild ?? this.homeGuild();
+  }
+
+  /** Member lookup in the server `message` acts on, resolved when it's first called. */
+  memberFinderFor(message: Message): MemberFinder {
+    return (query) => memberFinder(this.guildFor(message))(query);
+  }
+
+  // --- ctx for generated code ---
+  buildCtx(input: CtxRequest): Promise<HeraldCtx> {
+    return buildCtx({ client: this.client, store: this.store, monarchId: this.monarchId, tasks: this.tasks, ...input });
+  }
+
+  /** Rebuilds a task's ctx at boot, pointing at the channel where it was created. */
+  private async restoreCtx(row: TaskRow): Promise<HeraldCtx> {
+    const channelId = row.command_id ? this.store.getCommand(row.command_id)?.channel_id : undefined;
+    const fetched = channelId ? await this.client.channels.fetch(channelId).catch(() => null) : null;
+    const channel = fetched?.isTextBased() ? fetched : null;
+    const guild = (channel && !channel.isDMBased() ? channel.guild : null) ?? this.homeGuild();
+    const requester = row.owner_id ? this.courtier(row.owner_id) : this.monarch();
+    return this.buildCtx({ requester, guild, channel });
+  }
+
+  tellUser(userId: string, text: string): Promise<boolean> {
+    return tellUser(this.client, userId, text);
+  }
+}
