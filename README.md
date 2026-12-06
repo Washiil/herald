@@ -30,13 +30,21 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 | `src/db.ts` | SQLite schema, migrations, store |
 | `src/builtins.ts` | Commands that skip the AI |
 
-## Built-in commands (no AI, answered by DM with a 📬 reaction)
+## Talking to Herald by DM
 
-- `@herald help` (or just `@herald`)
-- `@herald tasks`: list active tasks
-- `@herald stop <task id>` / `@herald stop all`
-- `@herald code [#]`: show the code a decree ran (default: the latest)
-- `@herald history`: the last 10 decrees
+DM Herald and skip the @: every message you send there is a decree or a built-in command (`history`, `help`, ...). It acts on your server, reacts ✅ or ❌ in the DM, and replies there only when something fails. Anything a decree is meant to say (an answer or a summary) comes back in the DM. Only the monarch's DMs are read.
+
+DM decrees act on `HERALD_GUILD_ID` if set. Otherwise they act on the only server Herald is in, or on the server of your most recent in-server decree.
+
+## Built-in commands (no AI; in a server they're answered by DM with a 📬 reaction)
+
+- `help` (also `commands` or `?`; a bare `@herald` works too)
+- `tasks`: list active tasks
+- `stop <task id>` / `stop all`
+- `code [#]`: show the code a decree ran (default: the latest)
+- `history`: the last 10 decrees
+
+In a server, prefix them with `@herald`; in a DM, type them as-is.
 
 ## Setup
 
@@ -60,6 +68,7 @@ Optional settings in `.env`:
 |---|---|---|
 | `HERALD_MODEL` | `claude-opus-5-5` | Model used for decrees and `ctx.ai` |
 | `HERALD_EFFORT` | `medium` | Use `high` for smarter, slower decrees |
+| `HERALD_GUILD_ID` | *(auto)* | Server that DM decrees act on; only needed if Herald is in more than one |
 | `HERALD_DB` | `herald.db` | SQLite file path (relative paths resolve from the project root) |
 | `HERALD_SAFE_MODE` | `0` | Set to `1` to boot without restoring tasks |
 
