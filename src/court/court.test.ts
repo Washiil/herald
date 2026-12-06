@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
+import { Client, MessageCollector } from "discord.js";
 import {
   acting,
   cancelPermission,
@@ -7,6 +9,7 @@ import {
   courtierDenial,
   courtierMayCall,
   CourtierForbiddenError,
+  installListenerGuard,
   installRestGuard,
   type Requester,
 } from "./index.ts";
@@ -90,6 +93,88 @@ test("the REST guard blocks courtiers only, including inside timers", async () =
   const later = await acting.run(COURTIER, () => new Promise((resolve) => setTimeout(() => resolve(rest.queueRequest(kick).catch((e) => e)), 1)));
   expect(later).toBeInstanceOf(CourtierForbiddenError);
   expect(rest.calls).toEqual(["DELETE /guilds/1/members/2", "DELETE /guilds/1/members/2", "POST /channels/1/messages"]);
+});
+
+installListenerGuard();
+installListenerGuard(); // idempotent
+const actingNow = () => acting.getStore()?.role ?? "nobody";
+/** Fires a client event the way the gateway does: outside any acting context, with a fake payload. */
+const gatewayEmit = (client: Client, event: string, payload: unknown) => (client as unknown as EventEmitter).emit(event, payload);
+
+test("a courtier's raw client listener stays guarded when Discord fires it", async () => {
+  const client = new Client({ intents: [] });
+  class FakeRest {
+    async queueRequest(_req: { method: string; fullRoute: string }) {
+      return "ok";
+    }
+  }
+  const rest = new FakeRest();
+  installRestGuard(rest);
+  const kick = { method: "DELETE", fullRoute: "/guilds/1/members/2" };
+  const outcomes: unknown[] = [];
+  const record = (outcome: unknown) => outcomes.push(outcome);
+  acting.run(COURTIER, () => client.on("messageCreate", () => void rest.queueRequest(kick).then(record, record)));
+  gatewayEmit(client, "messageCreate", {});
+  await Bun.sleep(1);
+  expect(outcomes).toHaveLength(1);
+  expect(outcomes[0]).toBeInstanceOf(CourtierForbiddenError);
+  client.destroy();
+});
+
+test("listeners registered by a courtier run as the courtier; others are left as they are", () => {
+  const e = new EventEmitter();
+  const seen: string[] = [];
+  const record = (who: string) => () => seen.push(`${who}:${actingNow()}`);
+  const herald = record("herald");
+  const monarch = record("monarch");
+  e.on("x", herald);
+  acting.run(MONARCH, () => e.on("x", monarch));
+  acting.run(COURTIER, () => {
+    e.on("x", record("on"));
+    e.addListener("x", record("addListener"));
+    e.prependListener("x", record("prepend"));
+    e.once("x", record("once"));
+    e.prependOnceListener("x", record("prependOnce"));
+  });
+  e.emit("x");
+  expect(seen.sort()).toEqual(
+    ["herald:nobody", "monarch:nobody", "on:courtier", "addListener:courtier", "prepend:courtier", "once:courtier", "prependOnce:courtier"].sort(),
+  );
+  expect(e.rawListeners("x")).toContain(herald); // unwrapped
+  expect(e.rawListeners("x")).toContain(monarch);
+  expect(e.listenerCount("x")).toBe(5); // the once listeners removed themselves
+});
+
+test("a courtier's wrapped listeners can still be removed by the original function", () => {
+  const e = new EventEmitter();
+  const fn = () => {};
+  const onceFn = () => {};
+  acting.run(COURTIER, () => {
+    e.on("x", fn);
+    e.once("x", onceFn);
+    e.on("y", fn);
+  });
+  expect(e.listeners("x")).toEqual([fn, onceFn]);
+  e.off("x", fn);
+  e.removeListener("x", onceFn);
+  e.removeListener("y", fn);
+  expect(e.listenerCount("x") + e.listenerCount("y")).toBe(0);
+});
+
+test("a courtier's message collector collects as the courtier and cleans up its client listeners", async () => {
+  const client = new Client({ intents: [] });
+  const before = client.listenerCount("messageCreate");
+  const seen: string[] = [];
+  const collector = acting.run(COURTIER, () => new MessageCollector({ client, id: "chan" } as never));
+  collector.on("collect", () => seen.push(actingNow()));
+  expect(client.listenerCount("messageCreate")).toBe(before + 1);
+  gatewayEmit(client, "messageCreate", { id: "m1", channelId: "chan" });
+  await Bun.sleep(1);
+  expect(seen).toEqual(["courtier"]);
+  collector.stop();
+  expect(client.listenerCount("messageCreate")).toBe(before);
+  expect(client.listenerCount("guildDelete")).toBe(0);
+  client.destroy();
 });
 
 test("courtier SQL may use x_ tables but not Herald's tables or schema changes", () => {
