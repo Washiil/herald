@@ -47,10 +47,11 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 2. **Anthropic credentials**: `ant auth login` (or set `ANTHROPIC_API_KEY` in `.env`).
 3. **Configure and run:**
    ```sh
-   cp .env.example .env   # fill in DISCORD_TOKEN and MONARCH_ID (Developer Mode → right-click yourself → Copy User ID)
+   cp .env.example .env   # if .env doesn't exist yet; fill in DISCORD_TOKEN and MONARCH_ID (Developer Mode → right-click yourself → Copy User ID)
    bun install
    bun start
    ```
+   Herald loads `herald/.env` at startup whichever directory you start it from (`src/env.ts`). Variables already set in your shell take priority, and blank values count as unset.
 
 Optional settings in `.env`:
 
@@ -58,7 +59,7 @@ Optional settings in `.env`:
 |---|---|---|
 | `HERALD_MODEL` | `claude-opus-5-5` | Model used for decrees and `ctx.ai` |
 | `HERALD_EFFORT` | `medium` | Use `high` for smarter, slower decrees |
-| `HERALD_DB` | `herald.db` | SQLite file path |
+| `HERALD_DB` | `herald.db` | SQLite file path (relative paths resolve from the project root) |
 | `HERALD_SAFE_MODE` | `0` | Set to `1` to boot without restoring tasks |
 
 Herald only makes outbound connections, so it needs no open port.
