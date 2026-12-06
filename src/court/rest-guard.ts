@@ -1,25 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
-import type { Database } from "bun:sqlite";
-
-/** Who a decree, order or task is acting for. */
-export interface Requester {
-  id: string;
-  role: "monarch" | "courtier";
-  name: string;
-}
-
-/**
- * Tracks who the code running right now acts for. It follows awaits and timers, and task event
- * handlers are run inside it explicitly, so the guards below always know whose code is calling.
- */
-export const acting = new AsyncLocalStorage<Requester>();
-
-export class CourtierForbiddenError extends Error {
-  constructor(what: string) {
-    super(`Courtiers may not do that (${what}). Only the monarch may.`);
-    this.name = "CourtierForbiddenError";
-  }
-}
+import { acting, CourtierForbiddenError, isCourtier } from "./requester.ts";
 
 const SNOWFLAKE = String.raw`\d+`;
 const MESSAGE = `/channels/${SNOWFLAKE}/messages/${SNOWFLAKE}`;
@@ -28,7 +7,7 @@ const MESSAGE = `/channels/${SNOWFLAKE}/messages/${SNOWFLAKE}`;
  * Discord API calls a courtier's code may make: read anything, post, reply, react, edit or thread
  * its own messages, and open DMs. Member edits are handled separately (nicknames, timeouts, voice).
  * Everything else (kicks, bans, deletes, roles, channel and server edits, permissions, webhooks...)
- * is refused.
+ * is refused. To give courtiers a new power, add its route here.
  */
 const COURTIER_ALLOWED: [string, RegExp][] = [
   ["GET", /^\/.*/],
@@ -43,6 +22,7 @@ const COURTIER_ALLOWED: [string, RegExp][] = [
 
 /** PATCH on a guild member: nicknames, timeouts, voice (mute, deafen, move), but also roles and flags. */
 const MEMBER_EDIT = new RegExp(`^/guilds/${SNOWFLAKE}/members/(${SNOWFLAKE}|@me|%40me)$`); // discord.js encodes @me
+const SELF = new Set(["@me", "%40me"]);
 /**
  * The member fields a courtier may change: nickname, timeout, and voice (server mute, deafen, move or
  * disconnect). Roles and flags stay with the monarch. discord.js's timeout() sends the camelCase key
@@ -59,6 +39,23 @@ export interface CourtierRequest {
 /** Members a courtier may never edit, by user id, with how to name them in the refusal. */
 export type ProtectedMembers = Readonly<Record<string, string>>;
 
+/** The keys a JSON body will actually send. Keys set to undefined are dropped by JSON.stringify. */
+function sentFields(body: unknown): string[] | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  return Object.entries(body)
+    .filter(([, v]) => v !== undefined)
+    .map(([k]) => k);
+}
+
+/** Why a courtier may not make this member edit, or null if they may. */
+function memberEditDenial(target: string, body: unknown, protectedMembers: ProtectedMembers): string | null {
+  if (SELF.has(target)) return "changing Herald";
+  if (protectedMembers[target]) return `changing ${protectedMembers[target]}`;
+  const fields = sentFields(body);
+  if (fields?.length && fields.every((f) => COURTIER_MEMBER_FIELDS.has(f))) return null;
+  return "changing a member's roles or anything but their nickname, timeout or voice state";
+}
+
 /**
  * Returns why a courtier may not make this request, or null if they may.
  * Herald itself (`@me`) and `protectedMembers` (the monarch, Herald's own id) can never be edited.
@@ -69,19 +66,7 @@ export function courtierDenial(request: CourtierRequest, protectedMembers: Prote
   if (COURTIER_ALLOWED.some(([allowed, pattern]) => allowed === method && pattern.test(route))) return null;
 
   const member = method === "PATCH" ? route.match(MEMBER_EDIT) : null;
-  if (member) {
-    const target = member[1]!;
-    if (target === "@me" || target === "%40me") return "changing Herald";
-    if (protectedMembers[target]) return `changing ${protectedMembers[target]}`;
-    const body = request.body;
-    // Keys set to undefined are dropped by JSON.stringify, so they never reach Discord.
-    const fields =
-      body && typeof body === "object" && !Array.isArray(body)
-        ? Object.entries(body).filter(([, v]) => v !== undefined).map(([k]) => k)
-        : null;
-    if (fields?.length && fields.every((f) => COURTIER_MEMBER_FIELDS.has(f))) return null;
-    return "changing a member's roles or anything but their nickname, timeout or voice state";
-  }
+  if (member) return memberEditDenial(member[1]!, request.body, protectedMembers);
   return `${method} ${route}`;
 }
 
@@ -101,38 +86,10 @@ export function installRestGuard(rest: object, opts: { protectedMembers?: () => 
   if (proto.__heraldGuarded) return;
   const original = proto.queueRequest;
   proto.queueRequest = function (this: unknown, request) {
-    const who = acting.getStore();
-    if (who?.role === "courtier") {
-      const denial = courtierDenial(request, opts.protectedMembers?.() ?? {});
-      if (denial) return Promise.reject(new CourtierForbiddenError(denial));
-    }
+    if (!isCourtier(acting.getStore())) return original.call(this, request);
+    const denial = courtierDenial(request, opts.protectedMembers?.() ?? {});
+    if (denial) return Promise.reject(new CourtierForbiddenError(denial));
     return original.call(this, request);
   };
   proto.__heraldGuarded = true;
-}
-
-const CORE_TABLE = /\b(tasks|commands|kv|usage|courtiers|orders)\b/i;
-const FORBIDDEN_SQL = /\b(drop|alter|attach|detach|pragma|vacuum)\b/i;
-
-/** Rejects SQL that touches Herald's own tables or changes schema. */
-export function checkCourtierSql(sql: string): void {
-  if (CORE_TABLE.test(sql)) throw new CourtierForbiddenError("touching Herald's own tables");
-  if (FORBIDDEN_SQL.test(sql)) throw new CourtierForbiddenError("dropping, altering or attaching databases");
-}
-
-/** The database as a courtier's code sees it: x_ tables only, no schema changes. */
-export function courtierDb(db: Database): Database {
-  const checked = new Set(["query", "prepare", "exec", "run"]);
-  return new Proxy(db, {
-    get(target, prop) {
-      const value = Reflect.get(target, prop, target);
-      if (typeof prop === "string" && checked.has(prop) && typeof value === "function") {
-        return (sql: string, ...rest: unknown[]) => {
-          checkCourtierSql(String(sql));
-          return (value as (...a: unknown[]) => unknown).call(target, sql, ...rest);
-        };
-      }
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
 }

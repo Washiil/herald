@@ -1,4 +1,4 @@
-import type { Requester } from "./court.ts";
+import { cancelPermission, isMonarch as isMonarchRequester, type Requester } from "./court/index.ts";
 import type { Store } from "./db.ts";
 import { resolveMember, type MemberFinder } from "./discord/members.ts";
 import { decreeSnippets, formatSnippets } from "./decree-code.ts";
@@ -44,7 +44,7 @@ const MONARCH_ONLY = "Only the monarch may do that.";
 /** Handles commands that bypass the AI. Returns null if `command` is a decree for the AI. */
 export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<BuiltinReply | null> {
   const { store, tasks, requester } = env;
-  const isMonarch = requester.role === "monarch";
+  const isMonarch = isMonarchRequester(requester);
   const c = command.trim();
   let m: RegExpMatchArray | null;
 
@@ -65,9 +65,9 @@ export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<B
   if ((m = c.match(/^stop\s+(all|t[a-z0-9]{4})$/i))) {
     const target = m[1]!.toLowerCase();
     if (target === "all") return { text: isMonarch ? `Cancelled ${tasks.cancelAll()} task(s).` : MONARCH_ONLY };
-    const owner = tasks.ownerOf(target);
-    if (owner === undefined) return { text: `No active task \`${target}\`.` };
-    if (!isMonarch && owner !== requester.id) return { text: "That task isn't yours to stop." };
+    const permission = cancelPermission(tasks, target, requester);
+    if (permission === "missing") return { text: `No active task \`${target}\`.` };
+    if (permission === "not-yours") return { text: "That task isn't yours to stop." };
     tasks.cancel(target);
     return { text: `Task \`${target}\` cancelled.` };
   }

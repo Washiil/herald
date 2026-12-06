@@ -1,0 +1,46 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
+export type Role = "monarch" | "courtier";
+
+/** Who a decree, order or task is acting for. */
+export interface Requester {
+  id: string;
+  role: Role;
+  name: string;
+}
+
+/**
+ * Tracks who the code running right now acts for. It follows awaits and timers, and task event
+ * handlers are run inside it explicitly, so the guards always know whose code is calling.
+ */
+export const acting = new AsyncLocalStorage<Requester>();
+
+export class CourtierForbiddenError extends Error {
+  constructor(what: string) {
+    super(`Courtiers may not do that (${what}). Only the monarch may.`);
+    this.name = "CourtierForbiddenError";
+  }
+}
+
+export function isMonarch(requester: Requester): boolean {
+  return requester.role === "monarch";
+}
+
+export function isCourtier(requester: Requester | undefined): boolean {
+  return requester?.role === "courtier";
+}
+
+/** Anything that can say who owns a task: the courtier's id, null for the monarch's, undefined if none. */
+export interface TaskOwners {
+  ownerOf(id: string): string | null | undefined;
+}
+
+/** Whether `requester` may cancel task `id`: the monarch may cancel any task, a courtier only their own. */
+export type CancelPermission = "ok" | "missing" | "not-yours";
+
+export function cancelPermission(tasks: TaskOwners, id: string, requester: Requester): CancelPermission {
+  const owner = tasks.ownerOf(id);
+  if (owner === undefined) return "missing";
+  if (isCourtier(requester) && owner !== requester.id) return "not-yours";
+  return "ok";
+}

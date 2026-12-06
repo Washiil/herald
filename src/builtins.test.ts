@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { handleBuiltin, type BuiltinEnv } from "./builtins.ts";
-import type { Requester } from "./court.ts";
+import type { Requester } from "./court/index.ts";
 import { openDb, Store } from "./db.ts";
 import { TaskManager } from "./tasks.ts";
 

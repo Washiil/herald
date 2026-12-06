@@ -5,7 +5,7 @@ import * as discord from "discord.js";
 import { z } from "zod";
 import { anthropic, FALLBACK, textOf } from "./ai.ts";
 import { config } from "./config.ts";
-import type { Requester } from "./court.ts";
+import { cancelPermission, isCourtier, isMonarch, type Requester } from "./court/index.ts";
 import type { HeraldCtx } from "./ctx.ts";
 import { invalidOrderName } from "./orders.ts";
 import type { Store } from "./db.ts";
@@ -118,7 +118,7 @@ export interface AgentResult {
 }
 
 function buildTools({ ctx, store, tasks, commandId, requester }: AgentDeps) {
-  const ownerId = requester.role === "courtier" ? requester.id : null;
+  const ownerId = isCourtier(requester) ? requester.id : null;
   const runCodeTool = betaZodTool({
     name: "run_code",
     description:
@@ -159,9 +159,9 @@ function buildTools({ ctx, store, tasks, commandId, requester }: AgentDeps) {
     description: "Stop an active task by id and remove its listeners and timers.",
     inputSchema: z.object({ id: z.string() }),
     run: async ({ id }) => {
-      const owner = tasks.ownerOf(id);
-      if (owner === undefined) return `No active task with id ${id}.`;
-      if (ownerId && owner !== ownerId) return `Task ${id} belongs to someone else; a courtier may only cancel their own tasks.`;
+      const permission = cancelPermission(tasks, id, requester);
+      if (permission === "missing") return `No active task with id ${id}.`;
+      if (permission === "not-yours") return `Task ${id} belongs to someone else; a courtier may only cancel their own tasks.`;
       tasks.cancel(id);
       return `Task ${id} cancelled.`;
     },
@@ -177,7 +177,7 @@ function buildTools({ ctx, store, tasks, commandId, requester }: AgentDeps) {
       name: z.string().describe("Their display name, for the court list."),
     }),
     run: async ({ action, user_id, name }) => {
-      if (requester.role !== "monarch") return "Refused: only the monarch may change the court.";
+      if (!isMonarch(requester)) return "Refused: only the monarch may change the court.";
       if (user_id === requester.id) return "The monarch cannot be a courtier.";
       if (action === "add") {
         store.addCourtier(user_id, name);
@@ -198,7 +198,7 @@ function buildTools({ ctx, store, tasks, commandId, requester }: AgentDeps) {
       code: z.string(),
     }),
     run: async ({ name, description, code }) => {
-      if (requester.role !== "monarch") return "Refused: only the monarch may save orders.";
+      if (!isMonarch(requester)) return "Refused: only the monarch may save orders.";
       const lower = name.trim().toLowerCase();
       const problem = invalidOrderName(lower);
       if (problem) return `Not saved: ${problem}`;
@@ -218,7 +218,7 @@ function buildTools({ ctx, store, tasks, commandId, requester }: AgentDeps) {
     description: "Monarch only: read the code a previous decree ran (by its # number), e.g. to save it as an order.",
     inputSchema: z.object({ id: z.number().int() }),
     run: async ({ id }) => {
-      if (requester.role !== "monarch") return "Refused: only the monarch may read past decrees.";
+      if (!isMonarch(requester)) return "Refused: only the monarch may read past decrees.";
       const row = store.getCommand(id);
       if (!row) return `No decree #${id}.`;
       const snippets = decreeSnippets(row);
@@ -227,7 +227,7 @@ function buildTools({ ctx, store, tasks, commandId, requester }: AgentDeps) {
     },
   });
 
-  return requester.role === "monarch"
+  return isMonarch(requester)
     ? [runCodeTool, createTaskTool, cancelTaskTool, manageCourtTool, saveOrderTool, readDecreeCodeTool]
     : [runCodeTool, createTaskTool, cancelTaskTool];
 }
@@ -246,7 +246,7 @@ export function describeContext(
     message.inGuild()
       ? `Channel: #${message.channel.name} (id ${message.channel.id})`
       : `This command was sent by DM. ctx.channel and ctx.message are the DM with the requester (id ${message.channel.id}); ctx.guild is the server above.`,
-    requester.role === "monarch"
+    isMonarch(requester)
       ? `Requested by: the monarch, ${requester.name} (id ${requester.id})`
       : `Requested by: ${requester.name} (id ${requester.id}), a COURTIER, not the monarch. Courtier limits apply.`,
     `Now: ${new Date().toISOString()}`,
@@ -318,7 +318,7 @@ export async function runAgent(
       messages: [
         {
           role: "user",
-          content: [...attachments, { type: "text", text: `<context>\n${context}\n</context>\n\nCommand from ${deps.requester.role === "monarch" ? "the monarch" : `courtier ${deps.requester.name}`}: ${command}` }],
+          content: [...attachments, { type: "text", text: `<context>\n${context}\n</context>\n\nCommand from ${isMonarch(deps.requester) ? "the monarch" : `courtier ${deps.requester.name}`}: ${command}` }],
         },
       ],
     });

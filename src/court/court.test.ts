@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   acting,
+  cancelPermission,
   checkCourtierSql,
   courtierDb,
   courtierDenial,
@@ -8,8 +9,8 @@ import {
   CourtierForbiddenError,
   installRestGuard,
   type Requester,
-} from "./court.ts";
-import { openDb } from "./db.ts";
+} from "./index.ts";
+import { openDb } from "../db.ts";
 
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
@@ -107,4 +108,11 @@ test("courtierDb proxies the database with checks", () => {
   expect(db.query("SELECT n FROM x_t").get()).toEqual({ n: 3 });
   expect(() => db.query("SELECT * FROM kv").all()).toThrow(CourtierForbiddenError);
   expect(() => db.exec("DROP TABLE x_t")).toThrow(CourtierForbiddenError);
+});
+
+test("the monarch may cancel any task; a courtier only their own", () => {
+  const owners: Record<string, string | null> = { tm: null, tc: "c1", tz: "z9" };
+  const tasks = { ownerOf: (id: string) => (id in owners ? owners[id] : undefined) };
+  expect(["tm", "tc", "tz", "tx"].map((id) => cancelPermission(tasks, id, MONARCH))).toEqual(["ok", "ok", "ok", "missing"]);
+  expect(["tm", "tc", "tz", "tx"].map((id) => cancelPermission(tasks, id, COURTIER))).toEqual(["not-yours", "ok", "not-yours", "missing"]);
 });

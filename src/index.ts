@@ -5,7 +5,7 @@ import { describeContext, runAgent } from "./agent.ts";
 import { collectAttachments } from "./attachments.ts";
 import { handleBuiltin } from "./builtins.ts";
 import { config } from "./config.ts";
-import { acting, installRestGuard, type Requester } from "./court.ts";
+import { acting, installRestGuard, type Requester } from "./court/index.ts";
 import { buildCtx, forTask, type HeraldCtx } from "./ctx.ts";
 import { memberFinder } from "./discord/members.ts";
 import { sendInChunks } from "./discord/messages.ts";

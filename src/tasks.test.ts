@@ -133,7 +133,7 @@ test("dormant tasks (not restored, e.g. safe mode) can be listed and cancelled",
 });
 
 test("a courtier's task runs its setup and handlers as that courtier", async () => {
-  const { acting } = await import("./court.ts");
+  const { acting } = await import("./court/index.ts");
   const client = new EventEmitter();
   const store = new Store(openDb(":memory:"));
   const seen: (string | undefined)[] = [];

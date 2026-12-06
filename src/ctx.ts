@@ -2,7 +2,7 @@ import * as discord from "discord.js";
 import type { Client, Guild, GuildMember, TextBasedChannel, Message } from "discord.js";
 import type { Database } from "bun:sqlite";
 import { ask, type AskOptions } from "./ai.ts";
-import { CourtierForbiddenError, courtierDb, type Requester } from "./court.ts";
+import { cancelPermission, CourtierForbiddenError, courtierDb, isCourtier, type Requester } from "./court/index.ts";
 import { memberFinder, type MemberFinder } from "./discord/members.ts";
 import { fetchMessages } from "./discord/messages.ts";
 import type { Store } from "./db.ts";
@@ -86,7 +86,7 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
     requester: input.requester,
     args: input.args ?? "",
   };
-  return input.requester.role === "courtier" ? restrictForCourtier(ctx, input.tasks, input.requester) : ctx;
+  return isCourtier(input.requester) ? restrictForCourtier(ctx, input.tasks, input.requester) : ctx;
 }
 
 /** A courtier's code gets a guarded database, a read-only kv store, and can cancel only its own tasks. */
@@ -102,7 +102,7 @@ function restrictForCourtier(ctx: HeraldCtx, tasks: TaskApi, requester: Requeste
       list: () => tasks.list(),
       ownerOf: (id) => tasks.ownerOf(id),
       cancel: (id) => {
-        if (tasks.ownerOf(id) !== requester.id) throw new CourtierForbiddenError("cancelling someone else's task");
+        if (cancelPermission(tasks, id, requester) !== "ok") throw new CourtierForbiddenError("cancelling someone else's task");
         return tasks.cancel(id);
       },
     },
