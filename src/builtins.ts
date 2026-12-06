@@ -1,6 +1,6 @@
-import type { GuildMember } from "discord.js";
 import type { Requester } from "./court.ts";
 import type { Store } from "./db.ts";
+import { resolveMember, type MemberFinder } from "./discord/members.ts";
 import { decreeSnippets, formatSnippets } from "./decree-code.ts";
 import { formatUsd } from "./pricing.ts";
 import type { TaskManager } from "./tasks.ts";
@@ -16,7 +16,7 @@ export interface BuiltinEnv {
   tasks: TaskManager;
   requester: Requester;
   /** Fuzzy member lookup in the server Herald acts on. */
-  findMember: (query: string) => Promise<GuildMember[]>;
+  findMember: MemberFinder;
 }
 
 const HELP = `**Herald** obeys plain-English decrees from the monarch and the court.
@@ -79,7 +79,7 @@ export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<B
 
   if ((m = c.match(/^add\s+(.+?)\s+(?:to|into)\s+(?:the\s+)?court$/i))) {
     if (!isMonarch) return { text: MONARCH_ONLY };
-    const target = await resolveMember(m[1]!, env);
+    const target = await resolveMember(m[1]!, env.findMember);
     if (typeof target === "string") return { text: target };
     if (target.user.bot) return { text: "Bots cannot join the court." };
     if (target.id === requester.id) return { text: "You are the monarch; the court serves you." };
@@ -98,7 +98,7 @@ export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<B
       id = byName[0]!.user_id;
       name = byName[0]!.name;
     } else {
-      const target = await resolveMember(query, env);
+      const target = await resolveMember(query, env.findMember);
       if (typeof target === "string") return { text: target };
       id = target.id;
       name = target.displayName;
@@ -152,21 +152,6 @@ export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<B
   if (/^(cost|costs|spend)$/i.test(c)) return { text: isMonarch ? costReport(store) : MONARCH_ONLY };
 
   return null;
-}
-
-/** Resolves a mention, id or name to one member, or explains why it couldn't. */
-async function resolveMember(query: string, env: BuiltinEnv): Promise<GuildMember | string> {
-  const q = query.trim().replace(/^@/, "");
-  const candidates = await env.findMember(q);
-  if (!candidates.length) return `I can't find anyone called "${q}".`;
-  if (candidates.length === 1) return candidates[0]!;
-  const lower = q.toLowerCase();
-  const exact = candidates.filter((m) =>
-    [m.user.username, m.user.globalName, m.nickname, m.displayName].some((n) => n?.toLowerCase() === lower),
-  );
-  if (exact.length === 1) return exact[0]!;
-  const options = candidates.slice(0, 3).map((m) => `${m.displayName} (@${m.user.username})`);
-  return `"${q}" could be ${options.join(", ")}. Mention them or use their exact username.`;
 }
 
 function costReport(store: Store, now = new Date()): string {

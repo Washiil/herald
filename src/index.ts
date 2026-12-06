@@ -6,13 +6,14 @@ import { collectAttachments } from "./attachments.ts";
 import { handleBuiltin } from "./builtins.ts";
 import { config } from "./config.ts";
 import { acting, installRestGuard, type Requester } from "./court.ts";
-import { buildCtx, findMember, forTask, type HeraldCtx } from "./ctx.ts";
+import { buildCtx, forTask, type HeraldCtx } from "./ctx.ts";
+import { memberFinder } from "./discord/members.ts";
+import { sendInChunks } from "./discord/messages.ts";
 import { openDb, Store, type OrderRow, type TaskRow } from "./db.ts";
 import { matchOrder, ORDER_TIMEOUT_MS } from "./orders.ts";
 import { runCode } from "./sandbox.ts";
 import { TaskManager } from "./tasks.ts";
 import { errorLine, errorMessage } from "./util/errors.ts";
-import { chunk } from "./util/text.ts";
 
 const client = new Client({
   intents: [
@@ -85,8 +86,7 @@ function homeGuild(): Guild | null {
 async function tellUser(userId: string, text: string, files: AttachmentBuilder[] = []): Promise<boolean> {
   try {
     const user = await client.users.fetch(userId);
-    const parts = chunk(text);
-    for (const [i, part] of parts.entries()) await user.send({ content: part, files: i === parts.length - 1 ? files : [] });
+    await sendInChunks(text, files, (payload) => user.send(payload));
     return true;
   } catch {
     console.warn(`Could not DM ${userId}:\n${text}`);
@@ -107,11 +107,9 @@ function extractCommand(message: Message): string | null {
 }
 
 async function replyInChunks(message: Message, text: string, files: AttachmentBuilder[] = []): Promise<void> {
-  const parts = chunk(text);
-  for (const [i, part] of parts.entries()) {
-    const payload = { content: part, files: i === parts.length - 1 ? files : [] };
-    await (i === 0 ? message.reply(payload) : message.channel.isSendable() ? message.channel.send(payload) : null);
-  }
+  await sendInChunks(text, files, (payload, i) =>
+    i === 0 ? message.reply(payload) : message.channel.isSendable() ? message.channel.send(payload) : null,
+  );
 }
 
 /** Tells the requester something privately: by DM from a server, or as a reply inside the DM. */
@@ -203,10 +201,7 @@ client.on(Events.MessageCreate, async (message) => {
     store,
     tasks,
     requester,
-    findMember: (query) => {
-      const guild = message.guild ?? homeGuild();
-      return guild ? findMember(guild, query) : Promise.resolve([]);
-    },
+    findMember: (query) => memberFinder(message.guild ?? homeGuild())(query),
   });
   if (builtin) {
     const files = builtin.file ? [new AttachmentBuilder(Buffer.from(builtin.file.content), { name: builtin.file.name })] : [];
