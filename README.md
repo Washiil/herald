@@ -10,6 +10,9 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 @herald summarize the last 3 hours of messages
 @herald react to all of Z's future messages with a bell
 @herald count how often Z says "bro" and tell me when I ask
+@herald make this the server icon          (with an image attached)
+@herald add Colden to the court
+@herald summary general 6                  (cast a saved order)
 ```
 
 ## How it works
@@ -18,6 +21,10 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 - **Ongoing decrees** (`create_task`): anything that reacts to future events or happens later becomes a *task*. A task is a setup script stored in SQLite and run again on every boot. It registers listeners and timers through `task.on`, `task.every` and `task.at`, and keeps its progress in `task.state`. Tasks therefore **survive restarts**: a "delete the next 10" task that has already deleted 4 deletes exactly 6 more after a restart.
 - **Memory**: generated code gets `ctx.db` (SQLite) and `ctx.kv`, so decrees can build on each other (tallies, quotes, scores). Its own tables use the `x_` prefix.
 - Generated code also gets helpers: `ctx.findMember`, `ctx.ai` (a tool-less Claude call for heckles and summaries) and `ctx.fetchMessages`. The full list is in the system prompt in `src/agent.ts`.
+- **Attachments**: images, PDFs and small text files on a decree, or on the message it replies to, are shown to Claude, and every attachment's URL is passed to the code, so "make this the server icon" works.
+- **Orders**: saved, reusable commands. The monarch makes one in plain English ("make an order called roll-call that pings everyone online"), and Claude writes and saves the code. After that, `@herald roll-call` runs the saved code directly with **no Claude call to plan it**, so it's instant and does the same thing every time. Words after the name are passed to it as `ctx.args`. A `summary` order is included: `summary` covers this channel for the last 3 hours, and `summary general 6` picks a channel and number of hours (max 48). It works from DMs too.
+- **The court**: the monarch can appoint courtiers (`add Z to the court`), stored by user ID. Courtiers can give decrees and cast orders, but only harmless ones, and the bot itself enforces this, not just the instructions to Claude. While a courtier's decree, order or task runs, every Discord API call is checked against an allowlist: reading, posting, replying, reacting, threads and DMs are allowed. Kicks, bans, timeouts, deletes, nicknames, roles, and channel or server edits are refused. Courtiers also get a read-only kv store and no access to Herald's own tables, and they can cancel only their own tasks. Removing a courtier cancels their tasks.
+- **Cost tracking**: every Claude call (decrees, plus `ctx.ai` calls made by decrees, tasks and orders) is logged with its token counts and an estimated cost. `cost` shows the totals and the most expensive items, and `history` shows each decree's cost.
 - **Quiet by design**: Herald never chats in the channel about its work. Your decree gets ⏳ while it runs, then ✅ on success or ❌ on failure, and failures are explained to you **by DM**. Anything a decree is *meant* to say in the channel (a summary, an answer, a heckle) is posted by the generated code itself.
 
 | File | Role |
@@ -29,20 +36,32 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 | `src/ctx.ts` | The `ctx` object handed to generated code |
 | `src/db.ts` | SQLite schema, migrations, store |
 | `src/builtins.ts` | Commands that skip the AI |
+| `src/court.ts` | Courtier guard: Discord API allowlist and SQL checks |
+| `src/orders.ts` | Order names and casting, plus the built-in `summary` order |
+| `src/attachments.ts` | Turns attachments into content Claude can see |
+| `src/pricing.ts` | Per-model token prices and cost estimates |
 
 ## Talking to Herald by DM
 
-DM Herald and skip the @: every message you send there is a decree or a built-in command (`history`, `help`, ...). It acts on your server, reacts ✅ or ❌ in the DM, and replies there only when something fails. Anything a decree is meant to say (an answer or a summary) comes back in the DM. Only the monarch's DMs are read.
+DM Herald and skip the @: every message you send there is a decree or a built-in command (`history`, `help`, ...). It acts on your server, reacts ✅ or ❌ in the DM, and replies there only when something fails. Anything a decree is meant to say (an answer or a summary) comes back in the DM. Only DMs from the monarch and courtiers are read.
 
 DM decrees act on `HERALD_GUILD_ID` if set. Otherwise they act on the only server Herald is in, or on the server of your most recent in-server decree.
 
 ## Built-in commands (no AI; in a server they're answered by DM with a 📬 reaction)
 
-- `help` (also `commands` or `?`; a bare `@herald` works too)
-- `tasks`: list active tasks
-- `stop <task id>` / `stop all`
-- `code [#]`: show the code a decree ran (default: the latest)
-- `history`: the last 10 decrees
+| Command | Who | What |
+|---|---|---|
+| `help` (also `commands`, `?`, or a bare `@herald`) | everyone | how to use Herald |
+| `tasks` | everyone | active tasks and who owns them |
+| `stop <task id>` | everyone | cancel a task (courtiers: only their own) |
+| `stop all` | monarch | cancel every task |
+| `court` | everyone | list the courtiers |
+| `add <name> to the court` / `remove <name> from the court` | monarch | manage the court (a mention, username or display name) |
+| `orders` | everyone | list saved orders |
+| `forget order <name>` | monarch | delete an order |
+| `code [#]` | monarch | show the code a decree or order ran (default: the latest) |
+| `history` | monarch | the last 10 decrees, who gave them, and their cost |
+| `cost` | monarch | estimated Claude spend: today, the last 7 days, all time, and the priciest items |
 
 In a server, prefix them with `@herald`; in a DM, type them as-is.
 
@@ -77,13 +96,15 @@ Herald only makes outbound connections, so it needs no open port. Allow DMs from
 ## Development
 
 ```sh
-bun test            # sandbox, db, tasks, built-ins
+bun test            # sandbox, db, tasks, court guard, orders, attachments, built-ins
 bun run typecheck
 ```
 
 ## Risks you accept by running this
 
-- Generated code runs **inside the bot process with full bot permissions and raw database access**. Only the monarch can issue decrees, and that check is the only protection. `process`, `Bun` and `require` are hidden from generated code to prevent accidents, but that is not a sandbox.
+- Generated code runs **inside the bot process with full bot permissions and raw database access**. `process`, `Bun` and `require` are hidden from generated code to prevent accidents, but that is not a sandbox.
+- The courtier guard stops Claude from carrying out destructive actions for a courtier, whether by mistake or because it was talked into it, and it is tested against discord.js's real request path. It is still in-process JavaScript, though: code written deliberately to get around it could. Only appoint people you trust not to try. Courtiers can't save orders, so they can't plant code that would later run with your permissions.
+- Cost figures are estimates from token counts and a built-in price table (`src/pricing.ts`). Your Anthropic Console is the source of truth.
 - Decrees run immediately, with no confirmation. "Rename everyone" really renames everyone.
 - Prompt injection: when Herald reads other people's messages (for example to summarize them), their text could try to steer it. The system prompt treats that text as data, and `ctx.ai` has no tools, but stay alert.
 - A task that hangs the process at boot hangs every restart. Start with `HERALD_SAFE_MODE=1`, then `@herald stop <id>`.
