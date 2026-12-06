@@ -1,7 +1,7 @@
 import "./env.ts"; // must run before anything reads process.env
 import * as discord from "discord.js";
 import { AttachmentBuilder, Client, Events, GatewayIntentBits, Partials, type Guild, type Message, type MessageReaction } from "discord.js";
-import { describeContext, runAgent } from "./agent.ts";
+import { describeContext, runAgent } from "./agent/index.ts";
 import { collectAttachments } from "./attachments.ts";
 import { handleBuiltin } from "./builtins/index.ts";
 import { config } from "./config.ts";

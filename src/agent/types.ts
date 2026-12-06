@@ -1,0 +1,30 @@
+import type { BetaRunnableTool } from "@anthropic-ai/sdk/lib/tools/BetaRunnableTool";
+import type { Requester } from "../court/index.ts";
+import type { HeraldCtx } from "../ctx.ts";
+import type { Store } from "../db/index.ts";
+import type { TaskManager } from "../tasks.ts";
+
+/** Everything a decree's tools act on. */
+export interface AgentDeps {
+  ctx: HeraldCtx;
+  requester: Requester;
+  store: Store;
+  tasks: TaskManager;
+  commandId: number;
+}
+
+/** How a decree, order or other piece of work ended. */
+export interface AgentResult {
+  ok: boolean;
+  text: string;
+}
+
+// Each tool has its own input type, so the list holds them loosely, as the SDK's own tool runner does.
+export type AgentTool = BetaRunnableTool<any>;
+
+/** A tool Claude may call while carrying out a decree. */
+export interface ToolDef {
+  /** Only offered when the monarch gave the decree. */
+  monarchOnly?: boolean;
+  create(deps: AgentDeps): AgentTool;
+}
