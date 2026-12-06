@@ -40,3 +40,10 @@ test("code shows the latest command that ran code; history lists commands", () =
   expect(handleBuiltin(`code ${long}`, store, tasks)!.file?.name).toBe(`command-${long}.js`);
   expect(handleBuiltin("history", store, tasks)!.text).toContain("kick Z");
 });
+
+test("help has aliases and explains DMs", () => {
+  const { store, tasks } = setup();
+  for (const alias of ["help", "HELP", "commands", "?"]) expect(handleBuiltin(alias, store, tasks)!.text).toContain("Built-in commands");
+  expect(handleBuiltin("help", store, tasks)!.text).toContain("no @ needed");
+  expect(handleBuiltin("help me rename everyone", store, tasks)).toBeNull();
+});
