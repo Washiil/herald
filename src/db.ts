@@ -22,11 +22,18 @@ export interface CommandRow {
   at: number;
   channel_id: string;
   text: string;
-  code: string; // JSON array of { tool, description, code }
+  code: string; // JSON array of CodeEntry
   outcome: string | null;
   status: CommandStatus;
   /** Who gave the decree (null in rows from before this was recorded). */
   user_id: string | null;
+}
+
+/** One snippet a decree ran, as recorded in its command row. */
+export interface CodeEntry {
+  tool: string;
+  description: string;
+  code: string;
 }
 
 export const CORE_TABLES = ["tasks", "commands", "kv", "usage", "courtiers", "orders"] as const;
@@ -205,7 +212,7 @@ export class Store {
       .get(Date.now(), channelId, text, userId) as { id: number };
     return row.id;
   }
-  appendCommandCode(id: number, entry: { tool: string; description: string; code: string }): void {
+  appendCommandCode(id: number, entry: CodeEntry): void {
     const row = this.db.query("SELECT code FROM commands WHERE id = ?").get(id) as { code: string } | null;
     if (!row) return;
     const list = JSON.parse(row.code) as unknown[];

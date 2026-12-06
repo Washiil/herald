@@ -1,6 +1,7 @@
 import type { GuildMember } from "discord.js";
 import type { Requester } from "./court.ts";
 import type { Store } from "./db.ts";
+import { decreeSnippets, formatSnippets } from "./decree-code.ts";
 import { formatUsd } from "./pricing.ts";
 import type { TaskManager } from "./tasks.ts";
 
@@ -123,9 +124,9 @@ export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<B
     if (!isMonarch) return { text: MONARCH_ONLY };
     const row = m[1] ? store.getCommand(Number(m[1])) : store.recentCommands(50).find((r) => r.code !== "[]");
     if (!row) return { text: "No such command." };
-    const snippets = JSON.parse(row.code) as { tool: string; description: string; code: string }[];
+    const snippets = decreeSnippets(row);
     if (!snippets.length) return { text: `Command #${row.id} ran no code.` };
-    const body = snippets.map((s, i) => `// ${i + 1}. ${s.tool}: ${s.description}\n${s.code}`).join("\n\n");
+    const body = formatSnippets(snippets);
     const header = `Command #${row.id}: "${row.text}"`;
     if (body.length > 1800) return { text: header, file: { name: `command-${row.id}.js`, content: body } };
     return { text: `${header}\n\`\`\`js\n${body}\n\`\`\`` };

@@ -9,6 +9,7 @@ import type { Requester } from "./court.ts";
 import type { HeraldCtx } from "./ctx.ts";
 import { invalidOrderName } from "./orders.ts";
 import type { Store } from "./db.ts";
+import { decreeSnippets, formatSnippets } from "./decree-code.ts";
 import { compile, formatResult, runCode } from "./sandbox.ts";
 import { usageRecorder } from "./usage.ts";
 import { errorMessage } from "./util/errors.ts";
@@ -220,9 +221,9 @@ function buildTools({ ctx, store, tasks, commandId, requester }: AgentDeps) {
       if (requester.role !== "monarch") return "Refused: only the monarch may read past decrees.";
       const row = store.getCommand(id);
       if (!row) return `No decree #${id}.`;
-      const snippets = JSON.parse(row.code) as { tool: string; description: string; code: string }[];
+      const snippets = decreeSnippets(row);
       if (!snippets.length) return `Decree #${id} ("${row.text}") ran no code.`;
-      return `Decree #${id}: "${row.text}"\n\n${snippets.map((s, i) => `// ${i + 1}. ${s.tool}: ${s.description}\n${s.code}`).join("\n\n")}`;
+      return `Decree #${id}: "${row.text}"\n\n${formatSnippets(snippets)}`;
     },
   });
 
