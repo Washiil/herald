@@ -1,8 +1,9 @@
 import { Client, Events, GatewayIntentBits, Partials, type Message } from "discord.js";
 import { describeContext, runAgent } from "./agent.ts";
 import { config } from "./config.ts";
-import { buildCtx, type TaskApi } from "./ctx.ts";
-import { openDb, Store } from "./db.ts";
+import { buildCtx } from "./ctx.ts";
+import { openDb, Store, type TaskRow } from "./db.ts";
+import { TaskManager } from "./tasks.ts";
 
 const client = new Client({
   intents: [
@@ -13,12 +14,32 @@ const client = new Client({
     GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.GuildModeration,
   ],
-  partials: [Partials.Message, Partials.Reaction],
+  partials: [Partials.Message, Partials.Reaction, Partials.User, Partials.GuildMember, Partials.Channel],
 });
 
 const MONARCH_ID = config.monarchId();
 const store = new Store(openDb(config.dbPath));
-const tasks: TaskApi = { list: () => [], cancel: () => false };
+const tasks: TaskManager = new TaskManager({
+  client,
+  store,
+  botId: () => client.user?.id,
+  restoreCtx,
+  onFailure: (row, error) => void tellMonarch(`Task ${row.id} ("${row.description}") was switched off after repeated failures: ${error}`),
+});
+
+/** Rebuilds a task's ctx at boot, pointing at the channel where it was created. */
+async function restoreCtx(row: TaskRow) {
+  const channelId = row.command_id ? store.getCommand(row.command_id)?.channel_id : undefined;
+  const fetched = channelId ? await client.channels.fetch(channelId).catch(() => null) : null;
+  const channel = fetched && fetched.isTextBased() && "guild" in fetched ? fetched : null;
+  const guild = channel?.guild ?? client.guilds.cache.first() ?? null;
+  return buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild, channel });
+}
+
+async function tellMonarch(text: string): Promise<void> {
+  const monarch = await client.users.fetch(MONARCH_ID).catch(() => null);
+  await monarch?.send(text).catch(() => console.warn(`Could not DM the monarch: ${text}`));
+}
 
 /** Returns the command text if `message` addresses the bot, else null. */
 function extractCommand(message: Message): string | null {
@@ -41,7 +62,7 @@ async function handleCommand(message: Message<true>, command: string): Promise<v
   const typing = setInterval(() => message.channel.sendTyping().catch(() => {}), 8000);
   try {
     const ctx = await buildCtx({ client, store, monarchId: MONARCH_ID, tasks, guild: message.guild, channel: message.channel, message });
-    const result = await runAgent(command, describeContext(message, store, tasks.list()), { ctx, store, commandId });
+    const result = await runAgent(command, describeContext(message, store, tasks.list()), { ctx, store, tasks, commandId });
     store.finishCommand(commandId, result.ok ? "ok" : "error", result.text);
     const [first, ...rest] = chunk(result.text);
     await message.reply({ content: first, allowedMentions: { repliedUser: false } });
@@ -69,8 +90,19 @@ client.on(Events.MessageCreate, async (message) => {
   await handleCommand(message, command);
 });
 
-client.once(Events.ClientReady, (c) => {
+client.once(Events.ClientReady, async (c) => {
   console.log(`Herald is ready as ${c.user.tag} (model ${config.model}, db ${config.dbPath})`);
+  if (config.safeMode) {
+    console.log("Safe mode: not restoring tasks.");
+    return;
+  }
+  const { restored, failed } = await tasks.restoreAll();
+  console.log(`Restored ${restored} task(s); ${failed.length} failed.`);
+  if (failed.length) {
+    await tellMonarch(
+      `On waking, ${failed.length} task(s) failed to restore:\n${failed.map((f) => `- ${f.row.id} ("${f.row.description}"): ${f.error}`).join("\n")}`,
+    );
+  }
 });
 
 await client.login(config.discordToken());

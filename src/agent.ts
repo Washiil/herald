@@ -8,13 +8,43 @@ import { config } from "./config.ts";
 import type { HeraldCtx } from "./ctx.ts";
 import type { Store } from "./db.ts";
 import { formatResult, runCode } from "./sandbox.ts";
+import type { TaskManager } from "./tasks.ts";
 
 export const SYSTEM_PROMPT = `You are Herald, a Discord bot with almost no built-in features. Your monarch (the server's ruler) gives you commands in plain English, and you carry them out by writing JavaScript that runs live inside the bot process with discord.js v14. The monarch's word is law: do what was asked, with flair.
 
 # Tools
 - run_code: runs a snippet once, right now, and shows you its return value, console output, or error. Use it to look things up (find a member, list roles, check tables) and to act.
+- create_task: saves a persistent task and starts it. Use it for anything that must react to future events or happen later: "react to Z's future messages", "delete the next 10 messages from X", "every hour post...", "in 20 minutes announce...". Tasks survive bot restarts.
+- cancel_task: stops a task by id (active tasks are listed in the context).
 
-Write the snippet as the body of an async function: use await freely and \`return\` what you want to see. Keep return values small: return ids, names and counts, not whole discord.js objects. If a run fails, read the error and try again with a fix. Use as few calls as you can; when you're confident, look up and act in one snippet.
+Write code as the body of an async function: use await freely and \`return\` what you want to see. Keep return values small: return ids, names and counts, not whole discord.js objects. If a run fails, read the error and try again with a fix. Use as few calls as you can; when you're confident, look up and act in one snippet. Look up ids (members, channels, roles) with run_code first, then write them into the task code as literals.
+
+# Tasks
+A task's code is a setup script. It runs once when created and again every time the bot restarts, so it must never act directly at the top level (no sending, deleting or kicking there). It only registers behavior, and only through \`task\`: never use ctx.client.on, setTimeout or setInterval, or the task can't be stopped cleanly.
+- task.on(eventName, handler): listen to a discord.js client event such as "messageCreate", "messageReactionAdd", "guildMemberAdd", "voiceStateUpdate". Events caused by the bot itself are filtered out.
+- task.every(ms, fn): repeat (minimum 1000ms).
+- task.at(dateOrTimestamp, fn): run once at a time; if the bot was down at that time, it runs as soon as the bot is back. Store the target time in task.state so it survives restarts: task.state.when ??= Date.now() + 20 * 60_000.
+- task.state: a JSON object kept in the database. Keep counters and progress here, never in local variables, because local variables reset on restart. State is saved automatically after each handler runs; call task.save() to save mid-handler.
+- task.done(): finish the task and remove its listeners and timers. Call it when a limited task is complete.
+- task.id, task.description.
+- In task code, ctx.channel and ctx.guild are the channel and server where the task was created. ctx.message is the creating command while the task is first set up, and null after a restart.
+- A task that throws 5 times in a row is switched off automatically.
+
+Example: "delete the next 10 messages from Colden" (after looking up Colden's id):
+task.state.left ??= 10;
+task.on("messageCreate", async (m) => {
+  if (m.author.id !== "123456789012345678") return;
+  await m.delete().catch(() => {});
+  if (--task.state.left <= 0) task.done();
+});
+
+Example: "reply to the next message in this channel with a heckle":
+task.on("messageCreate", async (m) => {
+  if (m.channelId !== "234567890123456789" || m.author.bot) return;
+  task.done();
+  const heckle = await ctx.ai(\`Write a short, playful heckle in reply to this Discord message. Reply with the heckle only.\\n\\n\${m.author.displayName}: \${m.content}\`);
+  await m.reply(heckle);
+});
 
 # What the code can use
 - ctx.client: the discord.js Client. ctx.guild, ctx.channel: where the command was given. ctx.message: the monarch's command message. ctx.monarch: the monarch's GuildMember.
@@ -23,6 +53,7 @@ Write the snippet as the body of an async function: use await freely and \`retur
 - await ctx.ai(prompt, { system?, maxTokens?, effort? }): one Claude call with no tools; returns text. Use it to write heckles, summaries, poems, verdicts.
 - await ctx.fetchMessages(channel, { since?, limit? }): message history, oldest first. \`since\` is a Date or ms timestamp.
 - await ctx.sleep(ms).
+- ctx.tasks.list() / ctx.tasks.cancel(id): the active tasks.
 - ctx.db: a bun:sqlite Database (db.query(sql).all(...params), .get(), .run(); db.exec(sql)). ctx.kv.get(key) / ctx.kv.set(key, value) / ctx.kv.delete(key): a JSON key-value store. Both persist across restarts.
 - console.log: captured and shown to you.
 - process, Bun and require are not available.
@@ -30,7 +61,7 @@ Write the snippet as the body of an async function: use await freely and \`retur
 # Database rules
 - Tables you create must be named with an x_ prefix (x_bro_counts, x_quotes) and created with CREATE TABLE IF NOT EXISTS.
 - Before creating a table, check the existing x_ tables (listed in the context) so new commands build on earlier ones.
-- Never read or write the core tables tasks, commands and kv directly.
+- Never read or write the core tables tasks, commands and kv directly; use the task tools and ctx.kv.
 
 # Discord gotchas
 - A role color of 0x000000 means "no color". For black use 0x010101.
@@ -49,6 +80,7 @@ When done, reply to the monarch in a sentence or two, in character as a royal he
 export interface AgentDeps {
   ctx: HeraldCtx;
   store: Store;
+  tasks: TaskManager;
   commandId: number;
 }
 
@@ -57,7 +89,7 @@ export interface AgentResult {
   text: string;
 }
 
-function buildTools({ ctx, store, commandId }: AgentDeps) {
+function buildTools({ ctx, store, tasks, commandId }: AgentDeps) {
   const runCodeTool = betaZodTool({
     name: "run_code",
     description:
@@ -73,7 +105,34 @@ function buildTools({ ctx, store, commandId }: AgentDeps) {
       return formatResult(result);
     },
   });
-  return [runCodeTool];
+
+  const createTaskTool = betaZodTool({
+    name: "create_task",
+    description:
+      "Save and start a persistent task. `code` is a setup script with `ctx`, `task` and `discord` in scope that registers behavior via task.on / task.every / task.at and keeps progress in task.state. It runs now and again on every restart. Returns the task id, or the error if setup failed (then nothing was saved as active).",
+    inputSchema: z.object({
+      description: z.string().describe("A short description shown in the task list, e.g. 'React 🔔 to Z's messages'."),
+      code: z.string().describe("The setup script."),
+    }),
+    run: async ({ description, code }) => {
+      store.appendCommandCode(commandId, { tool: "create_task", description, code });
+      console.log(`[cmd ${commandId}] create_task: ${description}\n${code}\n`);
+      const { id, result } = await tasks.create({ description, code, commandId, ctx });
+      if (!result.ok) return `Task setup FAILED, so the task is not running.\n${formatResult(result)}`;
+      return tasks.has(id)
+        ? `Task ${id} is active.${result.logs.length ? `\nConsole output:\n${result.logs.join("\n")}` : ""}`
+        : `Task ${id} ran its setup and already finished.`;
+    },
+  });
+
+  const cancelTaskTool = betaZodTool({
+    name: "cancel_task",
+    description: "Stop an active task by id and remove its listeners and timers.",
+    inputSchema: z.object({ id: z.string() }),
+    run: async ({ id }) => (tasks.cancel(id) ? `Task ${id} cancelled.` : `No active task with id ${id}.`),
+  });
+
+  return [runCodeTool, createTaskTool, cancelTaskTool];
 }
 
 /** Summarizes the situation for the model: where it is, who was mentioned, and what's been happening. */

@@ -1,0 +1,232 @@
+import * as discord from "discord.js";
+import type { Store, TaskRow } from "./db.ts";
+import type { TaskApi } from "./ctx.ts";
+import { describeError, runCode, type RunResult } from "./sandbox.ts";
+
+/** Enough of an EventEmitter for tests to pass a fake client. */
+export interface Emitter {
+  on(event: string, listener: (...args: any[]) => void): unknown;
+  off(event: string, listener: (...args: any[]) => void): unknown;
+}
+
+/** The `task` object given to task setup code. */
+export interface TaskHandle {
+  readonly id: string;
+  readonly description: string;
+  state: Record<string, any>;
+  on(event: string, handler: (...args: any[]) => unknown): void;
+  every(ms: number, fn: () => unknown): void;
+  at(when: Date | number, fn: () => unknown): void;
+  save(): void;
+  done(): void;
+}
+
+export interface TaskManagerDeps {
+  client: Emitter;
+  store: Store;
+  /** The bot's own user id, so a task never reacts to the bot's own actions. */
+  botId: () => string | undefined;
+  /** Builds the `ctx` for a task restored at boot (no triggering command message). */
+  restoreCtx: (row: TaskRow) => Promise<unknown>;
+  /** Called when a task is shut off after repeated failures. */
+  onFailure?: (row: TaskRow, error: string) => void;
+}
+
+const MAX_CONSECUTIVE_FAILURES = 5;
+const MAX_TIMEOUT_MS = 2 ** 31 - 1; // setTimeout overflows past ~24.8 days
+
+interface Running {
+  row: TaskRow;
+  handle: TaskHandle;
+  listeners: { event: string; fn: (...args: any[]) => void }[];
+  timers: Set<ReturnType<typeof setTimeout>>;
+  intervals: Set<ReturnType<typeof setInterval>>;
+  savedState: string;
+  failures: number;
+  stopped: boolean;
+}
+
+export class TaskManager implements TaskApi {
+  private running = new Map<string, Running>();
+
+  constructor(private deps: TaskManagerDeps) {}
+
+  list(): { id: string; description: string }[] {
+    return [...this.running.values()].map((r) => ({ id: r.row.id, description: r.row.description }));
+  }
+
+  has(id: string): boolean {
+    return this.running.has(id);
+  }
+
+  /** Saves a new task and starts it. If the setup code fails, the task is marked as errored. */
+  async create(input: { description: string; code: string; commandId: number | null; ctx: unknown }): Promise<{ id: string; result: RunResult }> {
+    const id = this.newId();
+    this.deps.store.insertTask({ id, description: input.description, code: input.code, commandId: input.commandId });
+    const result = await this.start(this.deps.store.getTask(id)!, input.ctx);
+    return { id, result };
+  }
+
+  /** Runs every active task's setup code again. Used at boot. */
+  async restoreAll(): Promise<{ restored: number; failed: { row: TaskRow; error: string }[] }> {
+    const failed: { row: TaskRow; error: string }[] = [];
+    let restored = 0;
+    for (const row of this.deps.store.activeTasks()) {
+      let ctx: unknown;
+      try {
+        ctx = await this.deps.restoreCtx(row);
+      } catch (err) {
+        const e = describeError(err);
+        this.deps.store.setTaskStatus(row.id, "error", `restore failed: ${e.name}: ${e.message}`);
+        failed.push({ row, error: e.message });
+        continue;
+      }
+      const result = await this.start(row, ctx);
+      if (result.ok) restored++;
+      else failed.push({ row, error: result.error!.message });
+    }
+    return { restored, failed };
+  }
+
+  cancel(id: string): boolean {
+    const r = this.running.get(id);
+    if (!r) return false;
+    this.stop(r, "cancelled");
+    return true;
+  }
+
+  cancelAll(): number {
+    const ids = [...this.running.keys()];
+    for (const id of ids) this.cancel(id);
+    return ids.length;
+  }
+
+  private async start(row: TaskRow, ctx: unknown): Promise<RunResult> {
+    const running: Running = {
+      row,
+      handle: undefined!,
+      listeners: [],
+      timers: new Set(),
+      intervals: new Set(),
+      savedState: row.state,
+      failures: 0,
+      stopped: false,
+    };
+    running.handle = this.makeHandle(running);
+    this.running.set(row.id, running);
+
+    const result = await runCode(row.code, { ctx, task: running.handle, discord });
+    if (!result.ok) {
+      const e = result.error!;
+      this.stop(running, "error", `setup failed: ${e.name}: ${e.message}`);
+    } else if (!running.stopped) {
+      this.persistState(running);
+    }
+    return result;
+  }
+
+  private makeHandle(r: Running): TaskHandle {
+    const manager = this;
+    const guard =
+      <A extends unknown[]>(fn: (...args: A) => unknown) =>
+      async (...args: A) => {
+        if (r.stopped) return;
+        try {
+          await fn(...args);
+          r.failures = 0;
+          if (!r.stopped) manager.persistState(r);
+        } catch (err) {
+          manager.recordFailure(r, err);
+        }
+      };
+
+    return {
+      id: r.row.id,
+      description: r.row.description,
+      state: JSON.parse(r.row.state) as Record<string, any>,
+      on(event, handler) {
+        const wrapped = guard(handler);
+        const fn = (...args: any[]) => {
+          if (involvesBot(args, manager.deps.botId())) return;
+          void wrapped(...args);
+        };
+        r.listeners.push({ event, fn });
+        manager.deps.client.on(event, fn);
+      },
+      every(ms, fn) {
+        const interval = setInterval(guard(fn), Math.max(1000, ms));
+        r.intervals.add(interval);
+      },
+      at(when, fn) {
+        const target = +when;
+        const run = guard(fn);
+        const schedule = () => {
+          const delay = Math.max(0, target - Date.now());
+          const timer = setTimeout(() => {
+            r.timers.delete(timer);
+            if (delay > MAX_TIMEOUT_MS) schedule();
+            else void run();
+          }, Math.min(delay, MAX_TIMEOUT_MS));
+          r.timers.add(timer);
+        };
+        schedule();
+      },
+      save() {
+        manager.persistState(r);
+      },
+      done() {
+        manager.stop(r, "done");
+      },
+    };
+  }
+
+  private persistState(r: Running): void {
+    const json = JSON.stringify(r.handle.state ?? {});
+    if (json === r.savedState) return;
+    this.deps.store.saveTaskState(r.row.id, r.handle.state);
+    r.savedState = json;
+  }
+
+  private recordFailure(r: Running, err: unknown): void {
+    const e = describeError(err);
+    const message = `${e.name}: ${e.message}`;
+    console.error(`[task ${r.row.id}] ${message}`);
+    r.failures++;
+    if (r.failures >= MAX_CONSECUTIVE_FAILURES) {
+      this.stop(r, "error", `failed ${r.failures} times in a row; last error: ${message}`);
+      this.deps.onFailure?.(r.row, message);
+    } else {
+      this.deps.store.setTaskStatus(r.row.id, "active", message);
+    }
+  }
+
+  private stop(r: Running, status: "done" | "cancelled" | "error", error: string | null = null): void {
+    if (r.stopped) return;
+    r.stopped = true;
+    for (const { event, fn } of r.listeners) this.deps.client.off(event, fn);
+    for (const t of r.timers) clearTimeout(t);
+    for (const i of r.intervals) clearInterval(i);
+    this.persistState(r);
+    this.deps.store.setTaskStatus(r.row.id, status, error);
+    this.running.delete(r.row.id);
+  }
+
+  private newId(): string {
+    for (;;) {
+      const id = `t${Math.random().toString(36).slice(2, 6)}`;
+      if (!this.deps.store.getTask(id)) return id;
+    }
+  }
+}
+
+/** True if an event was caused by the bot itself (its own message, reaction, member update...). */
+function involvesBot(args: unknown[], botId: string | undefined): boolean {
+  if (!botId) return false;
+  return args.some((a) => {
+    if (!a || typeof a !== "object") return false;
+    const o = a as { author?: { id?: string }; id?: string; user?: { id?: string } };
+    if (o.author?.id === botId) return true;
+    if (a instanceof discord.User || a instanceof discord.GuildMember) return (o.id ?? o.user?.id) === botId;
+    return false;
+  });
+}
