@@ -1,5 +1,6 @@
-/** The court: who Herald acts for, and the guards that hold courtiers to mild powers. */
+/** The court: who Herald acts for, the guards that hold courtiers to mild powers, and blocked channels. */
 export * from "./requester.ts";
+export * from "./channel-guard.ts";
 export * from "./listener-guard.ts";
 export * from "./rest-guard.ts";
 export * from "./sql-guard.ts";

@@ -3,12 +3,17 @@ import { EventEmitter } from "node:events";
 import { Client, MessageCollector } from "discord.js";
 import {
   acting,
+  blockedChannelIn,
   cancelPermission,
+  channelLineage,
+  channelsInEvent,
+  ChannelBlockedError,
   checkCourtierSql,
   courtierDb,
   courtierDenial,
   courtierMayCall,
   CourtierForbiddenError,
+  installChannelBlockGuard,
   installListenerGuard,
   installRestGuard,
   type Requester,
@@ -181,7 +186,7 @@ test("courtier SQL may use x_ tables but not Herald's tables or schema changes",
   expect(() => checkCourtierSql("INSERT INTO x_bro_counts VALUES (?, 1)")).not.toThrow();
   expect(() => checkCourtierSql("SELECT name FROM sqlite_master WHERE name LIKE 'x_%'")).not.toThrow();
   expect(() => checkCourtierSql("UPDATE x_scores SET n = n + 1")).not.toThrow();
-  for (const sql of ["DELETE FROM courtiers", "SELECT * FROM commands", "UPDATE tasks SET status='x'", "DROP TABLE x_bro", "PRAGMA writable_schema=1", "ATTACH 'a.db' AS a"]) {
+  for (const sql of ["DELETE FROM courtiers", "DELETE FROM blocked_channels", "SELECT * FROM commands", "UPDATE tasks SET status='x'", "DROP TABLE x_bro", "PRAGMA writable_schema=1", "ATTACH 'a.db' AS a"]) {
     expect(() => checkCourtierSql(sql)).toThrow(CourtierForbiddenError);
   }
 });
@@ -200,4 +205,81 @@ test("the monarch may cancel any task; a courtier only their own", () => {
   const tasks = { ownerOf: (id: string) => (id in owners ? owners[id] : undefined) };
   expect(["tm", "tc", "tz", "tx"].map((id) => cancelPermission(tasks, id, MONARCH))).toEqual(["ok", "ok", "ok", "missing"]);
   expect(["tm", "tc", "tz", "tx"].map((id) => cancelPermission(tasks, id, COURTIER))).toEqual(["not-yours", "ok", "not-yours", "missing"]);
+});
+
+// --- blocked channels ---
+/** Channel 10 is blocked; 11 is a channel in blocked category 12; 20 is a thread in 10; 30 is open. */
+const PARENTS: Record<string, string | null> = { "10": null, "11": "12", "12": null, "20": "10", "21": "11", "30": null };
+const BLOCKED = new Set(["10", "12"]);
+const isBlocked = (id: string) => channelLineage(id, (c) => (c in PARENTS ? { parentId: PARENTS[c] } : undefined)).some((c) => BLOCKED.has(c));
+
+test("channelLineage follows threads up to their channel and category", () => {
+  const lookup = (c: string) => (c in PARENTS ? { parentId: PARENTS[c] } : undefined);
+  expect(channelLineage("21", lookup)).toEqual(["21", "11", "12"]);
+  expect(channelLineage("20", lookup)).toEqual(["20", "10"]);
+  expect(channelLineage("99", lookup)).toEqual(["99"]); // unknown: just itself
+  expect(["10", "11", "12", "20", "21", "30", "99"].map(isBlocked)).toEqual([true, true, true, true, true, false, false]);
+});
+
+test("requests touching a blocked channel are found by route or by body", () => {
+  const req = (fullRoute: string, body?: unknown) => blockedChannelIn({ fullRoute, body }, isBlocked);
+  expect(req("/channels/10/messages")).toBe("10");
+  expect(req("/channels/20/messages/5/reactions/x/@me")).toBe("20"); // a thread in a blocked channel
+  expect(req("/channels/11")).toBe("11"); // a channel in a blocked category
+  expect(req("/guilds/1/members/2", { channel_id: "10" })).toBe("10"); // moving someone into a blocked voice channel
+  expect(req("/guilds/1/channels", { name: "x", parent_id: "12" })).toBe("12"); // creating a channel in a blocked category
+  expect(req("/channels/30/messages")).toBeNull();
+  expect(req("/channels/100/messages")).toBeNull(); // 10 is a prefix, not the id
+  expect(req("/guilds/1/members/2", { channel_id: null })).toBeNull();
+  expect(req("/guilds/1/members")).toBeNull();
+});
+
+test("the REST guard keeps everyone, the monarch included, out of blocked channels", async () => {
+  class BlockingRest {
+    calls: string[] = [];
+    async queueRequest(req: { method: string; fullRoute: string }) {
+      this.calls.push(`${req.method} ${req.fullRoute}`);
+      return "ok";
+    }
+  }
+  const rest = new BlockingRest();
+  installRestGuard(rest, { isBlockedChannel: isBlocked });
+  const post = (channel: string) => ({ method: "POST", fullRoute: `/channels/${channel}/messages` });
+  await expect(rest.queueRequest(post("10"))).rejects.toBeInstanceOf(ChannelBlockedError);
+  await expect(acting.run(MONARCH, () => rest.queueRequest(post("21")))).rejects.toBeInstanceOf(ChannelBlockedError);
+  await expect(acting.run(COURTIER, () => rest.queueRequest({ method: "GET", fullRoute: "/channels/10/messages" }))).rejects.toBeInstanceOf(ChannelBlockedError);
+  expect(await acting.run(MONARCH, () => rest.queueRequest(post("30")))).toBe("ok");
+  expect(rest.calls).toEqual(["POST /channels/30/messages"]);
+});
+
+test("channelsInEvent finds the channels messages, reactions, voice states and channels are about", () => {
+  const thread = { id: "20", parentId: "10", isThread: () => true };
+  expect(channelsInEvent([{ id: "m", channelId: "30" }])).toEqual(["30"]);
+  expect(channelsInEvent([{ message: { channelId: "10" } }, { id: "u" }])).toEqual(["10"]); // reaction, user
+  expect(channelsInEvent([{ channelId: null }, { channelId: "11" }])).toEqual(["11"]); // voice: joined from nowhere
+  expect(channelsInEvent([thread])).toEqual(["20", "10"]);
+  expect(channelsInEvent([{ channel: thread, channelId: "20" }])).toEqual(["20", "10", "20"]);
+  expect(channelsInEvent([{ id: "g", name: "guild" }, "text", null, 3])).toEqual([]);
+});
+
+test("events from blocked channels never reach listeners, collectors or Herald itself", async () => {
+  const client = new Client({ intents: [] });
+  installChannelBlockGuard(client, isBlocked);
+  installChannelBlockGuard(client, isBlocked); // idempotent
+  const seen: string[] = [];
+  client.on("messageCreate", (m: { id: string }) => seen.push(`listener:${m.id}`));
+  const collector = new MessageCollector({ client, id: "20" } as never);
+  collector.on("collect", (m) => seen.push(`collector:${m.id}`));
+  const openCollector = new MessageCollector({ client, id: "30" } as never);
+  openCollector.on("collect", (m) => seen.push(`open-collector:${m.id}`));
+
+  gatewayEmit(client, "messageCreate", { id: "blocked", channelId: "10" });
+  gatewayEmit(client, "messageCreate", { id: "thread", channelId: "20", channel: { id: "20", parentId: "10", isThread: () => true } });
+  gatewayEmit(client, "messageCreate", { id: "category", channelId: "11" });
+  gatewayEmit(client, "messageCreate", { id: "open", channelId: "30" });
+  await Bun.sleep(1);
+  expect(seen).toEqual(["listener:open", "open-collector:open"]);
+  collector.stop();
+  openCollector.stop();
+  client.destroy();
 });

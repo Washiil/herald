@@ -1,3 +1,4 @@
+import { blockedChannelIn, ChannelBlockedError, type IsBlocked } from "./channel-guard.ts";
 import { acting, CourtierForbiddenError, isCourtier } from "./requester.ts";
 
 const SNOWFLAKE = String.raw`\d+`;
@@ -76,9 +77,10 @@ export function courtierMayCall(method: string, route: string, body?: unknown, p
 
 /**
  * Patches discord.js's REST layer so every API request made while a courtier is acting is checked
- * against the allowlist. All discord.js calls go through `queueRequest`.
+ * against the allowlist, and no request from anyone may touch a blocked channel. All discord.js
+ * calls go through `queueRequest`.
  */
-export function installRestGuard(rest: object, opts: { protectedMembers?: () => ProtectedMembers } = {}): void {
+export function installRestGuard(rest: object, opts: { protectedMembers?: () => ProtectedMembers; isBlockedChannel?: IsBlocked } = {}): void {
   const proto = Object.getPrototypeOf(rest) as {
     queueRequest: (request: CourtierRequest) => Promise<unknown>;
     __heraldGuarded?: boolean;
@@ -86,6 +88,8 @@ export function installRestGuard(rest: object, opts: { protectedMembers?: () => 
   if (proto.__heraldGuarded) return;
   const original = proto.queueRequest;
   proto.queueRequest = function (this: unknown, request) {
+    const blocked = opts.isBlockedChannel ? blockedChannelIn(request, opts.isBlockedChannel) : null;
+    if (blocked) return Promise.reject(new ChannelBlockedError(blocked));
     if (!isCourtier(acting.getStore())) return original.call(this, request);
     const denial = courtierDenial(request, opts.protectedMembers?.() ?? {});
     if (denial) return Promise.reject(new CourtierForbiddenError(denial));

@@ -5,14 +5,18 @@ import { createClient } from "./bot/client.ts";
 import { Herald } from "./bot/herald.ts";
 import { onMessage } from "./bot/router.ts";
 import { config } from "./config.ts";
-import { installListenerGuard, installRestGuard } from "./court/index.ts";
+import { installChannelBlockGuard, installListenerGuard, installRestGuard } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
 
 const client = createClient();
 const monarchId = config.monarchId(); // fail fast, before touching the database
 const herald = new Herald(client, new Store(openDb(config.dbPath)), monarchId);
-// Every Discord API call made while a courtier is acting is checked against their allowlist.
-installRestGuard(client.rest, { protectedMembers: () => herald.protectedMembers() });
+const isBlockedChannel = (id: string) => herald.isBlockedChannel(id);
+// Every Discord API call made while a courtier is acting is checked against their allowlist,
+// and no call from anyone may touch a blocked channel.
+installRestGuard(client.rest, { protectedMembers: () => herald.protectedMembers(), isBlockedChannel });
+// Events from blocked channels never reach a listener: commands there are ignored and tasks never see them.
+installChannelBlockGuard(client, isBlockedChannel);
 // ...including from event listeners and collectors a courtier's code registers, which Discord fires out of context.
 installListenerGuard();
 

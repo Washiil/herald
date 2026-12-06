@@ -1,8 +1,9 @@
 import type { Client, Guild, Message } from "discord.js";
 import { config } from "../config.ts";
-import { acting, type ProtectedMembers, type Requester } from "../court/index.ts";
+import { acting, channelLineage, type ProtectedMembers, type Requester } from "../court/index.ts";
 import { buildCtx, forTask, type CtxInput, type HeraldCtx } from "../ctx.ts";
 import type { Store, TaskRow } from "../db/index.ts";
+import { resolveChannel, type ChannelFinder } from "../discord/channels.ts";
 import { memberFinder, type MemberFinder } from "../discord/members.ts";
 import { TaskManager } from "../tasks.ts";
 import { tellUser } from "./notify.ts";
@@ -59,6 +60,14 @@ export class Herald {
     return { [this.monarchId]: "the monarch", ...(me ? { [me.id]: "Herald" } : {}) };
   }
 
+  /** Whether Herald must stay out of a channel: it, its parent channel (for a thread) or its category is blocked. */
+  isBlockedChannel(channelId: string): boolean {
+    const blocked = this.store.blockedChannelIds();
+    if (!blocked.size) return false;
+    const lineage = channelLineage(channelId, (id) => this.client.channels.cache.get(id) as { parentId?: string | null } | undefined);
+    return lineage.some((id) => blocked.has(id));
+  }
+
   // --- where to act ---
   /**
    * The server a DM decree acts on: HERALD_GUILD_ID if set, else the only server Herald is in,
@@ -83,6 +92,11 @@ export class Herald {
   /** Member lookup in the server `message` acts on, resolved when it's first called. */
   memberFinderFor(message: Message): MemberFinder {
     return (query) => memberFinder(this.guildFor(message))(query);
+  }
+
+  /** Channel lookup in the server `message` acts on. */
+  channelFinderFor(message: Message): ChannelFinder {
+    return (query) => resolveChannel(this.guildFor(message), query);
   }
 
   // --- ctx for generated code ---
