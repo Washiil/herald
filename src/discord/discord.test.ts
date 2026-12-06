@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { Collection } from "discord.js";
+import { resolveChannel } from "./channels.ts";
 import { findMember, memberNames, resolveMember } from "./members.ts";
 import { sendInChunks } from "./messages.ts";
 
@@ -49,4 +50,22 @@ test("sendInChunks attaches files only to the last chunk", async () => {
     { content: 1900, files: 0, index: 1 },
     { content: 200, files: 1, index: 2 },
   ]);
+});
+
+test("resolveChannel takes mentions, ids and exact names, and explains misses", () => {
+  const channels = new Collection([
+    ["100000000000000001", { id: "100000000000000001", name: "general" }],
+    ["100000000000000002", { id: "100000000000000002", name: "Staff" }],
+    ["100000000000000003", { id: "100000000000000003", name: "memes" }],
+    ["100000000000000004", { id: "100000000000000004", name: "memes" }],
+  ]);
+  const guild = { channels: { cache: channels } } as any;
+  expect(resolveChannel(guild, "<#100000000000000001>")).toEqual({ id: "100000000000000001", name: "general" });
+  expect(resolveChannel(guild, "100000000000000009")).toEqual({ id: "100000000000000009", name: null }); // unseen ids are fine
+  expect(resolveChannel(guild, "#staff")).toEqual({ id: "100000000000000002", name: "Staff" });
+  expect(resolveChannel(guild, "general")).toEqual({ id: "100000000000000001", name: "general" });
+  expect(resolveChannel(guild, "#memes")).toContain("There are 2 channels called #memes");
+  expect(resolveChannel(guild, "#nope")).toBe("I can't find a channel called #nope.");
+  expect(resolveChannel(null, "#general")).toContain("Use its #mention or id");
+  expect(resolveChannel(null, "<#100000000000000001>")).toEqual({ id: "100000000000000001", name: null });
 });
