@@ -24,6 +24,7 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 - **Attachments**: images, PDFs and small text files on a decree, or on the message it replies to, are shown to Claude, and every attachment's URL is passed to the code, so "make this the server icon" works.
 - **Orders**: saved, reusable commands. The monarch makes one in plain English ("make an order called roll-call that pings everyone online"), and Claude writes and saves the code. After that, `@herald roll-call` runs the saved code directly with **no Claude call to plan it**, so it's instant and does the same thing every time. Words after the name are passed to it as `ctx.args`. A `summary` order is included: `summary` covers this channel for the last 3 hours, and `summary general 6` picks a channel and number of hours (max 48). It works from DMs too.
 - **The court**: the monarch can appoint courtiers (`add Z to the court`), stored by user ID. Courtiers can give decrees and cast orders, but only mild ones, and the bot itself enforces this, not just the instructions to Claude. While a courtier's decree, order or task runs, every Discord API call is checked against an allowlist. Allowed: reading, posting, replying, reacting, threads, DMs, **nicknames, timeouts and voice actions** (server mute, deafen, move, disconnect). A member edit gets through only if it changes nothing but those. Refused: kicks, bans, deletes, roles, channel or server edits, **Herald's own nickname**, and **anything aimed at the monarch**. Courtiers also get a read-only kv store and no access to Herald's own tables, and they can cancel only their own tasks. Removing a courtier cancels their tasks.
+- **Blocked channels**: the monarch can block channels Herald must stay out of (`block #staff`). Herald ignores commands there, no event from them reaches any task or listener, and every Discord API call that touches them is refused, whoever is asking, the monarch included. Blocking a channel covers its threads, and blocking a category covers its channels. Two channels are blocked by default, and the list lives in the database, so `unblock` sticks.
 - **Cost tracking**: every Claude call (decrees, plus `ctx.ai` calls made by decrees, tasks and orders) is logged with its token counts and an estimated cost. `cost` shows the totals and the most expensive items, and `history` shows each decree's cost.
 - **Quiet by design**: Herald never chats in the channel about its work. Your decree gets ⏳ while it runs, then ✅ on success or ❌ on failure, and failures are explained to you **by DM**. Anything a decree is *meant* to say in the channel (a summary, an answer, a heckle) is posted by the generated code itself.
 
@@ -33,10 +34,10 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 | `src/bot/` | Discord side: client setup (`client.ts`), shared state and lookups (`herald.ts`), message routing (`router.ts`), the decree and order lifecycle (`decrees.ts`), DMs (`notify.ts`), boot-time task restore (`boot.ts`) |
 | `src/agent/` | Claude: system prompt (`prompt.ts`), context block (`context.ts`), tool-runner loop (`run.ts`), and one module per group of tools (`tools/`) |
 | `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` |
-| `src/court/` | Requesters and permissions (`requester.ts`), the courtier Discord API allowlist (`rest-guard.ts`), keeping courtier limits on their event listeners and collectors (`listener-guard.ts`), and SQL checks (`sql-guard.ts`) |
+| `src/court/` | Requesters and permissions (`requester.ts`), the courtier Discord API allowlist (`rest-guard.ts`), keeping courtier limits on their event listeners and collectors (`listener-guard.ts`), SQL checks (`sql-guard.ts`), and blocked channels for everyone (`channel-guard.ts`) |
 | `src/orders/` | Order names and casting (`names.ts`), plus the built-in `summary` order (`summary.ts`) |
 | `src/db/` | Row types (`schema.ts`), migrations (`migrations.ts`) and the typed `Store` (`store.ts`) |
-| `src/discord/` | Discord helpers: member lookup (`members.ts`), message paging and chunked sends (`messages.ts`) |
+| `src/discord/` | Discord helpers: member lookup (`members.ts`), channel lookup (`channels.ts`), message paging and chunked sends (`messages.ts`) |
 | `src/tasks.ts` | Persistent task runtime |
 | `src/sandbox.ts` | Runs generated code and captures its output and errors |
 | `src/ctx.ts` | The `ctx` object handed to generated code |
@@ -67,6 +68,8 @@ DM decrees act on `HERALD_GUILD_ID` if set. Otherwise they act on the only serve
 | `tasks` | everyone | active tasks and who owns them |
 | `stop <task id>` | everyone | cancel a task (courtiers: only their own) |
 | `stop all` | monarch | cancel every task |
+| `blocked` | everyone | list the blocked channels |
+| `block #channel` / `unblock #channel` | monarch | block or unblock a channel or category (a #mention, an id, or `channel <name>`) |
 | `court` | everyone | list the courtiers |
 | `add <name> to the court` / `remove <name> from the court` | monarch | manage the court (a mention, username or display name) |
 | `orders` | everyone | list saved orders |
@@ -118,5 +121,6 @@ bun run typecheck
 - The courtier guard stops Claude from carrying out destructive actions for a courtier, whether by mistake or because it was talked into it, and it is tested against discord.js's real request path. It is still in-process JavaScript, though: code written deliberately to get around it could. Only appoint people you trust not to try. Courtiers can't save orders, so they can't plant code that would later run with your permissions.
 - Cost figures are estimates from token counts and a built-in price table (`src/pricing.ts`). Your Anthropic Console is the source of truth.
 - Decrees run immediately, with no confirmation. "Rename everyone" really renames everyone.
+- The blocked-channel guard is the same kind of in-process check: it covers discord.js's REST calls and gateway events, but discord.js still caches the messages it receives from those channels, and generated code determined to get around it (through that cache or an existing webhook) could. Treat it as keeping Herald out of a channel, not as a security boundary.
 - Prompt injection: when Herald reads other people's messages (for example to summarize them), their text could try to steer it. The system prompt treats that text as data, and `ctx.ai` has no tools, but stay alert.
 - A task that hangs the process at boot hangs every restart. Start with `HERALD_SAFE_MODE=1`, then `@herald stop <id>`.
