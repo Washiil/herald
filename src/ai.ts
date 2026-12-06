@@ -1,0 +1,36 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { config } from "./config.ts";
+
+/** Resolves credentials from ANTHROPIC_API_KEY or an `ant auth login` profile. */
+export const anthropic = new Anthropic();
+
+/** Server-side refusal fallback: a declined request is retried on the model's default fallback. */
+export const FALLBACK = {
+  betas: ["server-side-fallback-2026-07-01"] as Anthropic.Beta.AnthropicBeta[],
+  fallbacks: "default" as const,
+};
+
+export interface AskOptions {
+  system?: string;
+  maxTokens?: number;
+  effort?: "low" | "medium" | "high";
+}
+
+/** One plain-text Claude call with no tools. Used by generated code for heckles, summaries, etc. */
+export async function ask(prompt: string, opts: AskOptions = {}): Promise<string> {
+  const response = await anthropic.beta.messages.create({
+    ...FALLBACK,
+    model: config.model,
+    max_tokens: opts.maxTokens ?? 4000,
+    output_config: { effort: opts.effort ?? "low" },
+    ...(opts.system ? { system: opts.system } : {}),
+    messages: [{ role: "user", content: prompt }],
+  });
+  if (response.stop_reason === "refusal") {
+    throw new Error(`Claude declined (${response.stop_details?.category ?? "unknown"})`);
+  }
+  return response.content
+    .flatMap((b) => (b.type === "text" ? [b.text] : []))
+    .join("")
+    .trim();
+}
