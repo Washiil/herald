@@ -8,7 +8,7 @@ const MAX_CHANNELS = 50;
 const RECENT_COMMANDS = 5;
 
 /** Where the decree was given and by whom. */
-function whereLines(message: Message, guild: Guild | null, requester: Requester): string[] {
+function whereLines(message: Message, guild: Guild | null, requester: Requester, blocked: Set<string>): string[] {
   const lines = [
     guild ? `Server: ${guild.name} (id ${guild.id})` : "Server: none (Herald isn't in a server it can act on)",
     message.inGuild()
@@ -21,10 +21,14 @@ function whereLines(message: Message, guild: Guild | null, requester: Requester)
   ];
   if (!guild) return lines;
   const channels = guild.channels.cache
-    .filter((c) => c.isTextBased() && !c.isThread())
+    .filter((c) => c.isTextBased() && !c.isThread() && !blocked.has(c.id) && !(c.parentId && blocked.has(c.parentId)))
     .sort((a, b) => ("position" in a && "position" in b ? a.position - b.position : 0))
     .first(MAX_CHANNELS);
   lines.push(`Server text channels: ${channels.map((c) => `#${c.name} = ${c.id}`).join(", ")}`);
+  if (blocked.size) {
+    const name = (id: string) => guild.channels.cache.get(id)?.name;
+    lines.push(`Blocked channels (off-limits): ${[...blocked].map((id) => (name(id) ? `#${name(id)} = ${id}` : id)).join(", ")}`);
+  }
   return lines;
 }
 
@@ -65,5 +69,5 @@ function recentLines(store: Store): string[] {
 
 /** Summarizes the situation for the model: where it is, who was mentioned, and what's been happening. */
 export function describeContext(message: Message, guild: Guild | null, store: Store, activeTasks: TaskSummary[], requester: Requester): string {
-  return [...whereLines(message, guild, requester), ...mentionLines(message), ...stateLines(store, activeTasks), ...recentLines(store)].join("\n");
+  return [...whereLines(message, guild, requester, store.blockedChannelIds()), ...mentionLines(message), ...stateLines(store, activeTasks), ...recentLines(store)].join("\n");
 }
