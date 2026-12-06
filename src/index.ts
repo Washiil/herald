@@ -5,7 +5,7 @@ import { createClient } from "./bot/client.ts";
 import { Herald } from "./bot/herald.ts";
 import { onMessage } from "./bot/router.ts";
 import { config } from "./config.ts";
-import { installRestGuard } from "./court/index.ts";
+import { installListenerGuard, installRestGuard } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
 
 const client = createClient();
@@ -13,6 +13,8 @@ const monarchId = config.monarchId(); // fail fast, before touching the database
 const herald = new Herald(client, new Store(openDb(config.dbPath)), monarchId);
 // Every Discord API call made while a courtier is acting is checked against their allowlist.
 installRestGuard(client.rest, { protectedMembers: () => herald.protectedMembers() });
+// ...including from event listeners and collectors a courtier's code registers, which Discord fires out of context.
+installListenerGuard();
 
 client.on(Events.MessageCreate, (message) => onMessage(herald, message));
 client.once(Events.ClientReady, (c) => onReady(herald, c));
