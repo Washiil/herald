@@ -14,10 +14,11 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 
 ## How it works
 
-- **One-shot decrees** (`run_code`): Claude writes a snippet, Herald runs it and shows Claude the result or error, and Claude retries or replies. Up to 8 rounds per decree.
+- **One-shot decrees** (`run_code`): Claude writes a snippet, Herald runs it and shows Claude the result or error, and Claude retries until it's done. Up to 8 rounds per decree.
 - **Ongoing decrees** (`create_task`): anything that reacts to future events or happens later becomes a *task*. A task is a setup script stored in SQLite and run again on every boot. It registers listeners and timers through `task.on`, `task.every` and `task.at`, and keeps its progress in `task.state`. Tasks therefore **survive restarts**: a "delete the next 10" task that has already deleted 4 deletes exactly 6 more after a restart.
 - **Memory**: generated code gets `ctx.db` (SQLite) and `ctx.kv`, so decrees can build on each other (tallies, quotes, scores). Its own tables use the `x_` prefix.
 - Generated code also gets helpers: `ctx.findMember`, `ctx.ai` (a tool-less Claude call for heckles and summaries) and `ctx.fetchMessages`. The full list is in the system prompt in `src/agent.ts`.
+- **Quiet by design**: Herald never chats in the channel about its work. Your decree gets ⏳ while it runs, then ✅ on success or ❌ on failure, and failures are explained to you **by DM**. Anything a decree is *meant* to say in the channel (a summary, an answer, a heckle) is posted by the generated code itself.
 
 | File | Role |
 |---|---|
@@ -29,9 +30,9 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 | `src/db.ts` | SQLite schema, migrations, store |
 | `src/builtins.ts` | Commands that skip the AI |
 
-## Built-in commands (no AI)
+## Built-in commands (no AI, answered by DM with a 📬 reaction)
 
-- `@herald help`
+- `@herald help` (or just `@herald`)
 - `@herald tasks`: list active tasks
 - `@herald stop <task id>` / `@herald stop all`
 - `@herald code [#]`: show the code a decree ran (default: the latest)
@@ -62,7 +63,7 @@ Optional settings in `.env`:
 | `HERALD_DB` | `herald.db` | SQLite file path (relative paths resolve from the project root) |
 | `HERALD_SAFE_MODE` | `0` | Set to `1` to boot without restoring tasks |
 
-Herald only makes outbound connections, so it needs no open port.
+Herald only makes outbound connections, so it needs no open port. Allow DMs from server members (or from Herald) so failure reports reach you; they're also kept in `@herald history`.
 
 ## Development
 
