@@ -88,15 +88,30 @@ export class TaskManager implements TaskApi {
     return { restored, failed };
   }
 
+  /** Tasks marked active in the database but not running (e.g. in safe mode). */
+  dormant(): { id: string; description: string }[] {
+    return this.deps.store
+      .activeTasks()
+      .filter((row) => !this.running.has(row.id))
+      .map((row) => ({ id: row.id, description: row.description }));
+  }
+
+  /** Cancels a running task, or a dormant one so it isn't restored on the next boot. */
   cancel(id: string): boolean {
     const r = this.running.get(id);
-    if (!r) return false;
-    this.stop(r, "cancelled");
-    return true;
+    if (r) {
+      this.stop(r, "cancelled");
+      return true;
+    }
+    if (this.deps.store.getTask(id)?.status === "active") {
+      this.deps.store.setTaskStatus(id, "cancelled");
+      return true;
+    }
+    return false;
   }
 
   cancelAll(): number {
-    const ids = [...this.running.keys()];
+    const ids = [...this.running.keys(), ...this.dormant().map((t) => t.id)];
     for (const id of ids) this.cancel(id);
     return ids.length;
   }

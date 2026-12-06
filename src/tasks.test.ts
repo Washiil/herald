@@ -122,3 +122,12 @@ test("cancel clears listeners and timers; past-due at() fires immediately", asyn
   expect(client.listenerCount("messageCreate")).toBe(0);
   expect(manager.cancel(id)).toBe(false);
 });
+
+test("dormant tasks (not restored, e.g. safe mode) can be listed and cancelled", async () => {
+  const first = setup();
+  const { id } = await first.manager.create({ description: "bell", code: `task.on("messageCreate", () => {})`, commandId: null, ctx: {} });
+  const second = setup(first.store); // restarted without restoreAll()
+  expect(second.manager.dormant()).toEqual([{ id, description: "bell" }]);
+  expect(second.manager.cancel(id)).toBe(true);
+  expect(second.store.activeTasks()).toHaveLength(0);
+});

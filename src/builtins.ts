@@ -22,8 +22,11 @@ export function handleBuiltin(command: string, store: Store, tasks: TaskManager)
   if (/^help$/i.test(c)) return { text: HELP };
 
   if (/^tasks$/i.test(c)) {
-    const list = tasks.list();
-    return { text: list.length ? `**Active tasks**\n${list.map((t) => `\`${t.id}\` ${t.description}`).join("\n")}` : "No tasks are active, my liege." };
+    const lines = [
+      ...tasks.list().map((t) => `\`${t.id}\` ${t.description}`),
+      ...tasks.dormant().map((t) => `\`${t.id}\` ${t.description} *(not running: safe mode)*`),
+    ];
+    return { text: lines.length ? `**Active tasks**\n${lines.join("\n")}` : "No tasks are active, my liege." };
   }
 
   if ((m = c.match(/^stop\s+(all|t[a-z0-9]{4})$/i))) {
