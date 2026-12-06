@@ -1,0 +1,30 @@
+import { isMonarch } from "../court/index.ts";
+import { costBuiltins } from "./cost.ts";
+import { courtBuiltins } from "./court.ts";
+import { decreeBuiltins } from "./decrees.ts";
+import { helpBuiltins } from "./help.ts";
+import { orderBuiltins } from "./orders.ts";
+import { taskBuiltins } from "./tasks.ts";
+import { MONARCH_ONLY, type Builtin, type BuiltinEnv, type BuiltinReply } from "./types.ts";
+
+export type { Builtin, BuiltinEnv, BuiltinReply } from "./types.ts";
+
+/**
+ * Every built-in command, tried in order. To add one, write a Builtin in the module for its topic
+ * (or a new one), list it here, add its first word to RESERVED_NAMES in orders/names.ts, and
+ * mention it in the help text.
+ */
+const BUILTINS: Builtin[] = [...helpBuiltins, ...taskBuiltins, ...courtBuiltins, ...orderBuiltins, ...decreeBuiltins, ...costBuiltins];
+
+/** Handles commands that bypass the AI. Returns null if `command` is a decree for the AI. */
+export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<BuiltinReply | null> {
+  const c = command.trim();
+  for (const builtin of BUILTINS) {
+    const match = c.match(builtin.pattern);
+    if (!match) continue;
+    if (builtin.monarchOnly && !isMonarch(env.requester)) return { text: MONARCH_ONLY };
+    const reply = await builtin.run(match, env);
+    return typeof reply === "string" ? { text: reply } : reply;
+  }
+  return null;
+}

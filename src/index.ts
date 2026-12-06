@@ -3,7 +3,7 @@ import * as discord from "discord.js";
 import { AttachmentBuilder, Client, Events, GatewayIntentBits, Partials, type Guild, type Message, type MessageReaction } from "discord.js";
 import { describeContext, runAgent } from "./agent.ts";
 import { collectAttachments } from "./attachments.ts";
-import { handleBuiltin } from "./builtins.ts";
+import { handleBuiltin } from "./builtins/index.ts";
 import { config } from "./config.ts";
 import { acting, installRestGuard, type Requester } from "./court/index.ts";
 import { buildCtx, forTask, type HeraldCtx } from "./ctx.ts";

@@ -1,0 +1,29 @@
+import type { Requester } from "../court/index.ts";
+import type { Store } from "../db/index.ts";
+import type { MemberFinder } from "../discord/members.ts";
+import type { TaskManager } from "../tasks.ts";
+
+export interface BuiltinReply {
+  text: string;
+  /** Long output is sent as a file attachment with this name instead of inline. */
+  file?: { name: string; content: string };
+}
+
+export interface BuiltinEnv {
+  store: Store;
+  tasks: TaskManager;
+  requester: Requester;
+  /** Fuzzy member lookup in the server Herald acts on. */
+  findMember: MemberFinder;
+}
+
+/** A command answered without the AI. */
+export interface Builtin {
+  /** Matched against the trimmed command; the match (with its groups) is passed to `run`. */
+  pattern: RegExp;
+  /** Refuse anyone but the monarch before running. */
+  monarchOnly?: boolean;
+  run(match: RegExpMatchArray, env: BuiltinEnv): BuiltinReply | string | Promise<BuiltinReply | string>;
+}
+
+export const MONARCH_ONLY = "Only the monarch may do that.";
