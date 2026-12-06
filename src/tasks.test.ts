@@ -131,3 +131,32 @@ test("dormant tasks (not restored, e.g. safe mode) can be listed and cancelled",
   expect(second.manager.cancel(id)).toBe(true);
   expect(second.store.activeTasks()).toHaveLength(0);
 });
+
+test("a courtier's task runs its setup and handlers as that courtier", async () => {
+  const { acting } = await import("./court.ts");
+  const client = new EventEmitter();
+  const store = new Store(openDb(":memory:"));
+  const seen: (string | undefined)[] = [];
+  const manager = new TaskManager({
+    client,
+    store,
+    botId: () => "bot",
+    restoreCtx: async () => ({}),
+    runAs: (row, fn) => (row.owner_id ? acting.run({ id: row.owner_id, role: "courtier", name: "c" }, fn) : fn()),
+  });
+  const ctx = { seen, who: () => acting.getStore()?.id };
+  await manager.create({
+    description: "who am i",
+    code: `ctx.seen.push(ctx.who()); task.on("messageCreate", () => { ctx.seen.push(ctx.who()); });`,
+    commandId: null,
+    ctx,
+    ownerId: "c1",
+  });
+  await manager.create({ description: "monarch's", code: `task.on("messageCreate", () => { ctx.seen.push(ctx.who()); });`, commandId: null, ctx });
+  client.emit("messageCreate", { author: { id: "someone" } });
+  await tick();
+  expect(seen).toEqual(["c1", "c1", undefined]);
+  expect(manager.ownerOf(manager.list()[0]!.id)).toBe("c1");
+  expect(manager.cancelOwnedBy("c1")).toBe(1);
+  expect(manager.list()).toHaveLength(1);
+});

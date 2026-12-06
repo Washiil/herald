@@ -1,64 +1,112 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { handleBuiltin } from "./builtins.ts";
+import { handleBuiltin, type BuiltinEnv } from "./builtins.ts";
+import type { Requester } from "./court.ts";
 import { openDb, Store } from "./db.ts";
 import { TaskManager } from "./tasks.ts";
 
-function setup() {
-  const store = new Store(openDb(":memory:"));
-  const tasks = new TaskManager({ client: new EventEmitter(), store, botId: () => "bot", restoreCtx: async () => ({}) });
-  return { store, tasks };
+const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
+const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
+
+function member(id: string, username: string, displayName = username, bot = false) {
+  return { id, displayName, nickname: null, user: { username, globalName: null, bot } } as any;
 }
 
-test("natural-language decrees are not treated as built-ins", () => {
-  const { store, tasks } = setup();
-  expect(handleBuiltin("stop reacting to Z's messages", store, tasks)).toBeNull();
-  expect(handleBuiltin("kick Z", store, tasks)).toBeNull();
-  expect(handleBuiltin("show me the code of conduct", store, tasks)).toBeNull();
+function setup(requester: Requester = MONARCH, members: any[] = []) {
+  const store = new Store(openDb(":memory:"));
+  const tasks = new TaskManager({ client: new EventEmitter(), store, botId: () => "bot", restoreCtx: async () => ({}) });
+  const env: BuiltinEnv = {
+    store,
+    tasks,
+    requester,
+    findMember: async (q) => members.filter((m) => m.id === q || m.user.username.toLowerCase().includes(q.toLowerCase())),
+  };
+  const run = async (command: string, as?: Requester) => (await handleBuiltin(command, as ? { ...env, requester: as } : env))?.text;
+  return { store, tasks, env, run };
+}
+
+test("natural-language decrees are not treated as built-ins", async () => {
+  const { env } = setup();
+  for (const decree of ["stop reacting to Z's messages", "kick Z", "show me the code of conduct", "help me rename everyone"]) {
+    expect(await handleBuiltin(decree, env)).toBeNull();
+  }
+});
+
+test("help has aliases and explains DMs and the court", async () => {
+  const { run } = setup();
+  for (const alias of ["help", "HELP", "commands", "?"]) expect(await run(alias)).toContain("Built-in commands");
+  expect(await run("help")).toContain("no @ needed");
+  expect(await run("help")).toContain("Courtiers may give decrees");
 });
 
 test("tasks and stop", async () => {
-  const { store, tasks } = setup();
-  expect(handleBuiltin("tasks", store, tasks)!.text).toContain("No tasks");
+  const { tasks, run } = setup();
+  expect(await run("tasks")).toContain("No tasks");
   const { id } = await tasks.create({ description: "bell", code: `task.on("messageCreate", () => {})`, commandId: null, ctx: {} });
-  expect(handleBuiltin("TASKS", store, tasks)!.text).toContain(id);
-  expect(handleBuiltin(`stop ${id}`, store, tasks)!.text).toContain("cancelled");
+  expect(await run("TASKS")).toContain(id);
+  expect(await run(`stop ${id}`)).toContain("cancelled");
   await tasks.create({ description: "a", code: `task.on("x", () => {})`, commandId: null, ctx: {} });
-  expect(handleBuiltin("stop all", store, tasks)!.text).toBe("Cancelled 1 task(s).");
+  expect(await run("stop all")).toBe("Cancelled 1 task(s).");
 });
 
-test("code shows the latest command that ran code; history lists commands", () => {
-  const { store, tasks } = setup();
-  const id = store.insertCommand("c", "kick Z");
+test("courtiers may stop only their own tasks and not use monarch-only commands", async () => {
+  const { tasks, run } = setup();
+  const mine = await tasks.create({ description: "mine", code: `task.on("x", () => {})`, commandId: null, ctx: {}, ownerId: "c1" });
+  const theirs = await tasks.create({ description: "theirs", code: `task.on("x", () => {})`, commandId: null, ctx: {} });
+  expect(await run("tasks", COURTIER)).toContain("(by <@c1>)");
+  expect(await run(`stop ${theirs.id}`, COURTIER)).toBe("That task isn't yours to stop.");
+  expect(await run(`stop ${mine.id}`, COURTIER)).toContain("cancelled");
+  for (const cmd of ["stop all", "history", "cost", "code", "add z to the court", "remove z from the court"]) {
+    expect(await run(cmd, COURTIER)).toBe("Only the monarch may do that.");
+  }
+  expect(await run("court", COURTIER)).toBe("The court is empty.");
+});
+
+test("adding and removing courtiers by name, with ambiguity and their tasks cleaned up", async () => {
+  const members = [member("z1", "zed", "Zed"), member("z2", "zedediah", "Zedediah"), member("b1", "botty", "Botty", true), member("u1", "uma")];
+  const { store, tasks, run } = setup(MONARCH, members);
+  expect(await run("add nobody to the court")).toContain("can't find anyone");
+  expect(await run("add botty to the court")).toBe("Bots cannot join the court.");
+  expect(await run("add zed to the court")).toBe("Zed (<@z1>) joins the court."); // exact username wins over "zedediah"
+  expect(await run("add ze to the court")).toContain('"ze" could be Zed (@zed), Zedediah (@zedediah)');
+  expect(await run("add @uma into court")).toContain("joins the court");
+  expect(await run("add uma to the court")).toBe("uma is already in the court.");
+  expect(store.isCourtier("z1")).toBe(true);
+  expect(await run("court")).toContain("<@z1> (Zed)");
+
+  await tasks.create({ description: "zed's", code: `task.on("x", () => {})`, commandId: null, ctx: {}, ownerId: "z1" });
+  expect(await run("remove Zed from the court")).toBe("Zed has been removed from the court. Cancelled 1 of their task(s).");
+  expect(store.isCourtier("z1")).toBe(false);
+  expect(await run("remove zed from the court")).toBe("Zed isn't in the court.");
+});
+
+test("code shows the latest command that ran code; history lists commands", async () => {
+  const { store, run, env } = setup();
+  const id = store.insertCommand("c", "kick Z", "m");
   store.appendCommandCode(id, { tool: "run_code", description: "kick", code: "await z.kick()" });
   store.finishCommand(id, "ok", "done");
-  store.insertCommand("c", "hello");
-  expect(handleBuiltin("code", store, tasks)!.text).toContain("await z.kick()");
-  expect(handleBuiltin(`code #${id + 1}`, store, tasks)!.text).toContain("ran no code");
+  store.insertCommand("c", "hello", "c1");
+  expect(await run("code")).toContain("await z.kick()");
+  expect(await run(`code #${id + 1}`)).toContain("ran no code");
   const long = store.insertCommand("c", "big");
   store.appendCommandCode(long, { tool: "run_code", description: "big", code: "x".repeat(3000) });
-  expect(handleBuiltin(`code ${long}`, store, tasks)!.file?.name).toBe(`command-${long}.js`);
-  expect(handleBuiltin("history", store, tasks)!.text).toContain("kick Z");
+  expect((await handleBuiltin(`code ${long}`, env))!.file?.name).toBe(`command-${long}.js`);
+  const history = (await run("history"))!;
+  expect(history).toContain("kick Z");
+  expect(history).toContain("hello (by <@c1>)");
 });
 
-test("help has aliases and explains DMs", () => {
-  const { store, tasks } = setup();
-  for (const alias of ["help", "HELP", "commands", "?"]) expect(handleBuiltin(alias, store, tasks)!.text).toContain("Built-in commands");
-  expect(handleBuiltin("help", store, tasks)!.text).toContain("no @ needed");
-  expect(handleBuiltin("help me rename everyone", store, tasks)).toBeNull();
-});
-
-test("cost reports totals, priciest decrees and tasks; history shows per-decree cost", () => {
-  const { store, tasks } = setup();
+test("cost reports totals, priciest decrees and tasks; history shows per-decree cost", async () => {
+  const { store, run } = setup();
   const id = store.insertCommand("c", "summarize everything");
   const usage = { model: "claude-opus-5-5", inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0 };
   store.recordUsage({ source: "decree", commandId: id, ...usage, costUsd: 0.25 });
   store.recordUsage({ source: "ai", commandId: id, ...usage, costUsd: 0.05 });
   store.insertTask({ id: "tabcd", description: "heckle everyone", code: "", commandId: id });
   store.recordUsage({ source: "ai", taskId: "tabcd", ...usage, costUsd: 0.1 });
-  const report = handleBuiltin("cost", store, tasks)!.text;
+  const report = (await run("cost"))!;
   expect(report).toContain("All time: **$0.40** (3 calls");
   expect(report).toContain("#1 $0.30");
   expect(report).toContain("`tabcd` $0.10 over 1 calls");
-  expect(handleBuiltin("history", store, tasks)!.text).toContain("· $0.30");
+  expect(await run("history")).toContain("· $0.30");
 });
