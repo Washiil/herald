@@ -110,3 +110,14 @@ test("cost reports totals, priciest decrees and tasks; history shows per-decree 
   expect(report).toContain("`tabcd` $0.10 over 1 calls");
   expect(await run("history")).toContain("· $0.30");
 });
+
+test("orders lists saved orders; only the monarch may forget one", async () => {
+  const { store, run } = setup();
+  expect(await run("orders")).toContain("`summary`");
+  store.saveOrder({ name: "rollcall", description: "Ping everyone online", code: "" });
+  store.markOrderUsed("rollcall");
+  expect(await run("orders")).toContain("`rollcall` Ping everyone online · cast 1×");
+  expect(await run("forget order rollcall", COURTIER)).toBe("Only the monarch may do that.");
+  expect(await run("forget order rollcall")).toBe("Order `rollcall` forgotten.");
+  expect(await run("delete order rollcall")).toBe("No order called `rollcall`.");
+});
