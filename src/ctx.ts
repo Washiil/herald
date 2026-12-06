@@ -1,5 +1,5 @@
 import * as discord from "discord.js";
-import type { Client, Guild, GuildMember, TextBasedChannel, Message } from "discord.js";
+import type { Client, Guild, GuildMember, Message, TextBasedChannel } from "discord.js";
 import type { Database } from "bun:sqlite";
 import { ask, type AskOptions } from "./ai.ts";
 import { cancelPermission, CourtierForbiddenError, courtierDb, isCourtier, type Requester } from "./court/index.ts";
@@ -23,7 +23,7 @@ export interface HeraldCtx {
   discord: typeof discord;
   findMember: MemberFinder;
   ai(prompt: string, opts?: AskOptions): Promise<string>;
-  fetchMessages(channel: TextBasedChannel, opts?: { since?: Date | number; limit?: number }): Promise<Message[]>;
+  fetchMessages: typeof fetchMessages;
   sleep(ms: number): Promise<void>;
   db: Database;
   kv: { get<T = unknown>(key: string): T | undefined; set(key: string, value: unknown): void; delete(key: string): void };
