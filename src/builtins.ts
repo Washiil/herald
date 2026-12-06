@@ -7,19 +7,27 @@ export interface BuiltinReply {
   file?: { name: string; content: string };
 }
 
-const HELP = `**Herald** obeys the monarch's plain-English decrees. Built-in commands (no AI):
+const HELP = `**Herald** obeys the monarch's plain-English decrees.
+
+**Giving decrees**
+- In a server: \`@herald <decree>\`. You'll see ⏳, then ✅ when it's done or ❌ if it failed (I'll DM you why).
+- In this DM: just type the decree, no @ needed. I act on your server and reply here only if something fails.
+
+**Built-in commands** (no AI; in a server they're answered by DM)
+- \`help\`: this message (also \`commands\` or \`?\`)
 - \`tasks\`: list active tasks
 - \`stop <task id>\` or \`stop all\`: cancel tasks
-- \`code [command #]\`: show the code a command ran (default: the latest)
-- \`history\`: the last 10 commands
-Anything else is a decree: ✅ means it was done, ❌ means it failed and I'll DM you why.`;
+- \`code [command #]\`: show the code a decree ran (default: the latest)
+- \`history\`: the last 10 decrees
+
+Anything else is a decree.`;
 
 /** Handles commands that bypass the AI. Returns null if `command` is a decree for the AI. */
 export function handleBuiltin(command: string, store: Store, tasks: TaskManager): BuiltinReply | null {
   const c = command.trim();
   let m: RegExpMatchArray | null;
 
-  if (/^help$/i.test(c)) return { text: HELP };
+  if (/^(help|commands|\?)$/i.test(c)) return { text: HELP };
 
   if (/^tasks$/i.test(c)) {
     const lines = [
