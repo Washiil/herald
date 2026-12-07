@@ -1,6 +1,6 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { isCourtier, taskRefusal } from "../../court/index.ts";
+import { ownerIdOf, taskRefusal } from "../../court/index.ts";
 import { formatResult, type RunResult } from "../../runtime/sandbox.ts";
 import { errorMessage } from "../../util/errors.ts";
 import { ownerNote } from "../context.ts";
@@ -25,7 +25,7 @@ export const createTaskTool: ToolDef = {
       run: async ({ description, code }) => {
         const { ctx, tasks, commandId, requester } = deps;
         recordCode(deps.store, deps.commandId, { tool: "create_task", description, code });
-        const ownerId = isCourtier(requester) ? requester.id : null;
+        const ownerId = ownerIdOf(requester);
         const { id, result } = await tasks.create({ description, code, commandId, ctx, ownerId, guildId: ctx.guild?.id });
         if (!result.ok) return `Task setup FAILED, so the task is not running.\n${formatResult(result)}`;
         if (!tasks.has(id)) return `Task ${id} ran its setup and already finished.`;

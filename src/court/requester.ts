@@ -30,19 +30,29 @@ export function isCourtier(requester: Requester | undefined): boolean {
   return requester?.role === "courtier";
 }
 
+/** Who owns what `requester` makes (a task, an order): the courtier's id, or null for the monarch's. */
+export function ownerIdOf(requester: Requester): string | null {
+  return isCourtier(requester) ? requester.id : null;
+}
+
+/** Whether a requester may touch something: the monarch may touch anything, a courtier only their own. */
+export type Permission = "ok" | "missing" | "not-yours";
+
+/** `owner` is the courtier's id, null for the monarch's, or undefined if there's no such thing. */
+export function ownerPermission(owner: string | null | undefined, requester: Requester): Permission {
+  if (owner === undefined) return "missing";
+  if (isCourtier(requester) && owner !== requester.id) return "not-yours";
+  return "ok";
+}
+
 /** Anything that can say who owns a task: the courtier's id, null for the monarch's, undefined if none. */
 export interface TaskOwners {
   ownerOf(id: string): string | null | undefined;
 }
 
-/** Whether `requester` may cancel, change or read task `id`: the monarch may touch any task, a courtier only their own. */
-export type TaskPermission = "ok" | "missing" | "not-yours";
-
-export function taskPermission(tasks: TaskOwners, id: string, requester: Requester): TaskPermission {
-  const owner = tasks.ownerOf(id);
-  if (owner === undefined) return "missing";
-  if (isCourtier(requester) && owner !== requester.id) return "not-yours";
-  return "ok";
+/** Whether `requester` may cancel, change or read task `id`. */
+export function taskPermission(tasks: TaskOwners, id: string, requester: Requester): Permission {
+  return ownerPermission(tasks.ownerOf(id), requester);
 }
 
 /** Why `requester` may not touch task `id` (there's no such active task, or it's someone else's), or null if they may. */
