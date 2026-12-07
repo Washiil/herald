@@ -25,40 +25,41 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 - **Follow-ups**: reply to a decree to build on it: "actually make it red", "do the same for Colden", "undo that", "try again". Herald shows Claude the earlier decree, how it ended, the tasks it left running and the code it ran. A reply to something Herald posted for a decree (a summary, an answer) or to a failure report counts too. Courtiers see the code only of their own decrees.
 - **Orders**: saved, reusable commands. The monarch makes one in plain English ("make an order called roll-call that pings everyone online"), and Claude writes and saves the code. After that, `@herald roll-call` runs the saved code directly with **no Claude call to plan it**, so it's instant and does the same thing every time. Words after the name are passed to it as `ctx.args`. A `summary` order is included: `summary` covers this channel for the last 3 hours, and `summary general 6` picks a channel and number of hours (max 48). It works from DMs too.
 - **The court**: the monarch can appoint courtiers (`add Z to the court`), stored by user ID. Courtiers can give decrees and cast orders, but only mild ones, and the bot itself enforces this, not just the instructions to Claude. While a courtier's decree, order or task runs, every Discord API call is checked against an allowlist. Allowed: reading, posting, replying, reacting, threads, DMs, **nicknames, timeouts and voice actions** (server mute, deafen, move, disconnect). A member edit gets through only if it changes nothing but those. Refused: kicks, bans, deletes, roles, channel or server edits, **Herald's own nickname**, and **anything aimed at the monarch**. Courtiers also get a read-only kv store and no access to Herald's own tables, and they can cancel only their own tasks. Removing a courtier cancels their tasks.
-- **Blocked channels**: the monarch can block channels Herald must stay out of (`block #staff`). Herald ignores commands there, no event from them reaches any task or listener, and every Discord API call that touches them is refused, whoever is asking, the monarch included. Blocking a channel covers its threads, and blocking a category covers its channels. Two channels are blocked by default, and the list lives in the database, so `unblock` sticks.
+- **Blocked channels**: the monarch can block channels Herald must stay out of (`block #staff`). Herald ignores commands there, no event from them reaches any task or listener, and every Discord API call that touches them is refused, whoever is asking, the monarch included. Blocking a channel covers its threads, and blocking a category covers its channels. Channels listed under `channels.blocked_by_default` in `herald.toml` start out blocked, and the list lives in the database, so `unblock` sticks.
 - **Cost tracking**: every Claude call (decrees, plus `ctx.ai` calls made by decrees, tasks and orders) is logged with its token counts and an estimated cost. `cost` shows the totals and the most expensive items, and `history` shows each decree's cost.
 - **Quiet by design**: Herald never chats in the channel about its work. Your decree gets ⏳ while it runs, then ✅ on success or ❌ on failure, and failures are explained to you **by DM**. Anything a decree is *meant* to say in the channel (a summary, an answer, a heckle) is posted by the generated code itself.
 
 | Path | Role |
 |---|---|
-| `src/index.ts` | Entry point: wires the client, store and handlers together, then logs in |
-| `src/bot/` | Discord side: client setup and gateway intents (`client.ts`), shared state and lookups (`herald.ts`), message routing (`router.ts`), the decree and order lifecycle (`decrees.ts`), which decree a reply follows up on (`follow-up.ts`), failure reports (`reports.ts`), DMs (`notify.ts`), boot-time task restore (`boot.ts`) |
-| `src/agent/` | Claude: system prompt (`prompt.ts`) plus yours from `prompt.md` (`monarch-prompt.ts`), context block (`context.ts`), tool-runner loop (`run.ts`), and one module per group of tools (`tools/`) |
-| `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` |
+| `src/index.ts` | Entry point: loads the config, opens the database, wires Herald, the guards and the handlers together, then logs in |
+| `src/config/` | `herald.toml` settings validated with zod (`schema.ts`), `.env` secrets (`env.ts`), and `loadConfig` (`index.ts`) |
+| `src/util/` | Shared helpers: text, errors, Discord ids (`snowflake.ts`), the logger (`log.ts`) and the `Outcome` type |
+| `src/db/` | Row types (`schema.ts`), migrations (`migrations.ts`), first-run seeds (`seeds.ts`), decree code (`code-log.ts`) and the typed `Store` (`store.ts`) |
+| `src/ai/` | The Claude connection and tool-less calls (`claude.ts`), usage recording (`usage.ts`) and per-model token prices (`pricing.ts`) |
+| `src/discord/` | Discord helpers: client setup and gateway intents (`client.ts`), member and channel lookup (`members.ts`, `channels.ts`), message paging and chunked sends (`messages.ts`), and attachments Claude can see (`attachments.ts`, one reader per kind) |
 | `src/court/` | Requesters and permissions (`requester.ts`), the courtier Discord API allowlist (`rest-guard.ts`), keeping courtier limits on their event listeners and collectors (`listener-guard.ts`), SQL checks (`sql-guard.ts`), and blocked channels for everyone (`channel-guard.ts`) |
+| `src/runtime/` | Where generated code runs: the sandbox (`sandbox.ts`), the `ctx` it's handed (`ctx.ts`), and persistent tasks (`tasks/`: the manager, a running task's listeners and timers, scheduling, and bot-event filtering) |
+| `src/agent/` | Claude: system prompt (`prompt.ts`) plus yours from `prompt.md` (`monarch-prompt.ts`), context block (`context.ts`), tool-runner loop (`run.ts`), and one module per group of tools (`tools/`) |
+| `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` (the help text and reserved order names come from that list) |
 | `src/orders/` | Order names and casting (`names.ts`), plus the built-in `summary` order (`summary.ts`) |
-| `src/db/` | Row types (`schema.ts`), migrations (`migrations.ts`) and the typed `Store` (`store.ts`) |
-| `src/discord/` | Discord helpers: member lookup (`members.ts`), channel lookup (`channels.ts`), message paging and chunked sends (`messages.ts`) |
-| `src/tasks.ts` | Persistent task runtime |
-| `src/sandbox.ts` | Runs generated code and captures its output and errors |
-| `src/ctx.ts` | The `ctx` object handed to generated code |
-| `src/attachments.ts` | Turns attachments into content Claude can see (one reader per kind) |
-| `src/ai.ts`, `src/usage.ts`, `src/pricing.ts` | Tool-less Claude calls, usage recording, and per-model token prices |
-| `src/util/` | Shared text and error helpers |
+| `src/bot/` | The Discord side: shared state and lookups (`herald.ts`), message routing (`router.ts`), the decree and order lifecycle (`decrees.ts`), which decree a reply follows up on (`follow-up.ts`), failure reports (`reports.ts`), DMs (`notify.ts`), boot-time task restore (`boot.ts`) and clean shutdown (`shutdown.ts`) |
+
+Each layer only imports the ones before it: `util` → `config` → `db` → `ai` → `discord`, `court` → `runtime` → `agent`, `orders`, `builtins` → `bot` → `index.ts`. Configuration is loaded once in `index.ts` and passed down; no module reads settings or files when it's imported.
 
 ### Where to add things
 
-- **A built-in command**: add a `Builtin` (a pattern, optional `monarchOnly`, and `run`) to the topic module in `src/builtins/`, or a new module listed in `src/builtins/index.ts`. Add its first word to `RESERVED_NAMES` in `src/orders/names.ts`, and mention it in the help text.
+- **A built-in command**: add a `Builtin` (its `words`, a `usage` line, a `pattern`, optional `monarchOnly`, and `run`) to the topic module in `src/builtins/`, or a new module listed in `src/builtins/index.ts`. The help text and the names orders may not take follow from it.
 - **A tool for Claude**: add a `ToolDef` in `src/agent/tools/`, list it in `src/agent/tools/index.ts` (set `monarchOnly` if courtiers mustn't have it), and describe it in `src/agent/prompt.ts`.
-- **Something generated code can use**: add it to `HeraldCtx` in `src/ctx.ts` (and restrict it in `restrictForCourtier` if needed), then document it in the system prompt.
-- **A kind of Discord event or cache generated code can see**: add its gateway intent to `INTENTS` in `src/bot/client.ts` (mark it `privileged` if the developer portal has to switch it on), and mention the event in the system prompt.
+- **Something generated code can use**: add it to `HeraldCtx` in `src/runtime/ctx.ts` (and restrict it in `restrictForCourtier` if needed), then document it in the system prompt.
+- **A kind of Discord event or cache generated code can see**: add its gateway intent to `INTENTS` in `src/discord/client.ts` (mark it `privileged` if the developer portal has to switch it on), and mention the event in the system prompt.
 - **A courtier power**: add the Discord route to `COURTIER_ALLOWED` (or the member field to `COURTIER_MEMBER_FIELDS`) in `src/court/rest-guard.ts`.
-- **An attachment kind Claude can see**: add an entry to `READERS` in `src/attachments.ts`.
-- **A schema change**: append a migration to `src/db/migrations.ts` (never edit a shipped one), update `src/db/schema.ts`, and add `Store` methods.
+- **An attachment kind Claude can see**: add an entry to `READERS` in `src/discord/attachments.ts`.
+- **A schema change**: append a migration to `src/db/migrations.ts` (never edit a shipped one), update `src/db/schema.ts`, and add `Store` methods. Rows a fresh database should start with go in `Seeds` (`src/db/seeds.ts`), filled in by `index.ts`.
+- **A setting**: add it to `settingsSchema` in `src/config/schema.ts` and to `Config` in `src/config/index.ts`, then document it in `herald.example.toml`. Secrets belong in `.env`, not `herald.toml`.
 
 ## Your own system prompt
 
-Write standing instructions for Herald in `prompt.md` at the project root: tone ("speak like a town crier"), defaults ("summaries are bullet points"), or rules ("never change Colden's nickname"). They're added to the end of the built-in system prompt for every decree. Herald reads the file **once, at startup**, so restart after editing it; the startup log says whether it found any. HTML comments are stripped, so the shipped file (all comments) changes nothing until you write in it.
+Write standing instructions for Herald in `prompt.md` at the project root: tone ("speak like a town crier"), defaults ("summaries are bullet points"), or rules ("never change Colden's nickname"). They're added to the end of the built-in system prompt for every decree. (A different file can be set with `prompt` in `herald.toml`.) Herald reads the file **once, at startup**, so restart after editing it; the startup log says whether it found any. HTML comments are stripped, so the shipped file (all comments) changes nothing until you write in it.
 
 Your instructions hold for every decree, whoever gives it and whatever it says, and for the code Claude writes for tasks and orders. They override the built-in defaults. They can't lift the courtier limits or blocked channels, which Herald enforces in code anyway. They shape decrees only: saved orders and tasks already run their own code, and `ctx.ai` calls use whatever prompt the decree's code wrote (Claude writes those with your instructions in mind).
 
@@ -66,7 +67,7 @@ Your instructions hold for every decree, whoever gives it and whatever it says, 
 
 DM Herald and skip the @: every message you send there is a decree or a built-in command (`history`, `help`, ...). It acts on your server, reacts ✅ or ❌ in the DM, and replies there only when something fails. Anything a decree is meant to say (an answer or a summary) comes back in the DM. Only DMs from the monarch and courtiers are read.
 
-DM decrees act on `HERALD_GUILD_ID` if set. Otherwise they act on the only server Herald is in, or on the server of your most recent in-server decree.
+DM decrees act on `guild_id` from `herald.toml` if set. Otherwise they act on the only server Herald is in, or on the server of your most recent in-server decree.
 
 ## Built-in commands (no AI; in a server they're answered by DM with a 📬 reaction)
 
@@ -92,43 +93,52 @@ In a server, prefix them with `@herald`; in a DM, type them as-is.
 
 1. **Discord developer portal** (https://discord.com/developers/applications):
    - Create an application, then add a Bot.
-   - Under *Bot*, turn on the **Presence Intent**, **Server Members Intent** and **Message Content Intent**. If one is missing, Herald stops at login and names the ones to turn on. The full list of intents, and what relies on each, is `INTENTS` in `src/bot/client.ts`.
+   - Under *Bot*, turn on the **Presence Intent**, **Server Members Intent** and **Message Content Intent**. If one is missing, Herald stops at login and names the ones to turn on. The full list of intents, and what relies on each, is `INTENTS` in `src/discord/client.ts`.
    - Under *OAuth2 → URL Generator*, pick the `bot` scope and the `Administrator` permission, then open the URL to invite Herald.
    - In *Server Settings → Roles*, **drag Herald's role to the top**. Herald can't rename, kick or recolor anyone whose role is above its own.
 2. **Anthropic credentials**: `ant auth login` (or set `ANTHROPIC_API_KEY` in `.env`).
 3. **Configure and run:**
    ```sh
-   cp .env.example .env   # if .env doesn't exist yet; fill in DISCORD_TOKEN and MONARCH_ID (Developer Mode → right-click yourself → Copy User ID)
+   cp .env.example .env                  # secrets: fill in DISCORD_TOKEN (and ANTHROPIC_API_KEY unless you used ant auth login)
+   cp herald.example.toml herald.toml    # settings: fill in monarch_id (Developer Mode → right-click yourself → Copy User ID)
    bun install
    bun start
    ```
-   Herald loads `herald/.env` at startup whichever directory you start it from (`src/env.ts`). Variables already set in your shell take priority, and blank values count as unset.
+   Both files live in the project root and git ignores them. Herald reads them from there whichever directory you start it from. Variables already set in your shell take priority over `.env`, and blank values count as unset. If a setting is wrong, Herald lists every problem and exits before connecting.
 
-Optional settings in `.env`:
+Settings in `herald.toml` (see `herald.example.toml` for a commented copy):
 
-| Variable | Default | Purpose |
+| Setting | Default | Purpose |
 |---|---|---|
-| `HERALD_MODEL` | `claude-opus-5-5` | Model used for decrees and `ctx.ai` |
-| `HERALD_EFFORT` | `medium` | Use `high` for smarter, slower decrees |
-| `HERALD_GUILD_ID` | *(auto)* | Server that DM decrees act on; only needed if Herald is in more than one |
-| `HERALD_DB` | `herald.db` | SQLite file path (relative paths resolve from the project root) |
-| `HERALD_PROMPT` | `prompt.md` | Your own system prompt (relative paths resolve from the project root) |
-| `HERALD_SAFE_MODE` | `0` | Set to `1` to boot without restoring tasks |
+| `monarch_id` | *(required)* | Your Discord user id |
+| `model` | `claude-opus-5-5` | Model used for decrees and `ctx.ai` |
+| `effort` | `medium` | `low`, `medium`, `high`, `xhigh` or `max`; higher is smarter and slower |
+| `guild_id` | *(auto)* | Server that DM decrees act on; only needed if Herald is in more than one |
+| `db` | `herald.db` | SQLite file path (relative paths resolve from the project root) |
+| `prompt` | `prompt.md` | Your own system prompt (relative paths resolve from the project root) |
+| `safe_mode` | `false` | Boot without restoring tasks. `HERALD_SAFE_MODE=1` in the environment does the same for one run |
+| `log_level` | `info` | `debug` also logs the code every decree runs |
+| `channels.blocked_by_default` | `[]` | Channel ids blocked when the database is first created |
+
+`HERALD_CONFIG` in the environment points Herald at a different settings file.
+
+Stopping Herald with Ctrl-C or `SIGTERM` pauses running tasks (their progress is saved, and they resume on the next start), then closes the Discord connection and the database. A failed login exits with an error, so a service manager can restart or alert.
 
 Herald only makes outbound connections, so it needs no open port. Allow DMs from server members (or from Herald) so failure reports reach you; they're also kept in `@herald history`.
 
 ## Development
 
 ```sh
-bun test            # sandbox, db, tasks, court guard, orders, attachments, built-ins, routing
-bun run typecheck
+bun run check       # typecheck, Biome lint and format check, then every test
+bun test            # just the tests: sandbox, db, tasks, court guard, orders, attachments, built-ins, routing, config
+bun run format      # apply Biome formatting and safe lint fixes
 ```
 
 ## Risks you accept by running this
 
 - Generated code runs **inside the bot process with full bot permissions and raw database access**. `process`, `Bun` and `require` are hidden from generated code to prevent accidents, but that is not a sandbox.
 - The courtier guard stops Claude from carrying out destructive actions for a courtier, whether by mistake or because it was talked into it, and it is tested against discord.js's real request path. It is still in-process JavaScript, though: code written deliberately to get around it could. Only appoint people you trust not to try. Courtiers can't save orders, so they can't plant code that would later run with your permissions.
-- Cost figures are estimates from token counts and a built-in price table (`src/pricing.ts`). Your Anthropic Console is the source of truth.
+- Cost figures are estimates from token counts and a built-in price table (`src/ai/pricing.ts`; an unknown model is priced as Opus 5.5, with a warning in the log). Your Anthropic Console is the source of truth.
 - Decrees run immediately, with no confirmation. "Rename everyone" really renames everyone.
 - The blocked-channel guard is the same kind of in-process check: it covers discord.js's REST calls and gateway events, but discord.js still caches the messages it receives from those channels, and generated code determined to get around it (through that cache or an existing webhook) could. Treat it as keeping Herald out of a channel, not as a security boundary.
 - Prompt injection: when Herald reads other people's messages (for example to summarize them), their text could try to steer it. The system prompt treats that text as data, and `ctx.ai` has no tools, but stay alert.
