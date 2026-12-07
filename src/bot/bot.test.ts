@@ -7,6 +7,7 @@ import { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
 import { failureReport, reportedCommandId } from "./reports.ts";
 import { extractCommand, onMessage } from "./router.ts";
+import { shutdown } from "./shutdown.ts";
 
 const BOT = "999";
 
@@ -152,4 +153,20 @@ test("tellPrivately reports a DM reply that couldn't be sent", async () => {
   message.reply = async () => Promise.reject(new Error("Cannot send messages to this user"));
   expect(await tellPrivately(message as any, { id: "m", role: "monarch", name: "Queen" }, "hello")).toBe(false);
   error.mockRestore();
+});
+
+test("shutdown pauses tasks without ending them, logs out and closes the database", async () => {
+  const { store, client, herald } = setup();
+  const calls: string[] = [];
+  client.destroy = async () => void calls.push("destroy");
+  const { id } = await herald.tasks.create({
+    description: "bell",
+    code: `task.on("messageCreate", () => {});`,
+    commandId: null,
+    ctx: {} as any,
+  });
+  expect(await shutdown(herald)).toBe(1);
+  expect(calls).toEqual(["destroy"]);
+  expect(herald.tasks.list()).toEqual([]);
+  expect(() => store.getTask(id)).toThrow(); // closed
 });

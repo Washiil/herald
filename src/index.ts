@@ -4,6 +4,7 @@ import { Claude } from "./ai/index.ts";
 import { onReady } from "./bot/boot.ts";
 import { Herald } from "./bot/herald.ts";
 import { onMessage } from "./bot/router.ts";
+import { exitOnSignals } from "./bot/shutdown.ts";
 import { ConfigError, loadConfig } from "./config/index.ts";
 import { installChannelBlockGuard, installListenerGuard, installRestGuard } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
@@ -59,5 +60,7 @@ process.on("unhandledRejection", (reason) => log.error("Unhandled rejection", re
 process.on("uncaughtException", (err) => log.error("Uncaught exception", err));
 client.on(Events.Error, (err) => log.error("Discord client error", err));
 explainDisallowedIntents(client);
+// Ctrl-C or a service stop pauses tasks (they resume on the next start) and closes the database.
+exitOnSignals(herald);
 
 await client.login(config.discordToken);
