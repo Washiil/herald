@@ -7,8 +7,10 @@ import type { OrderRow } from "../db/index.ts";
 import { ORDER_TIMEOUT_MS } from "../orders/index.ts";
 import { runCode } from "../sandbox.ts";
 import { errorLine, errorMessage } from "../util/errors.ts";
+import { repliedDecree } from "./follow-up.ts";
 import type { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
+import { failureReport } from "./reports.ts";
 
 const REACT = { pending: "⏳", ok: "✅", failed: "❌" } as const;
 
@@ -42,8 +44,7 @@ async function carryOut(herald: Herald, message: Message, command: string, reque
   await pending?.users.remove(herald.client.user!.id).catch(() => {});
   await message.react(result.ok ? REACT.ok : REACT.failed).catch(() => {});
   if (result.ok) return;
-  const report = message.inGuild() ? `❌ #${commandId} failed: ${message.url}\n> ${command.slice(0, 300)}\n${result.text}` : `❌ ${result.text}`;
-  await tellPrivately(message, requester, report);
+  await tellPrivately(message, requester, failureReport(commandId, message, command, result.text));
 }
 
 /** Runs a decree through Claude. */
@@ -53,7 +54,8 @@ export function handleDecree(herald: Herald, message: Message, command: string, 
       const guild = herald.guildFor(message);
       const ctx = await herald.buildCtx({ requester, guild, channel: message.channel, message, attribution: { commandId } });
       const attachments = await collectAttachments(message);
-      let context = describeContext(message, guild, herald.store, herald.tasks.list(), requester);
+      const repliedTo = await repliedDecree(message, herald.store);
+      let context = describeContext({ message, guild, store: herald.store, activeTasks: herald.tasks.list(), requester, repliedTo });
       if (attachments.lines.length) context += `\nAttachments:\n${attachments.lines.join("\n")}`;
       return runAgent(command, context, { ctx, requester, store: herald.store, tasks: herald.tasks, commandId }, attachments.blocks);
     },

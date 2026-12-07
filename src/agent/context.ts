@@ -1,11 +1,25 @@
 import type { Guild, Message } from "discord.js";
 import { isMonarch, type Requester } from "../court/index.ts";
-import type { Store } from "../db/index.ts";
+import type { CommandRow, Store } from "../db/index.ts";
+import { decreeSnippets, formatSnippets } from "../decree-code.ts";
 import type { TaskSummary } from "../tasks.ts";
-import { listOr } from "../util/text.ts";
+import { listOr, truncate } from "../util/text.ts";
 
 const MAX_CHANNELS = 50;
 const RECENT_COMMANDS = 5;
+/** How much of a followed-up decree's code goes into the context. */
+const MAX_FOLLOW_UP_CODE = 6000;
+
+/** What the context block is built from. */
+export interface ContextInput {
+  message: Message;
+  guild: Guild | null;
+  store: Store;
+  activeTasks: TaskSummary[];
+  requester: Requester;
+  /** The earlier decree this command replies to, if any (see bot/follow-up.ts). */
+  repliedTo?: CommandRow | null;
+}
 
 /** Where the decree was given and by whom. */
 function whereLines(message: Message, guild: Guild | null, requester: Requester, blocked: Set<string>): string[] {
@@ -59,6 +73,26 @@ function stateLines(store: Store, activeTasks: TaskSummary[]): string[] {
   ];
 }
 
+/**
+ * The earlier decree this command replies to: what it asked, how it ended, the tasks it left running
+ * and, for the monarch or whoever gave it, the code it ran, so the command can refine, redo, extend
+ * or undo it.
+ */
+export function followUpLines(row: CommandRow | null | undefined, store: Store, requester: Requester): string[] {
+  if (!row) return [];
+  const by = row.user_id === requester.id ? "by the same requester" : row.user_id ? `by user ${row.user_id}` : "by an unknown requester";
+  const lines = [
+    `FOLLOW-UP: this command replies to decree #${row.id}, "${row.text}", given ${by}. It ended ${row.status}${row.outcome ? `: ${row.outcome}` : "."}`,
+  ];
+  const tasks = store.activeTasksOf(row.id);
+  if (tasks.length) lines.push(`Tasks #${row.id} started that are still active: ${tasks.map((t) => `${t.id} (${t.description})`).join(", ")}`);
+  const snippets = decreeSnippets(row);
+  if (!snippets.length) lines.push(`#${row.id} ran no code.`);
+  else if (isMonarch(requester) || row.user_id === requester.id) lines.push(`Code #${row.id} ran:\n${truncate(formatSnippets(snippets), MAX_FOLLOW_UP_CODE)}`);
+  else lines.push(`#${row.id}'s code is only shown to the monarch and whoever gave it.`);
+  return lines;
+}
+
 /** The decrees before this one, oldest first. */
 function recentLines(store: Store): string[] {
   const recent = store.recentCommands(RECENT_COMMANDS + 1).slice(1).reverse(); // skip the current command
@@ -68,6 +102,12 @@ function recentLines(store: Store): string[] {
 }
 
 /** Summarizes the situation for the model: where it is, who was mentioned, and what's been happening. */
-export function describeContext(message: Message, guild: Guild | null, store: Store, activeTasks: TaskSummary[], requester: Requester): string {
-  return [...whereLines(message, guild, requester, store.blockedChannelIds()), ...mentionLines(message), ...stateLines(store, activeTasks), ...recentLines(store)].join("\n");
+export function describeContext({ message, guild, store, activeTasks, requester, repliedTo }: ContextInput): string {
+  return [
+    ...whereLines(message, guild, requester, store.blockedChannelIds()),
+    ...mentionLines(message),
+    ...stateLines(store, activeTasks),
+    ...recentLines(store),
+    ...followUpLines(repliedTo, store, requester),
+  ].join("\n");
 }

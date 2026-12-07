@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { Collection } from "discord.js";
 import { EventEmitter } from "node:events";
 import { openDb, Store } from "../db/index.ts";
+import { repliedDecree } from "./follow-up.ts";
 import { Herald } from "./herald.ts";
+import { failureReport, reportedCommandId } from "./reports.ts";
 import { extractCommand, onMessage } from "./router.ts";
 
 const BOT = "999";
@@ -98,4 +100,38 @@ test("a cast order is recorded, reacted to, and failures are reported privately"
   expect([cast!.status, cast!.text, failed!.status, failed!.outcome]).toEqual(["ok", "wave hello", "error", 'Order "oops" failed: Error: no dice']);
   expect(JSON.parse(cast!.code)).toEqual([{ tool: "order", description: "wave", code: store.getOrder("wave")!.code }]);
   expect(store.getOrder("wave")!.uses).toBe(1);
+});
+
+/** A message replying to `replyTo` (if given), whose referenced message is `referenced`. */
+function replyMessage(replyTo: string | undefined, referenced: object | null = null) {
+  return {
+    reference: replyTo ? { messageId: replyTo } : null,
+    client: { user: { id: BOT } },
+    fetchReference: async () => (referenced ? referenced : Promise.reject(new Error("Unknown Message"))),
+  } as any;
+}
+
+test("a reply follows up on the decree it replies to, directly or through Herald's own message", async () => {
+  const { store } = setup();
+  const id = store.insertCommand({ channelId: "c1", text: "summarize", userId: "m", messageId: "decree-msg" });
+  const failed = store.insertCommand({ channelId: "c1", text: "kick Z", userId: "m", messageId: "other" });
+  const herald = (content: string, reference?: string) => ({ author: { id: BOT }, content, reference: reference ? { messageId: reference } : null });
+
+  expect((await repliedDecree(replyMessage("decree-msg"), store))?.id).toBe(id);
+  expect((await repliedDecree(replyMessage("summary-msg", herald("Here's the summary", "decree-msg")), store))?.id).toBe(id);
+  const report = failureReport(failed, { inGuild: () => true, url: "https://discord/msg" } as any, "kick Z", "Z outranks me");
+  expect((await repliedDecree(replyMessage("report-msg", herald(report)), store))?.id).toBe(failed);
+
+  expect(await repliedDecree(replyMessage(undefined), store)).toBeNull();
+  expect(await repliedDecree(replyMessage("gone"), store)).toBeNull(); // the replied message can't be fetched
+  expect(await repliedDecree(replyMessage("x", { author: { id: "someone" }, content: report, reference: null }), store)).toBeNull();
+  expect(await repliedDecree(replyMessage("x", herald("just chatting")), store)).toBeNull();
+});
+
+test("failure reports name the decree from a server and only give the reason in a DM", () => {
+  const inServer = failureReport(12, { inGuild: () => true, url: "https://discord/msg" } as any, "kick Z", "Z outranks me");
+  expect(inServer).toBe("❌ #12 failed: https://discord/msg\n> kick Z\nZ outranks me");
+  expect(reportedCommandId(inServer)).toBe(12);
+  expect(failureReport(12, { inGuild: () => false } as any, "kick Z", "Z outranks me")).toBe("❌ Z outranks me");
+  expect(reportedCommandId("❌ Z outranks me")).toBeNull();
 });
