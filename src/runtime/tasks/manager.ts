@@ -3,7 +3,7 @@ import type { TaskRow, TaskStatus } from "../../db/index.ts";
 import { describeError, errorLine, formatError } from "../../util/errors.ts";
 import { logger } from "../../util/log.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
-import { involvesBot } from "./events.ts";
+import { fromOtherGuild, involvesBot } from "./events.ts";
 import { TaskRun } from "./run.ts";
 import type { TaskApi, TaskChange, TaskManagerDeps, TaskSummary, TaskUpdate } from "./types.ts";
 
@@ -15,8 +15,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
 
   constructor(private deps: TaskManagerDeps<Ctx>) {}
 
-  list(): TaskSummary[] {
-    return [...this.running.values()].map((r) => summarize(r.row));
+  list(guildId?: string | null): TaskSummary[] {
+    return [...this.running.values()].map((r) => summarize(r.row)).filter(inGuild(guildId));
   }
 
   has(id: string): boolean {
@@ -30,6 +30,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     commandId: number | null;
     ctx: Ctx;
     ownerId?: string | null;
+    /** The server it belongs to; it only sees that server's events. */
+    guildId?: string | null;
   }): Promise<{ id: string; result: RunResult }> {
     const id = this.newId();
     this.deps.store.insertTask({
@@ -38,6 +40,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       code: input.code,
       commandId: input.commandId,
       ownerId: input.ownerId,
+      guildId: input.guildId,
     });
     const row = this.deps.store.getTask(id)!;
     const result = await this.start(row, await this.deps.taskCtx(row, input.ctx));
@@ -65,12 +68,13 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     return { restored, failed };
   }
 
-  /** Tasks marked active in the database but not running (e.g. in safe mode). */
-  dormant(): TaskSummary[] {
+  /** Tasks marked active in the database but not running (e.g. in safe mode), in one server if `guildId` is given. */
+  dormant(guildId?: string | null): TaskSummary[] {
     return this.deps.store
       .activeTasks()
       .filter((row) => !this.running.has(row.id))
-      .map(summarize);
+      .map(summarize)
+      .filter(inGuild(guildId));
   }
 
   /** Cancels a running task, or a dormant one so it isn't restored on the next boot. */
@@ -101,8 +105,9 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     return ids.length;
   }
 
-  cancelAll(): number {
-    const ids = [...this.running.keys(), ...this.dormant().map((t) => t.id)];
+  /** Cancels every active task, or every one in a server if `guildId` is given. */
+  cancelAll(guildId?: string | null): number {
+    const ids = [...this.list(guildId), ...this.dormant(guildId)].map((t) => t.id);
     for (const id of ids) this.cancel(id);
     return ids.length;
   }
@@ -166,7 +171,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   private async launch(row: TaskRow, ctx: Ctx): Promise<{ run: TaskRun; result: RunResult }> {
     const run: TaskRun = new TaskRun(row, this.deps.client, {
       guard: (fn) => this.guard(run, fn),
-      ignore: (args) => involvesBot(args, this.deps.botId()),
+      ignore: (args) => involvesBot(args, this.deps.botId()) || fromOtherGuild(args, row.guild_id),
       save: () => this.persistState(run),
       done: () => this.stop(run, "done"),
     });
@@ -235,5 +240,10 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
 }
 
 function summarize(row: TaskRow): TaskSummary {
-  return { id: row.id, description: row.description, ownerId: row.owner_id };
+  return { id: row.id, description: row.description, ownerId: row.owner_id, guildId: row.guild_id };
+}
+
+/** Keeps the tasks of server `guildId` (and any with none); keeps everything if no server is given. */
+function inGuild(guildId: string | null | undefined) {
+  return (t: TaskSummary) => !guildId || !t.guildId || t.guildId === guildId;
 }

@@ -44,6 +44,7 @@ export async function onMessage(herald: Herald, message: Message): Promise<void>
     requester,
     findMember: herald.memberFinderFor(message),
     findChannel: herald.channelFinderFor(message),
+    guildId: herald.guildFor(message)?.id,
   });
   if (builtin) return answerBuiltin(message, requester, builtin);
 

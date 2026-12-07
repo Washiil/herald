@@ -50,15 +50,23 @@ export class Store {
   }
 
   // --- tasks ---
-  insertTask(t: { id: string; description: string; code: string; commandId: number | null; ownerId?: string | null }): void {
+  insertTask(t: {
+    id: string;
+    description: string;
+    code: string;
+    commandId: number | null;
+    ownerId?: string | null;
+    guildId?: string | null;
+  }): void {
     this.run(
-      "INSERT INTO tasks (id, description, code, created_at, command_id, owner_id) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO tasks (id, description, code, created_at, command_id, owner_id, guild_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
       t.id,
       t.description,
       t.code,
       Date.now(),
       t.commandId,
       t.ownerId ?? null,
+      t.guildId ?? null,
     );
   }
   getTask(id: string): TaskRow | null {
@@ -83,14 +91,21 @@ export class Store {
   }
 
   // --- commands ---
-  insertCommand(c: { channelId: string; text: string; userId?: string | null; messageId?: string | null }): number {
+  insertCommand(c: {
+    channelId: string;
+    text: string;
+    userId?: string | null;
+    messageId?: string | null;
+    guildId?: string | null;
+  }): number {
     return this.one<{ id: number }>(
-      "INSERT INTO commands (at, channel_id, text, user_id, message_id) VALUES (?, ?, ?, ?, ?) RETURNING id",
+      "INSERT INTO commands (at, channel_id, text, user_id, message_id, guild_id) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
       Date.now(),
       c.channelId,
       c.text,
       c.userId ?? null,
       c.messageId ?? null,
+      c.guildId ?? null,
     )!.id;
   }
   appendCommandCode(id: number, entry: CodeEntry): void {
@@ -110,8 +125,34 @@ export class Store {
   commandByMessage(messageId: string): CommandRow | null {
     return this.one<CommandRow>("SELECT * FROM commands WHERE message_id = ?", messageId);
   }
-  recentCommands(limit: number): CommandRow[] {
-    return this.all<CommandRow>("SELECT * FROM commands ORDER BY id DESC LIMIT ?", limit);
+  /** The latest decrees, newest first: in one server if `guildId` is given, else in all. */
+  recentCommands(limit: number, guildId?: string | null): CommandRow[] {
+    if (!guildId) return this.all<CommandRow>("SELECT * FROM commands ORDER BY id DESC LIMIT ?", limit);
+    return this.all<CommandRow>("SELECT * FROM commands WHERE guild_id = ? ORDER BY id DESC LIMIT ?", guildId, limit);
+  }
+  /** The server the most recent decree acted on. */
+  latestCommandGuildId(): string | null {
+    return (
+      this.one<{ guild_id: string }>("SELECT guild_id FROM commands WHERE guild_id IS NOT NULL ORDER BY id DESC LIMIT 1")?.guild_id ?? null
+    );
+  }
+
+  // --- rows from before servers were recorded ---
+  /** Channels of decrees with no server recorded. */
+  unscopedCommandChannels(): string[] {
+    return this.all<{ channel_id: string }>("SELECT DISTINCT channel_id FROM commands WHERE guild_id IS NULL").map((r) => r.channel_id);
+  }
+  /** Records the server for every decree given in `channelId` that has none. */
+  scopeCommands(channelId: string, guildId: string): void {
+    this.run("UPDATE commands SET guild_id = ? WHERE channel_id = ? AND guild_id IS NULL", guildId, channelId);
+  }
+  /** Gives each task with no server its decree's server, or `fallbackGuildId`. */
+  scopeTasks(fallbackGuildId: string): void {
+    this.run(
+      `UPDATE tasks SET guild_id = COALESCE((SELECT c.guild_id FROM commands c WHERE c.id = tasks.command_id), ?)
+       WHERE guild_id IS NULL`,
+      fallbackGuildId,
+    );
   }
 
   // --- courtiers ---

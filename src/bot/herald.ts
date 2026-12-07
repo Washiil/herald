@@ -8,9 +8,6 @@ import { buildCtx, type CtxInput, forTask, type HeraldCtx } from "../runtime/ctx
 import { TaskManager } from "../runtime/tasks/index.ts";
 import { tellUser } from "./notify.ts";
 
-/** How far back to look for the server of the most recent in-server decree. */
-const HOME_GUILD_LOOKBACK = 50;
-
 /** What a ctx needs beyond Herald's own state. */
 export type CtxRequest = Omit<CtxInput, "client" | "claude" | "store" | "monarchId" | "tasks">;
 
@@ -84,18 +81,30 @@ export class Herald {
 
   // --- where to act ---
   /**
-   * The server a DM decree acts on: HERALD_GUILD_ID if set, else the only server Herald is in,
-   * else the server of the most recent in-server decree.
+   * The server a DM decree acts on: guild_id from herald.toml if set, else the only server Herald
+   * is in, else the server of the most recent decree.
    */
   homeGuild(): Guild | null {
     const guilds = this.client.guilds.cache;
     if (this.guildId) return guilds.get(this.guildId) ?? null;
     if (guilds.size <= 1) return guilds.first() ?? null;
-    for (const c of this.store.recentCommands(HOME_GUILD_LOOKBACK)) {
-      const channel = this.client.channels.cache.get(c.channel_id);
-      if (channel && !channel.isDMBased() && "guild" in channel) return channel.guild;
+    const latest = this.store.latestCommandGuildId();
+    return (latest ? guilds.get(latest) : undefined) ?? guilds.first() ?? null;
+  }
+
+  /**
+   * Gives decrees and tasks saved before servers were recorded the server they belong to: their
+   * channel's when Herald can see it, else the home server. Run once Discord is ready, before
+   * tasks are restored.
+   */
+  scopeOlderRows(): void {
+    const home = this.homeGuild()?.id;
+    for (const channelId of this.store.unscopedCommandChannels()) {
+      const channel = this.client.channels.cache.get(channelId);
+      const guildId = channel && "guildId" in channel && channel.guildId ? channel.guildId : home;
+      if (guildId) this.store.scopeCommands(channelId, guildId);
     }
-    return guilds.first() ?? null;
+    if (home) this.store.scopeTasks(home);
   }
 
   /** The server a message acts on: its own, or the home guild for DMs. */

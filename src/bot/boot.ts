@@ -5,6 +5,7 @@ import type { Herald } from "./herald.ts";
 /** On login: restore persistent tasks (unless in safe mode) and tell the monarch about any that failed. */
 export async function onReady(herald: Herald, client: Client<true>, { safeMode }: { safeMode: boolean }): Promise<void> {
   log.info(`Herald is ready as ${client.user.tag}.`);
+  herald.scopeOlderRows();
   if (safeMode) {
     log.info("Safe mode: not restoring tasks.");
     return;

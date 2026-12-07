@@ -8,11 +8,14 @@ export interface TaskSummary {
   description: string;
   /** The courtier who owns it; null for the monarch's. */
   ownerId: string | null;
+  /** The server it belongs to. */
+  guildId: string | null;
 }
 
 /** The task controls generated code gets as ctx.tasks. */
 export interface TaskApi extends TaskOwners {
-  list(): TaskSummary[];
+  /** Running tasks: those of one server if `guildId` is given, else all. */
+  list(guildId?: string | null): TaskSummary[];
   cancel(id: string): boolean;
 }
 

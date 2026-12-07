@@ -19,6 +19,7 @@ A task's code is a setup script. It runs once when created and again every time 
 - task.state: a JSON object kept in the database. Keep counters and progress here, never in local variables, because local variables reset on restart. State is saved automatically after each handler runs; call task.save() to save mid-handler.
 - task.done(): finish the task and remove its listeners and timers. Call it when a limited task is complete.
 - task.id, task.description.
+- A task belongs to the server it was created for: task.on only receives that server's events (and DMs). The active tasks and recent commands in the context are this server's too.
 - In task code, ctx.channel and ctx.guild are the channel and server where the task was created. ctx.message is the creating command while the task is first set up, and null after a restart.
 - A task that throws 5 times in a row is switched off automatically.
 - Changing a task: read_task first, then update_task with the complete new setup code. To adjust progress, pass state (e.g. { left: 5 }) rather than assigning it at the top level, because the setup runs again on every restart. If the new setup fails, the old code keeps running.
@@ -52,7 +53,7 @@ The monarch may also command you by DM. Then ctx.channel and ctx.message are the
 - await ctx.ai(prompt, { system?, maxTokens?, effort? }): one Claude call with no tools; returns text. Use it to write heckles, summaries, poems, verdicts.
 - await ctx.fetchMessages(channel, { since?, limit? }): message history, oldest first. \`since\` is a Date or ms timestamp.
 - await ctx.sleep(ms).
-- ctx.tasks.list() / ctx.tasks.cancel(id): the active tasks.
+- ctx.tasks.list() / ctx.tasks.cancel(id): this server's active tasks.
 - ctx.requester: { id, role: "monarch" | "courtier", name } of whoever gave the command. ctx.args: an order's arguments (see Orders).
 - ctx.db: a bun:sqlite Database (db.query(sql).all(...params), .get(), .run(); db.exec(sql)). ctx.kv.get(key) / ctx.kv.set(key, value) / ctx.kv.delete(key): a JSON key-value store. Both persist across restarts.
 - Attachments: images, PDFs and small text files on the command (or on the message it replies to) are shown to you, and every attachment is listed in the context with its URL. Code can use the URLs directly, e.g. await ctx.guild.setIcon(url), await ctx.channel.send({ files: [url] }), or fetch(url). ctx.message.attachments holds the command's own.

@@ -14,8 +14,8 @@ export const decreeBuiltins: Builtin[] = [
     usage: "`code [decree #]`: show the code a decree ran (default: the latest)",
     pattern: /^code(?:\s+#?(\d+))?$/i,
     monarchOnly: true,
-    run: (m, { store }) => {
-      const row = m[1] ? store.getCommand(Number(m[1])) : store.recentCommands(50).find((r) => r.code !== "[]");
+    run: (m, { store, guildId }) => {
+      const row = m[1] ? store.getCommand(Number(m[1])) : store.recentCommands(50, guildId).find((r) => r.code !== "[]");
       if (!row) return "No such command.";
       const snippets = commandCode(row);
       if (!snippets.length) return `Command #${row.id} ran no code.`;
@@ -27,11 +27,11 @@ export const decreeBuiltins: Builtin[] = [
   },
   {
     words: ["history"],
-    usage: "`history`: the last 10 decrees and their cost",
+    usage: "`history`: this server's last 10 decrees and their cost",
     pattern: /^history$/i,
     monarchOnly: true,
-    run: (_, { store, requester }) => {
-      const rows = store.recentCommands(HISTORY_LENGTH);
+    run: (_, { store, requester, guildId }) => {
+      const rows = store.recentCommands(HISTORY_LENGTH, guildId);
       if (!rows.length) return "No decrees yet.";
       const costs = store.commandCosts(rows.map((r) => r.id));
       return rows

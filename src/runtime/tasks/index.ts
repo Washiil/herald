@@ -1,4 +1,4 @@
 /** Persistent tasks: setup scripts that register listeners and timers, restored on every boot. */
-export { involvesBot } from "./events.ts";
+export { fromOtherGuild, guildsInEvent, involvesBot } from "./events.ts";
 export { TaskManager } from "./manager.ts";
 export type { TaskApi, TaskChange, TaskHandle, TaskManagerDeps, TaskSummary, TaskUpdate } from "./types.ts";

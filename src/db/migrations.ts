@@ -91,6 +91,12 @@ const MIGRATIONS: Migration[] = [
   ALTER TABLE commands ADD COLUMN message_id TEXT;
   CREATE INDEX commands_message ON commands (message_id);
   `,
+  // The server each decree acted on and each task belongs to. Older rows get theirs at boot (Herald.scopeOlderRows).
+  `
+  ALTER TABLE commands ADD COLUMN guild_id TEXT;
+  ALTER TABLE tasks ADD COLUMN guild_id TEXT;
+  CREATE INDEX commands_guild ON commands (guild_id, id);
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

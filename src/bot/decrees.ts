@@ -30,7 +30,13 @@ interface Work {
  */
 async function carryOut(herald: Herald, message: Message, command: string, requester: Requester, work: Work): Promise<void> {
   const { store } = herald;
-  const commandId = store.insertCommand({ channelId: message.channelId, text: command, userId: requester.id, messageId: message.id });
+  const commandId = store.insertCommand({
+    channelId: message.channelId,
+    text: command,
+    userId: requester.id,
+    messageId: message.id,
+    guildId: herald.guildFor(message)?.id,
+  });
   work.prepare?.(commandId);
   const pending = await message.react(REACT.pending).catch(() => null);
   const result = await acting.run(requester, async (): Promise<Outcome> => {
@@ -60,7 +66,7 @@ export function handleDecree(herald: Herald, message: Message, command: string, 
         guild: ctx.guild,
         store: herald.store,
         isBlocked: (id) => herald.isBlockedChannel(id),
-        activeTasks: herald.tasks.list(),
+        activeTasks: herald.tasks.list(ctx.guild?.id),
         requester,
         repliedTo,
       });

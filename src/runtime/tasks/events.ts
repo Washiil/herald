@@ -16,3 +16,29 @@ export function involvesBot(args: unknown[], botId: string | undefined): boolean
     return userOf(a) === botId;
   });
 }
+
+type Loose = Record<string, any>;
+
+/** The servers an event argument belongs to: its own (a message, member, voice state, channel...), its message's (a reaction), or itself (a Guild). */
+function guildsOf(arg: unknown): string[] {
+  if (!arg || typeof arg !== "object") return [];
+  const o = arg as Loose;
+  const ids: unknown[] = [o.guildId, o.guild?.id, o.message?.guildId];
+  if (o instanceof discord.Guild) ids.push(o.id);
+  return ids.filter((id): id is string => typeof id === "string");
+}
+
+/** The servers a client event's arguments belong to. */
+export function guildsInEvent(args: unknown[]): string[] {
+  return args.flatMap(guildsOf);
+}
+
+/**
+ * True if an event belongs to other servers only, so a task scoped to `guildId` shouldn't see it.
+ * Events with no server (DMs, the bot's own user) reach every task.
+ */
+export function fromOtherGuild(args: unknown[], guildId: string | null): boolean {
+  if (!guildId) return false;
+  const guilds = guildsInEvent(args);
+  return guilds.length > 0 && !guilds.includes(guildId);
+}

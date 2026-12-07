@@ -17,6 +17,8 @@ export interface TaskRow {
   command_id: number | null;
   /** The courtier who created the task; null for the monarch's. */
   owner_id: string | null;
+  /** The server the task belongs to: it only sees that server's events (null only if Herald was in none). */
+  guild_id: string | null;
 }
 
 export interface CommandRow {
@@ -31,6 +33,8 @@ export interface CommandRow {
   user_id: string | null;
   /** The Discord message that gave it, so a reply to it is a follow-up (null in older rows). */
   message_id: string | null;
+  /** The server it acted on (for a DM decree, the server DM decrees act on). */
+  guild_id: string | null;
 }
 
 /** One snippet a decree ran, as recorded in its command row. */

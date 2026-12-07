@@ -76,11 +76,16 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
       set: (key, value) => store.kvSet(key, value),
       delete: (key) => store.kvDelete(key),
     },
-    tasks: input.tasks,
+    tasks: inServer(input.tasks, guild?.id),
     requester: input.requester,
     args: input.args ?? "",
   };
-  return isCourtier(input.requester) ? restrictForCourtier(ctx, input.tasks, input.requester) : ctx;
+  return isCourtier(input.requester) ? restrictForCourtier(ctx, ctx.tasks, input.requester) : ctx;
+}
+
+/** Task controls whose list shows only the tasks of server `guildId`. */
+function inServer(tasks: TaskApi, guildId: string | undefined): TaskApi {
+  return { list: () => tasks.list(guildId), ownerOf: (id) => tasks.ownerOf(id), cancel: (id) => tasks.cancel(id) };
 }
 
 /** A courtier's code gets a guarded database, a read-only kv store, and can cancel only its own tasks. */

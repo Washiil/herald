@@ -26,7 +26,7 @@ export const createTaskTool: ToolDef = {
         const { ctx, tasks, commandId, requester } = deps;
         recordCode(deps.store, deps.commandId, { tool: "create_task", description, code });
         const ownerId = isCourtier(requester) ? requester.id : null;
-        const { id, result } = await tasks.create({ description, code, commandId, ctx, ownerId });
+        const { id, result } = await tasks.create({ description, code, commandId, ctx, ownerId, guildId: ctx.guild?.id });
         if (!result.ok) return `Task setup FAILED, so the task is not running.\n${formatResult(result)}`;
         if (!tasks.has(id)) return `Task ${id} ran its setup and already finished.`;
         return `Task ${id} is active.${consoleNote(result)}`;

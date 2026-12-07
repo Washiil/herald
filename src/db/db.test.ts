@@ -67,3 +67,22 @@ test("decrees are found by the message that gave them, with the tasks they start
   expect(store.commandByMessage("nope")).toBeNull();
   expect(store.activeTasksOf(id).map((t) => t.id)).toEqual(["t1"]);
 });
+
+test("decrees and tasks are scoped to a server, and older rows can be given one", () => {
+  const store = new Store(openDb(":memory:"));
+  const old = store.insertCommand({ channelId: "c1", text: "old" });
+  store.insertTask({ id: "t1", description: "old task", code: "c", commandId: old });
+  store.insertTask({ id: "t2", description: "orphan task", code: "c", commandId: null });
+  store.insertCommand({ channelId: "c2", text: "new", guildId: "g2" });
+
+  expect(store.recentCommands(10, "g2").map((r) => r.text)).toEqual(["new"]);
+  expect(store.recentCommands(10).map((r) => r.text)).toEqual(["new", "old"]);
+  expect(store.latestCommandGuildId()).toBe("g2");
+  expect(store.unscopedCommandChannels()).toEqual(["c1"]);
+
+  store.scopeCommands("c1", "g1");
+  store.scopeTasks("home");
+  expect(store.getCommand(old)!.guild_id).toBe("g1");
+  expect([store.getTask("t1")!.guild_id, store.getTask("t2")!.guild_id]).toEqual(["g1", "home"]);
+  expect(store.unscopedCommandChannels()).toEqual([]);
+});

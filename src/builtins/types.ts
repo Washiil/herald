@@ -18,6 +18,8 @@ export interface BuiltinEnv {
   findMember: MemberFinder;
   /** Channel lookup in the server Herald acts on. */
   findChannel: ChannelFinder;
+  /** The server the command acts on (for a DM, the server DM decrees act on); task lists and history cover it. */
+  guildId?: string;
 }
 
 /** A command answered without the AI. */

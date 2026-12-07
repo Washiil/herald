@@ -108,10 +108,10 @@ export function followUpLines(row: CommandRow | null | undefined, store: Store, 
   return lines;
 }
 
-/** The decrees before this one, oldest first. */
-function recentLines(store: Store): string[] {
+/** The decrees before this one in the same server, oldest first. */
+function recentLines(store: Store, guild: Guild | null): string[] {
   const recent = store
-    .recentCommands(RECENT_COMMANDS + 1)
+    .recentCommands(RECENT_COMMANDS + 1, guild?.id)
     .slice(1)
     .reverse(); // skip the current command
   if (!recent.length) return [];
@@ -126,7 +126,7 @@ export function describeContext(input: ContextInput): string {
     ...whereLines(input),
     ...mentionLines(message),
     ...stateLines(store, activeTasks),
-    ...recentLines(store),
+    ...recentLines(store, input.guild),
     ...followUpLines(repliedTo, store, requester),
   ].join("\n");
 }

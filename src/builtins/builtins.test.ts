@@ -55,7 +55,7 @@ test("tasks and stop", async () => {
   expect(await run("TASKS")).toContain(id);
   expect(await run(`stop ${id}`)).toContain("cancelled");
   await tasks.create({ description: "a", code: `task.on("x", () => {})`, commandId: null, ctx: {} });
-  expect(await run("stop all")).toBe("Cancelled 1 task(s).");
+  expect(await run("stop all")).toBe("Cancelled 1 task(s) in this server.");
 });
 
 test("courtiers may stop only their own tasks and not use monarch-only commands", async () => {
@@ -168,4 +168,20 @@ test("the registry drives the help text and the names orders may not take", asyn
     expect(help).toContain(`- ${b.usage}${b.monarchOnly ? " 👑" : ""}`);
     for (const word of b.words) expect(invalidOrderName(word)).toContain("built-in");
   }
+});
+
+test("tasks, stop all and history cover only the server the command acts on", async () => {
+  const { store, tasks, env } = setup();
+  const run = async (command: string) => (await handleBuiltin(command, { ...env, guildId: "g1" }))?.text;
+  const here = await tasks.create({ description: "here", code: `task.on("x", () => {})`, commandId: null, ctx: {}, guildId: "g1" });
+  const there = await tasks.create({ description: "there", code: `task.on("x", () => {})`, commandId: null, ctx: {}, guildId: "g2" });
+  expect(await run("tasks")).toContain(here.id);
+  expect(await run("tasks")).not.toContain(there.id);
+  expect(await run("stop all")).toBe("Cancelled 1 task(s) in this server.");
+  expect(tasks.has(there.id)).toBe(true);
+
+  store.insertCommand({ channelId: "c1", text: "decree in g1", guildId: "g1" });
+  store.insertCommand({ channelId: "c2", text: "decree in g2", guildId: "g2" });
+  expect(await run("history")).toContain("decree in g1");
+  expect(await run("history")).not.toContain("decree in g2");
 });

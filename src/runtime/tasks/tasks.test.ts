@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import * as discord from "discord.js";
 import { openDb, Store } from "../../db/index.ts";
-import { involvesBot, TaskManager } from "./index.ts";
+import { fromOtherGuild, guildsInEvent, involvesBot, TaskManager } from "./index.ts";
 
 function setup(dbStore = new Store(openDb(":memory:"))) {
   const client = new EventEmitter();
@@ -128,7 +128,7 @@ test("dormant tasks (not restored, e.g. safe mode) can be listed and cancelled",
   const first = setup();
   const { id } = await first.manager.create({ description: "bell", code: `task.on("messageCreate", () => {})`, commandId: null, ctx: {} });
   const second = setup(first.store); // restarted without restoreAll()
-  expect(second.manager.dormant()).toEqual([{ id, description: "bell", ownerId: null }]);
+  expect(second.manager.dormant()).toEqual([{ id, description: "bell", ownerId: null, guildId: null }]);
   expect(second.manager.cancel(id)).toBe(true);
   expect(second.store.activeTasks()).toHaveLength(0);
 });
@@ -218,7 +218,7 @@ test("update swaps a task's code and keeps its id, progress and listeners tidy",
   expect(JSON.parse(row.state)).toEqual({ count: 2, bonus: 10 });
   expect([row.status, row.description, row.last_error]).toEqual(["active", "count z and colden", null]);
   expect(row.code).toContain("colden");
-  expect(manager.list()).toEqual([{ id, description: "count z and colden", ownerId: null }]);
+  expect(manager.list()).toEqual([{ id, description: "count z and colden", ownerId: null, guildId: null }]);
 });
 
 test("a failed update puts the previous code and state back, even if it finished the task first", async () => {
@@ -260,4 +260,24 @@ test("pauseAll stops tasks but keeps them active with their state, so a restart 
   expect(client.listenerCount("messageCreate")).toBe(0);
   expect(store.getTask(id)!.status).toBe("active");
   expect(JSON.parse(store.getTask(id)!.state)).toEqual({ left: 2 });
+});
+
+test("a task only sees events from its own server, plus events from no server", async () => {
+  const { client, manager } = setup();
+  const ctx = { seen: [] as string[] };
+  await manager.create({
+    description: "log",
+    code: `task.on("messageCreate", (m) => ctx.seen.push(m.id));`,
+    commandId: null,
+    ctx,
+    guildId: "g1",
+  });
+  client.emit("messageCreate", { id: "here", guildId: "g1", author: { id: "z" } });
+  client.emit("messageCreate", { id: "there", guildId: "g2", author: { id: "z" } });
+  client.emit("messageCreate", { id: "dm", guildId: null, author: { id: "z" } });
+  client.emit("messageCreate", { id: "member", guild: { id: "g2" }, author: { id: "z" } });
+  await tick();
+  expect(ctx.seen).toEqual(["here", "dm"]);
+  expect(guildsInEvent([{ message: { guildId: "g3" } }, { guild: { id: "g4" } }])).toEqual(["g3", "g4"]);
+  expect(fromOtherGuild([{ guildId: "g2" }], null)).toBe(false); // a task with no server sees everything
 });

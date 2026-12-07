@@ -170,3 +170,17 @@ test("shutdown pauses tasks without ending them, logs out and closes the databas
   expect(herald.tasks.list()).toEqual([]);
   expect(() => store.getTask(id)).toThrow(); // closed
 });
+
+test("older decrees and tasks get their channel's server, or the home server", () => {
+  const { store, client, herald } = setup();
+  client.channels.cache.set("c-in-g1", { guildId: "g1" });
+  const inServer = store.insertCommand({ channelId: "c-in-g1", text: "in a server" });
+  const byDm = store.insertCommand({ channelId: "dm-channel", text: "by DM" });
+  store.insertTask({ id: "t1", description: "from the DM decree", code: "c", commandId: byDm });
+  herald.scopeOlderRows();
+  expect([store.getCommand(inServer)!.guild_id, store.getCommand(byDm)!.guild_id, store.getTask("t1")!.guild_id]).toEqual([
+    "g1",
+    "g1",
+    "g1",
+  ]);
+});

@@ -18,7 +18,7 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 ## How it works
 
 - **One-shot decrees** (`run_code`): Claude writes a snippet, Herald runs it and shows Claude the result or error, and Claude retries until it's done. Up to 8 rounds per decree.
-- **Ongoing decrees** (`create_task`): anything that reacts to future events or happens later becomes a *task*. A task is a setup script stored in SQLite and run again on every boot. It registers listeners and timers through `task.on`, `task.every` and `task.at`, and keeps its progress in `task.state`. Tasks therefore **survive restarts**: a "delete the next 10" task that has already deleted 4 deletes exactly 6 more after a restart. A running task can also be **changed in place** ("also ring for Colden", "stop after 5 more"): Claude swaps its code but keeps its id and progress, and if the new code fails to start, the old code keeps running.
+- **Ongoing decrees** (`create_task`): anything that reacts to future events or happens later becomes a *task*. A task is a setup script stored in SQLite and run again on every boot. It registers listeners and timers through `task.on`, `task.every` and `task.at`, and keeps its progress in `task.state`. Tasks therefore **survive restarts**: a "delete the next 10" task that has already deleted 4 deletes exactly 6 more after a restart. Each task belongs to the server it was created for and only sees that server's events (plus DMs). A running task can also be **changed in place** ("also ring for Colden", "stop after 5 more"): Claude swaps its code but keeps its id and progress, and if the new code fails to start, the old code keeps running.
 - **Memory**: generated code gets `ctx.db` (SQLite) and `ctx.kv`, so decrees can build on each other (tallies, quotes, scores). Its own tables use the `x_` prefix.
 - Generated code also gets helpers: `ctx.findMember`, `ctx.ai` (a tool-less Claude call for heckles and summaries) and `ctx.fetchMessages`. The full list is in the system prompt in `src/agent/prompt.ts`.
 - **Attachments**: images, PDFs and small text files on a decree, or on the message it replies to, are shown to Claude, and every attachment's URL is passed to the code, so "make this the server icon" works.
@@ -67,16 +67,18 @@ Your instructions hold for every decree, whoever gives it and whatever it says, 
 
 DM Herald and skip the @: every message you send there is a decree or a built-in command (`history`, `help`, ...). It acts on your server, reacts ✅ or ❌ in the DM, and replies there only when something fails. Anything a decree is meant to say (an answer or a summary) comes back in the DM. Only DMs from the monarch and courtiers are read.
 
-DM decrees act on `guild_id` from `herald.toml` if set. Otherwise they act on the only server Herald is in, or on the server of your most recent in-server decree.
+DM decrees act on `guild_id` from `herald.toml` if set. Otherwise they act on the only server Herald is in, or on the server of your most recent decree.
+
+**Several servers**: the court, orders and the kv store are shared, but tasks and decree history are per server. A task only sees events from its own server, and `tasks`, `stop all`, `history`, `code` and the recent decrees Claude is shown cover the server the command acts on (for a DM, the server above). Decrees and tasks from before this was recorded are assigned their channel's server, or the home server, on the next start.
 
 ## Built-in commands (no AI; in a server they're answered by DM with a 📬 reaction)
 
 | Command | Who | What |
 |---|---|---|
 | `help` (also `commands`, `?`, or a bare `@herald`) | everyone | how to use Herald |
-| `tasks` | everyone | active tasks and who owns them |
+| `tasks` | everyone | this server's active tasks and who owns them |
 | `stop <task id>` | everyone | cancel a task (courtiers: only their own) |
-| `stop all` | monarch | cancel every task |
+| `stop all` | monarch | cancel every task in this server |
 | `blocked` | everyone | list the blocked channels |
 | `block #channel` / `unblock #channel` | monarch | block or unblock a channel or category (a #mention, an id, or `channel <name>`) |
 | `court` | everyone | list the courtiers |
@@ -84,7 +86,7 @@ DM decrees act on `guild_id` from `herald.toml` if set. Otherwise they act on th
 | `orders` | everyone | list saved orders |
 | `forget order <name>` | monarch | delete an order |
 | `code [#]` | monarch | show the code a decree or order ran (default: the latest) |
-| `history` | monarch | the last 10 decrees, who gave them, and their cost |
+| `history` | monarch | this server's last 10 decrees, who gave them, and their cost |
 | `cost` | monarch | estimated Claude spend: today, the last 7 days, all time, and the priciest items |
 
 In a server, prefix them with `@herald`; in a DM, type them as-is.

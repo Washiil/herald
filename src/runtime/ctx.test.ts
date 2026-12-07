@@ -11,7 +11,7 @@ function setup(requester: Requester) {
   const cancelled: string[] = [];
   const owners: Record<string, string | null> = { tm: null, tc: "c1" };
   const tasks = {
-    list: () => Object.keys(owners).map((id) => ({ id, description: id, ownerId: owners[id] ?? null })),
+    list: () => Object.keys(owners).map((id) => ({ id, description: id, ownerId: owners[id] ?? null, guildId: null })),
     ownerOf: (id: string) => (id in owners ? owners[id] : undefined),
     cancel: (id: string) => cancelled.push(id) > 0,
   };
