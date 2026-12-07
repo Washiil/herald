@@ -1,6 +1,5 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { isMonarch } from "../../court/index.ts";
 import { commandCode, formatCode } from "../../db/index.ts";
 import { invalidOrderName } from "../../orders/index.ts";
 import { compile } from "../../runtime/sandbox.ts";
@@ -20,7 +19,7 @@ function parseError(code: string): string | null {
 
 export const saveOrderTool: ToolDef = {
   monarchOnly: true,
-  create: ({ store, commandId, requester }) =>
+  create: ({ store, commandId }) =>
     betaZodTool({
       name: "save_order",
       description:
@@ -33,7 +32,6 @@ export const saveOrderTool: ToolDef = {
         code: z.string(),
       }),
       run: async ({ name, description, code }) => {
-        if (!isMonarch(requester)) return "Refused: only the monarch may save orders.";
         const lower = name.trim().toLowerCase();
         const problem = invalidOrderName(lower);
         if (problem) return `Not saved: ${problem}`;
@@ -48,13 +46,12 @@ export const saveOrderTool: ToolDef = {
 
 export const readDecreeCodeTool: ToolDef = {
   monarchOnly: true,
-  create: ({ store, requester }) =>
+  create: ({ store }) =>
     betaZodTool({
       name: "read_decree_code",
       description: "Monarch only: read the code a previous decree ran (by its # number), e.g. to save it as an order.",
       inputSchema: z.object({ id: z.number().int() }),
       run: async ({ id }) => {
-        if (!isMonarch(requester)) return "Refused: only the monarch may read past decrees.";
         const row = store.getCommand(id);
         if (!row) return `No decree #${id}.`;
         const snippets = commandCode(row);

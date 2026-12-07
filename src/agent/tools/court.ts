@@ -1,6 +1,5 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { isMonarch } from "../../court/index.ts";
 import type { ToolDef } from "../types.ts";
 
 export const manageCourtTool: ToolDef = {
@@ -16,7 +15,6 @@ export const manageCourtTool: ToolDef = {
         name: z.string().describe("Their display name, for the court list."),
       }),
       run: async ({ action, user_id, name }) => {
-        if (!isMonarch(requester)) return "Refused: only the monarch may change the court.";
         if (user_id === requester.id) return "The monarch cannot be a courtier.";
         if (action === "add") {
           store.addCourtier(user_id, name);
