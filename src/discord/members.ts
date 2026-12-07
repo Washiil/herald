@@ -1,4 +1,6 @@
-import type { Guild, GuildMember } from "discord.js";
+import type { Collection, Guild, GuildMember } from "discord.js";
+import { formatError } from "../util/errors.ts";
+import { log } from "../util/log.ts";
 import { userIdFrom } from "../util/snowflake.ts";
 
 /** Finds members matching a query; best matches first. */
@@ -23,6 +25,30 @@ function matchScore(m: GuildMember, q: string): number {
   return score;
 }
 
+/**
+ * How long a full member fetch stays fresh. After one, the Server Members intent keeps the cache
+ * current (joins, leaves, nickname changes), and Discord rate-limits repeated full fetches.
+ */
+export const FULL_FETCH_TTL_MS = 10 * 60_000;
+const fullFetchedAt = new Map<string, number>();
+
+/**
+ * Every member of `guild`. Fetches the full list at most once per FULL_FETCH_TTL_MS and serves the
+ * cache in between, and falls back to the cache when Discord refuses the fetch (usually a rate limit).
+ */
+export async function allMembers(guild: Guild, now = Date.now()): Promise<Collection<string, GuildMember>> {
+  const last = fullFetchedAt.get(guild.id);
+  if (last !== undefined && now - last < FULL_FETCH_TTL_MS) return guild.members.cache;
+  try {
+    const members = await guild.members.fetch();
+    fullFetchedAt.set(guild.id, now);
+    return members;
+  } catch (e) {
+    log.warn(`Couldn't fetch every member of ${guild.id}, using the ${guild.members.cache.size} cached: ${formatError(e)}`);
+    return guild.members.cache;
+  }
+}
+
 /** Fuzzy member lookup by id, mention, username, global name or nickname. Best matches first. */
 export async function findMember(guild: Guild, query: string): Promise<GuildMember[]> {
   const q = query.trim().toLowerCase().replace(/^@/, "");
@@ -31,7 +57,7 @@ export async function findMember(guild: Guild, query: string): Promise<GuildMemb
     const m = await guild.members.fetch(id).catch(() => null);
     return m ? [m] : [];
   }
-  const members = await guild.members.fetch();
+  const members = await allMembers(guild);
   const scored: { m: GuildMember; score: number }[] = [];
   for (const m of members.values()) {
     const score = matchScore(m, q);

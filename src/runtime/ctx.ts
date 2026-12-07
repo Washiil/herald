@@ -4,7 +4,7 @@ import * as discord from "discord.js";
 import { type AskOptions, type Attribution, type Claude, usageRecorder } from "../ai/index.ts";
 import { CourtierForbiddenError, courtierDb, isCourtier, type Requester, taskPermission } from "../court/index.ts";
 import type { Store } from "../db/index.ts";
-import { type MemberFinder, memberFinder } from "../discord/members.ts";
+import { allMembers, type MemberFinder, memberFinder } from "../discord/members.ts";
 import { fetchMessages } from "../discord/messages.ts";
 import type { TaskApi } from "./tasks/index.ts";
 
@@ -21,6 +21,8 @@ export interface HeraldCtx {
   args: string;
   discord: typeof discord;
   findMember: MemberFinder;
+  /** Every member of ctx.guild, without hitting Discord's rate limit on repeated full fetches. */
+  allMembers(): Promise<discord.Collection<string, GuildMember>>;
   ai(prompt: string, opts?: AskOptions): Promise<string>;
   fetchMessages: typeof fetchMessages;
   sleep(ms: number): Promise<void>;
@@ -67,6 +69,7 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
     monarch,
     discord,
     findMember: memberFinder(guild),
+    allMembers: async () => (guild ? allMembers(guild) : new discord.Collection()),
     ai: trackedAi(input.claude, store, input.attribution ?? {}),
     fetchMessages,
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),

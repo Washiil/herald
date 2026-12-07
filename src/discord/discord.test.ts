@@ -1,25 +1,36 @@
 import { expect, test } from "bun:test";
 import { Collection } from "discord.js";
 import { resolveChannel } from "./channels.ts";
-import { findMember, memberNames, resolveMember } from "./members.ts";
+import { allMembers, FULL_FETCH_TTL_MS, findMember, memberNames, resolveMember } from "./members.ts";
 import { sendInChunks } from "./messages.ts";
 
 function member(id: string, username: string, nickname: string | null = null) {
   return { id, nickname, displayName: nickname ?? username, user: { username, globalName: null } } as any;
 }
 
-function fakeGuild(members: any[]) {
+let guildIds = 0;
+
+/** A guild whose full fetch returns `members` (or throws `fullFetchError`) and counts how often it ran. */
+function fakeGuild(members: any[], { cached = members, fullFetchError }: { cached?: any[]; fullFetchError?: Error } = {}) {
   const all = new Collection(members.map((m) => [m.id, m]));
-  return {
+  const guild = {
+    id: `guild-${++guildIds}`, // allMembers remembers full fetches per guild id
+    fullFetches: 0,
     members: {
+      cache: new Collection(cached.map((m) => [m.id, m])),
       fetch: async (id?: string) => {
-        if (id === undefined) return all;
+        if (id === undefined) {
+          guild.fullFetches++;
+          if (fullFetchError) throw fullFetchError;
+          return all;
+        }
         const m = all.get(id);
         if (!m) throw new Error("Unknown Member");
         return m;
       },
     },
-  } as any;
+  };
+  return guild as any;
 }
 
 test("memberNames lowercases every name and skips missing ones", () => {
@@ -35,6 +46,22 @@ test("findMember ranks exact, prefix and substring matches, and resolves ids and
   expect((await findMember(guild, "@zed")).map((m) => m.user.username)).toEqual(["zed", "zedediah", "uzed"]);
   expect((await findMember(guild, "<@!100000000000000002>"))[0]!.user.username).toBe("zedediah");
   expect(await findMember(guild, "100000000000000009")).toEqual([]);
+});
+
+test("allMembers fetches the full list at most once per TTL and serves the cache in between", async () => {
+  const guild = fakeGuild([member("1", "zed")]);
+  await allMembers(guild, 0);
+  await allMembers(guild, FULL_FETCH_TTL_MS - 1);
+  expect(guild.fullFetches).toBe(1);
+  await allMembers(guild, FULL_FETCH_TTL_MS);
+  expect(guild.fullFetches).toBe(2);
+});
+
+test("allMembers and findMember fall back to the cache when the full fetch is refused", async () => {
+  const guild = fakeGuild([], { cached: [member("1", "zed")], fullFetchError: new Error("rate limited") });
+  expect([...(await allMembers(guild)).keys()]).toEqual(["1"]);
+  expect((await findMember(guild, "zed")).map((m) => m.id)).toEqual(["1"]);
+  expect(guild.fullFetches).toBe(2); // a refused fetch isn't remembered, so the next lookup tries again
 });
 
 test("resolveMember picks one member or explains why it can't", async () => {

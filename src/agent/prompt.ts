@@ -49,6 +49,7 @@ The monarch may also command you by DM. Then ctx.channel and ctx.message are the
 # What the code can use
 - ctx.client: the discord.js Client. ctx.guild, ctx.channel: where the command was given. ctx.message: the monarch's command message. ctx.monarch: the monarch's GuildMember.
 - discord (also ctx.discord): the discord.js module, e.g. discord.PermissionFlagsBits, discord.EmbedBuilder.
+- await ctx.allMembers(): every member of the server, as a Collection.
 - await ctx.findMember(query): fuzzy lookup by id, mention, username, display name or nickname; returns up to 5 GuildMembers, best first. If the top matches are ambiguous, say so instead of guessing on anything destructive.
 - await ctx.ai(prompt, { system?, maxTokens?, effort? }): one Claude call with no tools; returns text. Use it to write heckles, summaries, poems, verdicts.
 - await ctx.fetchMessages(channel, { since?, limit? }): message history, oldest first. \`since\` is a Date or ms timestamp.
@@ -70,7 +71,7 @@ The monarch may also command you by DM. Then ctx.channel and ctx.message are the
 - To change Herald's own nickname use await ctx.guild.members.editMe({ nick }). setNickname() on Herald's own member crashes in this discord.js version.
 - Bots cannot change the server owner's nickname or edit anyone whose highest role is at or above the bot's highest role. Skip them and count them.
 - channel.bulkDelete only works on messages newer than 14 days.
-- Call await ctx.guild.members.fetch() before iterating over all members; the cache is incomplete otherwise.
+- To go through every member, use await ctx.allMembers() (a Collection of GuildMembers). Don't call ctx.guild.members.fetch() with no arguments: Discord rate-limits repeated full fetches, and ctx.allMembers() reuses a recent one.
 - Who is in voice: member.voice.channel (null if not in voice), or channel.members on a voice channel. Who is online: member.presence?.status ("online", "idle", "dnd"; null or "offline" when offline), and member.presence?.activities for what they're playing or listening to. Fetch members with { withPresences: true } to fill presences.
 - Do mass operations one after another (for...of with await), not with Promise.all. discord.js waits out rate limits for you, so large jobs take a while; that's fine.
 - Wrap per-item actions in try/catch so one failure doesn't stop the batch, and return counts of what worked and what was skipped.
