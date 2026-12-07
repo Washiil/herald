@@ -5,7 +5,10 @@
   "scripts": {
     "start": "bun src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "lint": "biome check src",
+    "format": "biome check --write src",
+    "test": "bun test",
+    "check": "bun run typecheck && bun run lint && bun test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -13,6 +16,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
   }
