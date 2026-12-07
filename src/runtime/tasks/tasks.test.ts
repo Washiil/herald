@@ -242,7 +242,7 @@ test("update swaps a task's code and keeps its id, progress and listeners tidy",
   expect(JSON.parse(row.state)).toEqual({ count: 2, bonus: 10 });
   expect([row.status, row.description, row.last_error]).toEqual(["active", "count z and colden", null]);
   expect(row.code).toContain("colden");
-  expect(manager.list()).toEqual([{ id, description: "count z and colden", ownerId: null, guildId: null }]);
+  expect(manager.list()).toEqual([{ id, description: "count z and colden", ownerId: null, guildId: null, failures: 0 }]);
 });
 
 test("a failed update puts the previous code and state back, even if it finished the task first", async () => {

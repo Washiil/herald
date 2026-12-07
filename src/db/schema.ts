@@ -19,6 +19,11 @@ export interface TaskRow {
   owner_id: string | null;
   /** The server the task belongs to: it only sees that server's events (null only if Herald was in none). */
   guild_id: string | null;
+  /** How many times its listeners and timers have run. */
+  runs: number;
+  last_run_at: number | null;
+  /** When it finished, errored or was cancelled; null while active. */
+  ended_at: number | null;
 }
 
 export interface CommandRow {

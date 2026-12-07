@@ -98,8 +98,25 @@ export class Store {
   saveTaskState(id: string, state: unknown): void {
     this.run("UPDATE tasks SET state = ? WHERE id = ?", JSON.stringify(state ?? {}), id);
   }
-  setTaskStatus(id: string, status: TaskStatus, lastError: string | null = null): void {
-    this.run("UPDATE tasks SET status = ?, last_error = ? WHERE id = ?", status, lastError, id);
+  /** Sets a task's status; ending it (anything but active) records when. */
+  setTaskStatus(id: string, status: TaskStatus, lastError: string | null = null, at = Date.now()): void {
+    const endedAt = status === "active" ? null : at;
+    this.run("UPDATE tasks SET status = ?, last_error = ?, ended_at = ? WHERE id = ?", status, lastError, endedAt, id);
+  }
+  /** Counts one run of a task's listener or timer. */
+  recordTaskRun(id: string, at = Date.now()): void {
+    this.run("UPDATE tasks SET runs = runs + 1, last_run_at = ? WHERE id = ?", at, id);
+  }
+  /** Tasks that finished or errored since `since`, newest first, in server `guildId` (and any with none) if given. */
+  endedTasks(since: number, guildId?: string | null, limit = 5): TaskRow[] {
+    return this.all<TaskRow>(
+      `SELECT * FROM tasks WHERE status IN ('done', 'error') AND ended_at >= ?
+       AND (? IS NULL OR guild_id IS NULL OR guild_id = ?) ORDER BY ended_at DESC LIMIT ?`,
+      since,
+      guildId ?? null,
+      guildId ?? null,
+      limit,
+    );
   }
 
   // --- commands ---

@@ -1,12 +1,18 @@
 import { expect, test } from "bun:test";
 import { describeError, errorMessage, formatError } from "./errors.ts";
 import { channelIdFrom, userIdFrom } from "./snowflake.ts";
-import { chunk, listOr, show, truncate } from "./text.ts";
+import { chunk, clip, listOr, show, truncate } from "./text.ts";
 
 test("chunk splits text and always returns at least one piece", () => {
   expect(chunk("")).toEqual([""]);
   expect(chunk("abcde", 2)).toEqual(["ab", "cd", "e"]);
   expect(chunk("x".repeat(3800))).toHaveLength(2);
+});
+
+test("clip keeps one short line", () => {
+  expect(clip("short", 10)).toBe("short");
+  expect(clip("two\n  lines", 20)).toBe("two lines");
+  expect(clip("x".repeat(12), 10)).toBe(`${"x".repeat(9)}…`);
 });
 
 test("truncate, show and listOr", () => {

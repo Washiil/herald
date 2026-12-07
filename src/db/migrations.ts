@@ -108,6 +108,12 @@ const MIGRATIONS: Migration[] = [
     value TEXT NOT NULL
   );
   `,
+  // How often each task has run and when it ended, for the tasks list. Older tasks start from zero.
+  `
+  ALTER TABLE tasks ADD COLUMN runs INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE tasks ADD COLUMN last_run_at INTEGER;
+  ALTER TABLE tasks ADD COLUMN ended_at INTEGER;
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

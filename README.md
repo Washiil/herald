@@ -77,7 +77,7 @@ DM decrees act on `guild_id` from `herald.toml` if set. Otherwise they act on th
 | Command | Who | What |
 |---|---|---|
 | `help` (also `commands`, `?`, or a bare `@herald`) | everyone | how to use Herald |
-| `tasks` | everyone | this server's active tasks and who owns them |
+| `tasks` | everyone | this server's active tasks: who owns them, how often and how lately they ran, and whether they're failing; plus tasks that finished or errored in the last day |
 | `stop <task id>` | everyone | cancel a task (courtiers: only their own) |
 | `stop all` | monarch | cancel every task in this server |
 | `blocked` | everyone | list the blocked channels |

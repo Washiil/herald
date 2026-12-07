@@ -14,6 +14,12 @@ export function truncate(text: string, max = 4000): string {
   return text.length <= max ? text : `${text.slice(0, max)}\n…[truncated ${text.length - max} chars]`;
 }
 
+/** Cuts text to one line of at most `max` characters, ending in "…" if anything was cut. */
+export function clip(text: string, max: number): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length <= max ? line : `${line.slice(0, max - 1)}…`;
+}
+
 /** Splits text into pieces of at most `size` characters. Always returns at least one (possibly empty) piece. */
 export function chunk(text: string, size = DISCORD_CHUNK_SIZE): string[] {
   const out: string[] = [];

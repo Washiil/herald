@@ -10,6 +10,8 @@ export interface TaskSummary {
   ownerId: string | null;
   /** The server it belongs to. */
   guildId: string | null;
+  /** How many of its runs in a row have failed (running tasks only; it's stopped after 5). */
+  failures?: number;
 }
 
 /** The task controls generated code gets as ctx.tasks. */

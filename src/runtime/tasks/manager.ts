@@ -17,7 +17,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   constructor(private deps: TaskManagerDeps<Ctx>) {}
 
   list(guildId?: string | null): TaskSummary[] {
-    return [...this.running.values()].map((r) => summarize(r.row)).filter(inGuild(guildId));
+    return [...this.running.values()].map((r) => ({ ...summarize(r.row), failures: r.failures })).filter(inGuild(guildId));
   }
 
   has(id: string): boolean {
@@ -198,6 +198,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   private guard<A extends unknown[]>(r: TaskRun, fn: (...args: A) => unknown) {
     return async (...args: A): Promise<void> => {
       if (r.stopped) return;
+      this.deps.store.recordTaskRun(r.row.id);
       try {
         await this.runAs(r.row, () => fn(...args));
         r.failures = 0;

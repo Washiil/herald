@@ -17,7 +17,8 @@ function member(id: string, username: string, displayName = username, bot = fals
 
 function setup(requester: Requester = MONARCH, members: any[] = []) {
   const store = new Store(openDb(":memory:", { orders: [SUMMARY_ORDER], blockedChannels: ["200000000000000001", "200000000000000002"] }));
-  const tasks = new TaskManager({ client: new EventEmitter(), store, botId: () => "bot", taskCtx: async (_row, from) => from ?? {} });
+  const client = new EventEmitter();
+  const tasks = new TaskManager({ client, store, botId: () => "bot", taskCtx: async (_row, from) => from ?? {} });
   const env: BuiltinEnv = {
     store,
     tasks,
@@ -31,7 +32,7 @@ function setup(requester: Requester = MONARCH, members: any[] = []) {
     },
   };
   const run = async (command: string, as?: Requester) => (await handleBuiltin(command, as ? { ...env, requester: as } : env))?.text;
-  return { store, tasks, env, run };
+  return { store, tasks, env, run, client };
 }
 
 test("natural-language decrees are not treated as built-ins", async () => {
@@ -58,11 +59,43 @@ test("tasks and stop", async () => {
   expect(await run("stop all")).toBe("Cancelled 1 task(s) in this server.");
 });
 
+test("tasks shows how often each ran, which are failing, and those that ended in the last day", async () => {
+  const { tasks, store, run, client } = setup();
+  const code = `task.on("messageCreate", (m) => { if (m.bad) throw new Error("no such channel"); })`;
+  const { id } = await tasks.create({ description: "bell", code, commandId: null, ctx: {} });
+  expect(await run("tasks")).toContain("hasn't run yet");
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  client.emit("messageCreate", { author: { id: "z" } });
+  await tick();
+  client.emit("messageCreate", { author: { id: "z" }, bad: true });
+  await tick();
+  const list = (await run("tasks"))!;
+  expect(list).toContain("ran 2×, last <t:");
+  expect(list).toContain("⚠️ failed 1× in a row: Error: no such channel");
+
+  const ended = (id: string, status: "done" | "error" | "cancelled", error: string | null, at: number) => {
+    store.insertTask({ id, description: id, code: "", commandId: null });
+    store.setTaskStatus(id, status, error, at);
+  };
+  ended("tdone", "done", null, Date.now());
+  ended("terrs", "error", "failed 5 times in a row; last error: boom", Date.now());
+  ended("tcanc", "cancelled", null, Date.now()); // cancelling is deliberate, so it isn't listed
+  ended("toldd", "done", null, Date.now() - 2 * 24 * 60 * 60_000);
+  const withEnded = (await run("tasks"))!;
+  expect(withEnded).toContain("**Ended in the last day**");
+  expect(withEnded).toContain("✅ `tdone` tdone · finished <t:");
+  expect(withEnded).toContain("❌ `terrs` terrs · stopped <t:");
+  expect(withEnded).toContain("last error: boom");
+  expect(withEnded).not.toContain("tcanc");
+  expect(withEnded).not.toContain("toldd");
+  expect(withEnded).toContain(id);
+});
+
 test("courtiers may stop only their own tasks and not use monarch-only commands", async () => {
   const { tasks, run } = setup();
   const mine = await tasks.create({ description: "mine", code: `task.on("x", () => {})`, commandId: null, ctx: {}, ownerId: "c1" });
   const theirs = await tasks.create({ description: "theirs", code: `task.on("x", () => {})`, commandId: null, ctx: {} });
-  expect(await run("tasks", COURTIER)).toContain("(by <@c1>)");
+  expect(await run("tasks", COURTIER)).toContain("mine · by <@c1>");
   expect(await run(`stop ${theirs.id}`, COURTIER)).toBe(
     `Task ${theirs.id} belongs to someone else; a courtier may only touch their own tasks.`,
   );
