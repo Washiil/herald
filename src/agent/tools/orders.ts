@@ -7,8 +7,8 @@ import { errorMessage } from "../../util/errors.ts";
 import type { ToolDef } from "../types.ts";
 import { recordCode } from "./record.ts";
 
-/** Why `code` can't be compiled, or null if it parses. */
-function parseError(code: string): string | null {
+/** Why `code` can't be compiled (a blocked pattern or a syntax error), or null if it can. */
+function compileError(code: string): string | null {
   try {
     compile(code);
     return null;
@@ -35,8 +35,8 @@ export const saveOrderTool: ToolDef = {
         const lower = name.trim().toLowerCase();
         const problem = invalidOrderName(lower);
         if (problem) return `Not saved: ${problem}`;
-        const syntax = parseError(code);
-        if (syntax !== null) return `Not saved: the code doesn't parse: ${syntax}`;
+        const error = compileError(code);
+        if (error !== null) return `Not saved: ${error}`;
         recordCode(store, commandId, { tool: "save_order", description: `${lower}: ${description}`, code });
         const replaced = store.saveOrder({ name: lower, description, code });
         return `Order "${lower}" ${replaced ? "replaced" : "saved"}. Cast it with "@herald ${lower}".`;

@@ -31,9 +31,11 @@ test("times out long-running code", async () => {
   expect(r.timedOut).toBe(true);
 });
 
-test("shadows process, Bun and require", async () => {
-  const r = await runCode(`return [typeof process, typeof Bun, typeof require];`, { ctx: {} });
-  expect(r.value).toEqual(["undefined", "undefined", "undefined"]);
+test("refuses blocked code before running it", async () => {
+  const ctx = { ran: false, client: { token: "secret" } };
+  const r = await runCode(`ctx.ran = true; return ctx.client.token;`, { ctx });
+  expect([r.ok, r.error?.name, ctx.ran]).toEqual([false, "CodeBlockedError", false]);
+  expect(formatResult(r)).toContain("`.token`");
 });
 
 test("truncates huge output", async () => {

@@ -1,3 +1,4 @@
+import { checkCode } from "../court/index.ts";
 import { describeError, type ErrorInfo, errorLine } from "../util/errors.ts";
 import { show, truncate } from "../util/text.ts";
 
@@ -7,8 +8,8 @@ const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (
 
 /**
  * Parameter names visible to generated code. `process`, `Bun` and `require` are
- * shadowed with `undefined` so code doesn't reach secrets by accident. This is
- * NOT a security boundary: `globalThis` is still reachable.
+ * shadowed with `undefined` as well as blocked by name (court/code-guard.ts), so code
+ * doesn't reach secrets by accident. This is NOT a security boundary.
  */
 const PARAMS = ["ctx", "task", "discord", "console", "process", "Bun", "require"] as const;
 
@@ -41,8 +42,12 @@ function captureConsole(logs: string[]) {
   return { log: push("log"), info: push("info"), warn: push("warn"), error: push("error"), debug: push("debug") };
 }
 
-/** Compiles `code` as the body of an async function. Throws SyntaxError on bad code. */
+/**
+ * Compiles `code` as the body of an async function. Throws CodeBlockedError if it contains a
+ * blocked pattern (see court/code-guard.ts) and SyntaxError if it doesn't parse.
+ */
 export function compile(code: string) {
+  checkCode(code);
   return new AsyncFunction(...PARAMS, code);
 }
 
