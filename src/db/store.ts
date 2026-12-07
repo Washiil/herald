@@ -72,6 +72,18 @@ export class Store {
   getTask(id: string): TaskRow | null {
     return this.one<TaskRow>("SELECT * FROM tasks WHERE id = ?", id);
   }
+  /** The task whose setup was running at boot and hasn't finished: if Herald froze there, it's the culprit. */
+  restoringTask(): string | null {
+    return this.one<{ value: string }>("SELECT value FROM herald_state WHERE key = 'restoring_task'")?.value ?? null;
+  }
+  setRestoringTask(id: string | null): void {
+    if (id === null) this.run("DELETE FROM herald_state WHERE key = 'restoring_task'");
+    else
+      this.run(
+        "INSERT INTO herald_state (key, value) VALUES ('restoring_task', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        id,
+      );
+  }
   activeTasks(): TaskRow[] {
     return this.all<TaskRow>("SELECT * FROM tasks WHERE status = 'active' ORDER BY created_at");
   }

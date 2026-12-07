@@ -8,6 +8,7 @@ import { TaskRun } from "./run.ts";
 import type { TaskApi, TaskChange, TaskManagerDeps, TaskSummary, TaskUpdate } from "./types.ts";
 
 const MAX_CONSECUTIVE_FAILURES = 5;
+const FROZE_AT_BOOT = "Herald froze while starting this task last time, so it wasn't restored (see its code with `code <id>`).";
 
 /** Persistent tasks: creates, restores, updates and stops them, keeping the database in step. */
 export class TaskManager<Ctx = unknown> implements TaskApi {
@@ -47,11 +48,22 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     return { id, result };
   }
 
-  /** Runs every active task's setup code again. Used at boot. */
+  /**
+   * Runs every active task's setup code again. Used at boot. The task being set up is recorded first:
+   * setup code stuck in a loop freezes the whole process, so if the record is still there on the next
+   * boot, that task is the one that froze Herald, and it's marked errored instead of restored.
+   */
   async restoreAll(): Promise<{ restored: number; failed: { row: TaskRow; error: string }[] }> {
     const failed: { row: TaskRow; error: string }[] = [];
     let restored = 0;
+    const froze = this.deps.store.restoringTask();
     for (const row of this.deps.store.activeTasks()) {
+      if (row.id === froze) {
+        this.deps.store.setTaskStatus(row.id, "error", FROZE_AT_BOOT);
+        failed.push({ row, error: FROZE_AT_BOOT });
+        continue;
+      }
+      this.deps.store.setRestoringTask(row.id);
       let ctx: Ctx;
       try {
         ctx = await this.deps.taskCtx(row);
@@ -65,6 +77,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       if (result.ok) restored++;
       else failed.push({ row, error: result.error!.message });
     }
+    this.deps.store.setRestoringTask(null);
     return { restored, failed };
   }
 
@@ -117,6 +130,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
    * tasks are restored on the next boot. Used at shutdown.
    */
   pauseAll(): number {
+    this.deps.store.setRestoringTask(null); // a clean stop mid-restore isn't a freeze
     const runs = [...this.running.values()];
     for (const r of runs) {
       this.persistState(r);

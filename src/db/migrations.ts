@@ -101,6 +101,13 @@ const MIGRATIONS: Migration[] = [
   `
   ALTER TABLE orders ADD COLUMN owner_id TEXT;
   `,
+  // Herald's own bookkeeping, kept out of the kv store generated code uses (e.g. the task being restored at boot).
+  `
+  CREATE TABLE herald_state (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

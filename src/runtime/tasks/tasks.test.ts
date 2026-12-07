@@ -73,6 +73,30 @@ test("restoring after a restart continues from saved state", async () => {
   expect(second.store.getTask(id)!.status).toBe("done");
 });
 
+test("a task Herald froze on while restoring is skipped on the next boot; the others still restore", async () => {
+  const first = setup();
+  const code = `task.on("messageCreate", () => {})`;
+  const { id: frozen } = await first.manager.create({ description: "loops forever", code, commandId: null, ctx: {} });
+  const { id: fine } = await first.manager.create({ description: "fine", code, commandId: null, ctx: {} });
+  first.store.setRestoringTask(frozen); // the last boot never finished setting it up
+
+  const second = setup(first.store);
+  const { restored, failed } = await second.manager.restoreAll();
+  expect(restored).toBe(1);
+  expect(failed.map((f) => f.row.id)).toEqual([frozen]);
+  expect(failed[0]!.error).toContain("Herald froze while starting this task");
+  expect(second.store.getTask(frozen)!.status).toBe("error");
+  expect(second.manager.has(fine)).toBe(true);
+  expect(second.store.restoringTask()).toBeNull();
+});
+
+test("a clean stop clears the restore record, so no task is blamed for it", () => {
+  const { store, manager } = setup();
+  store.setRestoringTask("tabcd");
+  manager.pauseAll();
+  expect(store.restoringTask()).toBeNull();
+});
+
 test("setup errors mark the task as errored and clean up", async () => {
   const { client, store, manager } = setup();
   const { id, result } = await manager.create({

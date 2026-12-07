@@ -4,7 +4,7 @@ export type TaskStatus = "active" | "done" | "cancelled" | "error";
 export type CommandStatus = "running" | "ok" | "error";
 
 /** Herald's own tables, which courtiers' code may never touch. */
-export const CORE_TABLES = ["tasks", "commands", "kv", "usage", "courtiers", "orders", "blocked_channels"] as const;
+export const CORE_TABLES = ["tasks", "commands", "kv", "usage", "courtiers", "orders", "blocked_channels", "herald_state"] as const;
 
 export interface TaskRow {
   id: string;
