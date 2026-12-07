@@ -107,9 +107,20 @@ test("code shows the latest command that ran code; history lists commands", asyn
   const long = store.insertCommand({ channelId: "c", text: "big" });
   store.appendCommandCode(long, { tool: "run_code", description: "big", code: "x".repeat(3000) });
   expect((await handleBuiltin(`code ${long}`, env))!.file?.name).toBe(`command-${long}.js`);
+  expect(await run("code nothing-here")).toContain('Nothing called "nothing-here"');
+  expect(await run("code a game that uses reactions")).toBeUndefined(); // more than one word goes to Claude
   const history = (await run("history"))!;
   expect(history).toContain("kick Z");
   expect(history).toContain("hello (by <@c1>)");
+});
+
+test("code shows a task's or an order's current code", async () => {
+  const { store, run } = setup();
+  store.insertTask({ id: "tabcd", description: "heckle everyone", code: "task.on('messageCreate', heckle)", commandId: null });
+  store.saveOrder({ name: "joke", description: "Tell a joke", code: "await ctx.channel.send('knock knock')" });
+  expect(await run("code tabcd")).toContain("task.on('messageCreate', heckle)");
+  expect(await run("code `joke`")).toContain("knock knock");
+  expect(await run("code JOKE")).toContain("Order `joke`");
 });
 
 test("cost reports totals, priciest decrees and tasks; history shows per-decree cost", async () => {

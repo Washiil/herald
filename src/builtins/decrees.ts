@@ -1,29 +1,45 @@
 import { formatUsd } from "../ai/index.ts";
 import type { CommandStatus } from "../db/index.ts";
 import { commandCode, formatCode } from "../db/index.ts";
-import type { Builtin } from "./types.ts";
+import type { Builtin, BuiltinEnv, BuiltinReply } from "./types.ts";
 
 /** Code longer than this is sent as a file instead of inline. */
 const INLINE_CODE_LIMIT = 1800;
 const HISTORY_LENGTH = 10;
 const STATUS_ICON: Record<CommandStatus, string> = { ok: "✅", error: "❌", running: "⏳" };
 
+const TASK_ID = /^t[a-z0-9]{4}$/;
+
+/** A code listing under a header, inline or as a file when it's long. */
+function codeReply(header: string, fileName: string, body: string): BuiltinReply | string {
+  if (body.length > INLINE_CODE_LIMIT) return { text: header, file: { name: fileName, content: body } };
+  return `${header}\n\`\`\`js\n${body}\n\`\`\``;
+}
+
+/** The code behind `ref`: a decree number, a task id or an order name; the latest decree that ran code if none. */
+function codeFor(ref: string | undefined, { store, guildId }: BuiltinEnv): BuiltinReply | string {
+  const task = ref && TASK_ID.test(ref) ? store.getTask(ref) : null;
+  if (task) return codeReply(`Task \`${task.id}\` (${task.status}): ${task.description}`, `task-${task.id}.js`, task.code);
+  const order = ref && !/^\d+$/.test(ref) ? store.getOrder(ref) : null;
+  if (order) return codeReply(`Order \`${order.name}\`: ${order.description}`, `order-${order.name}.js`, order.code);
+  if (ref && !/^\d+$/.test(ref))
+    return `Nothing called "${ref}". Give a decree number (see \`history\`), a task id (see \`tasks\`) or an order name (see \`orders\`).`;
+
+  const row = ref ? store.getCommand(Number(ref)) : store.recentCommands(50, guildId).find((r) => r.code !== "[]");
+  if (!row) return "No such decree.";
+  const snippets = commandCode(row);
+  if (!snippets.length) return `Decree #${row.id} ran no code.`;
+  return codeReply(`Decree #${row.id}: "${row.text}"`, `command-${row.id}.js`, formatCode(snippets));
+}
+
 export const decreeBuiltins: Builtin[] = [
   {
     words: ["code"],
-    usage: "`code [decree #]`: show the code a decree ran (default: the latest)",
-    pattern: /^code(?:\s+#?(\d+))?$/i,
+    usage: "`code [decree # | task id | order name]`: show the code a decree ran, or a task or order runs (default: the latest decree)",
+    // One word only, so "code a game that..." still goes to Claude.
+    pattern: /^code(?:\s+[`'"]?#?([\w-]+)[`'"]?)?$/i,
     monarchOnly: true,
-    run: (m, { store, guildId }) => {
-      const row = m[1] ? store.getCommand(Number(m[1])) : store.recentCommands(50, guildId).find((r) => r.code !== "[]");
-      if (!row) return "No such command.";
-      const snippets = commandCode(row);
-      if (!snippets.length) return `Command #${row.id} ran no code.`;
-      const body = formatCode(snippets);
-      const header = `Command #${row.id}: "${row.text}"`;
-      if (body.length > INLINE_CODE_LIMIT) return { text: header, file: { name: `command-${row.id}.js`, content: body } };
-      return `${header}\n\`\`\`js\n${body}\n\`\`\``;
-    },
+    run: (m, env) => codeFor(m[1]?.toLowerCase(), env),
   },
   {
     words: ["history"],
