@@ -7,6 +7,8 @@ const named = (id: string, name: string | null) => `<#${id}>${name ? ` (#${name}
 
 export const channelBuiltins: Builtin[] = [
   {
+    words: ["blocked"],
+    usage: "`blocked`: list blocked channels, which Herald ignores and stays out of",
     pattern: /^blocked(\s+channels)?$/i,
     run: (_, { store }) => {
       const list = store.blockedChannels();
@@ -15,6 +17,8 @@ export const channelBuiltins: Builtin[] = [
     },
   },
   {
+    words: ["block"],
+    usage: "`block #channel`: block a channel or category",
     pattern: new RegExp(`^block\\s+${CHANNEL}$`, "i"),
     monarchOnly: true,
     run: (m, env) => {
@@ -25,6 +29,8 @@ export const channelBuiltins: Builtin[] = [
     },
   },
   {
+    words: ["unblock"],
+    usage: "`unblock #channel`: unblock it again",
     pattern: new RegExp(`^unblock\\s+${CHANNEL}$`, "i"),
     monarchOnly: true,
     run: (m, env) => {

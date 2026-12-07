@@ -9,6 +9,8 @@ function taskLine(t: TaskSummary): string {
 
 export const taskBuiltins: Builtin[] = [
   {
+    words: ["tasks"],
+    usage: "`tasks`: list active tasks",
     pattern: /^tasks$/i,
     run: (_, { tasks }) => {
       const lines = [...tasks.list().map(taskLine), ...tasks.dormant().map((t) => `${taskLine(t)} *(not running: safe mode)*`)];
@@ -16,6 +18,8 @@ export const taskBuiltins: Builtin[] = [
     },
   },
   {
+    words: ["stop"],
+    usage: "`stop <task id>`: cancel a task (courtiers: only their own) · `stop all`: cancel every task 👑",
     pattern: /^stop\s+(all|t[a-z0-9]{4})$/i,
     run: (m, { tasks, requester }) => {
       const target = m[1]!.toLowerCase();

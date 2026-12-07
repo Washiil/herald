@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
-import { SUMMARY_ORDER } from "../orders/index.ts";
+import { invalidOrderName, SUMMARY_ORDER } from "../orders/index.ts";
 import { TaskManager } from "../runtime/tasks/index.ts";
-import { type BuiltinEnv, handleBuiltin } from "./index.ts";
+import { BUILTINS, type BuiltinEnv, handleBuiltin } from "./index.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
@@ -157,5 +157,15 @@ test("the monarch blocks and unblocks channels; everyone may list them; decrees 
 
   for (const decree of ["block Z from posting in general", "block everyone from #memes for an hour"]) {
     expect(await handleBuiltin(decree, env)).toBeNull();
+  }
+});
+
+test("the registry drives the help text and the names orders may not take", async () => {
+  const { run } = setup();
+  const help = await run("help");
+  for (const b of BUILTINS) {
+    expect(b.words.length).toBeGreaterThan(0);
+    expect(help).toContain(`- ${b.usage}${b.monarchOnly ? " 👑" : ""}`);
+    for (const word of b.words) expect(invalidOrderName(word)).toContain("built-in");
   }
 });

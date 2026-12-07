@@ -3,7 +3,7 @@ import { channelBuiltins } from "./channels.ts";
 import { costBuiltins } from "./cost.ts";
 import { courtBuiltins } from "./court.ts";
 import { decreeBuiltins } from "./decrees.ts";
-import { helpBuiltins } from "./help.ts";
+import { helpBuiltin } from "./help.ts";
 import { orderBuiltins } from "./orders.ts";
 import { taskBuiltins } from "./tasks.ts";
 import { type Builtin, type BuiltinEnv, type BuiltinReply, MONARCH_ONLY } from "./types.ts";
@@ -11,12 +11,12 @@ import { type Builtin, type BuiltinEnv, type BuiltinReply, MONARCH_ONLY } from "
 export type { Builtin, BuiltinEnv, BuiltinReply } from "./types.ts";
 
 /**
- * Every built-in command, tried in order. To add one, write a Builtin in the module for its topic
- * (or a new one), list it here, add its first word to RESERVED_NAMES in orders/names.ts, and
- * mention it in the help text.
+ * Every built-in command, tried in order. To add one, write a Builtin (its words, usage line,
+ * pattern and run) in the module for its topic, or a new module listed here. The help text and
+ * the names orders may not take are derived from this list.
  */
-const BUILTINS: Builtin[] = [
-  ...helpBuiltins,
+export const BUILTINS: Builtin[] = [
+  helpBuiltin(() => BUILTINS),
   ...taskBuiltins,
   ...courtBuiltins,
   ...channelBuiltins,
@@ -24,6 +24,9 @@ const BUILTINS: Builtin[] = [
   ...decreeBuiltins,
   ...costBuiltins,
 ];
+
+/** Words built-in commands start with; no order may be named after one. */
+export const BUILTIN_WORDS: ReadonlySet<string> = new Set(BUILTINS.flatMap((b) => b.words));
 
 /** Handles commands that bypass the AI. Returns null if `command` is a decree for the AI. */
 export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<BuiltinReply | null> {

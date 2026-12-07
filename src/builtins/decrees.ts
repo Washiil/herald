@@ -10,6 +10,8 @@ const STATUS_ICON: Record<CommandStatus, string> = { ok: "✅", error: "❌", ru
 
 export const decreeBuiltins: Builtin[] = [
   {
+    words: ["code"],
+    usage: "`code [decree #]`: show the code a decree ran (default: the latest)",
     pattern: /^code(?:\s+#?(\d+))?$/i,
     monarchOnly: true,
     run: (m, { store }) => {
@@ -24,6 +26,8 @@ export const decreeBuiltins: Builtin[] = [
     },
   },
   {
+    words: ["history"],
+    usage: "`history`: the last 10 decrees and their cost",
     pattern: /^history$/i,
     monarchOnly: true,
     run: (_, { store, requester }) => {

@@ -31,4 +31,12 @@ function costReport(store: Store, now = new Date()): string {
   return lines.join("\n");
 }
 
-export const costBuiltins: Builtin[] = [{ pattern: /^(cost|costs|spend)$/i, monarchOnly: true, run: (_, { store }) => costReport(store) }];
+export const costBuiltins: Builtin[] = [
+  {
+    words: ["cost", "costs", "spend"],
+    usage: "`cost`: estimated Claude spend",
+    pattern: /^(cost|costs|spend)$/i,
+    monarchOnly: true,
+    run: (_, { store }) => costReport(store),
+  },
+];

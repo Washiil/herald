@@ -22,6 +22,10 @@ export interface BuiltinEnv {
 
 /** A command answered without the AI. */
 export interface Builtin {
+  /** Words the command starts with. No order may be named after one. */
+  words: string[];
+  /** Its line in the help text, e.g. "`tasks`: list active tasks" (👑 is added for monarch-only ones). */
+  usage: string;
   /** Matched against the trimmed command; the match (with its groups) is passed to `run`. */
   pattern: RegExp;
   /** Refuse anyone but the monarch before running. */

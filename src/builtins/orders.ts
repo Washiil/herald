@@ -2,6 +2,8 @@ import type { Builtin } from "./types.ts";
 
 export const orderBuiltins: Builtin[] = [
   {
+    words: ["orders"],
+    usage: "`orders`: list saved orders",
     pattern: /^orders$/i,
     run: (_, { store }) => {
       const list = store.orders();
@@ -10,6 +12,8 @@ export const orderBuiltins: Builtin[] = [
     },
   },
   {
+    words: ["forget", "delete", "remove"],
+    usage: "`forget order <name>`: delete an order",
     pattern: /^(?:forget|delete|remove)\s+(?:the\s+)?order\s+(\S+)$/i,
     monarchOnly: true,
     run: (m, { store }) => {

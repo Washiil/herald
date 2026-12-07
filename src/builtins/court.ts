@@ -12,6 +12,8 @@ async function findCourtier(query: string, env: BuiltinEnv): Promise<{ id: strin
 
 export const courtBuiltins: Builtin[] = [
   {
+    words: ["court", "the"],
+    usage: "`court`: list the courtiers",
     pattern: /^(the\s+)?court$/i,
     run: (_, { store }) => {
       const list = store.courtiers();
@@ -19,6 +21,8 @@ export const courtBuiltins: Builtin[] = [
     },
   },
   {
+    words: ["add"],
+    usage: "`add <name> to the court`: appoint a courtier",
     pattern: /^add\s+(.+?)\s+(?:to|into)\s+(?:the\s+)?court$/i,
     monarchOnly: true,
     run: async (m, env) => {
@@ -32,6 +36,8 @@ export const courtBuiltins: Builtin[] = [
     },
   },
   {
+    words: ["remove"],
+    usage: "`remove <name> from the court`: dismiss a courtier and cancel their tasks",
     pattern: /^remove\s+(.+?)\s+from\s+(?:the\s+)?court$/i,
     monarchOnly: true,
     run: async (m, env) => {
