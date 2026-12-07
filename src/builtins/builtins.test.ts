@@ -127,15 +127,37 @@ test("cost reports totals, priciest decrees and tasks; history shows per-decree 
   expect(await run("history")).toContain("· $0.30");
 });
 
-test("orders lists saved orders; only the monarch may forget one", async () => {
+test("orders lists saved orders and who made them", async () => {
   const { store, run } = setup();
   expect(await run("orders")).toContain("`summary`");
   store.saveOrder({ name: "rollcall", description: "Ping everyone online", code: "" });
+  store.saveOrder({ name: "joke", description: "Tell a joke", code: "", ownerId: "c1" });
   store.markOrderUsed("rollcall");
-  expect(await run("orders")).toContain("`rollcall` Ping everyone online · cast 1×");
-  expect(await run("forget order rollcall", COURTIER)).toBe("Only the monarch may do that.");
-  expect(await run("forget order rollcall")).toBe("Order `rollcall` forgotten.");
+  const list = await run("orders");
+  expect(list).toContain("`rollcall` Ping everyone online · cast 1×");
+  expect(list).toContain("`joke` Tell a joke · by <@c1>");
+});
+
+test("an order can be forgotten in several phrasings; a courtier only their own", async () => {
+  const { store, run } = setup();
+  const save = (name: string, ownerId: string | null = null) => store.saveOrder({ name, description: "d", code: "", ownerId });
+  save("joke", "c1");
+  save("rollcall");
+  save("dance", "z9");
+  expect(await run("forget order rollcall", COURTIER)).toBe(
+    "Order `rollcall` belongs to the monarch; a courtier may only change or delete their own orders.",
+  );
+  expect(await run("remove the dance order", COURTIER)).toBe(
+    "Order `dance` belongs to another courtier; a courtier may only change or delete their own orders.",
+  );
+  expect(await run("remove the joke order.", COURTIER)).toBe("Order `joke` forgotten.");
+  expect(await run("delete the order called rollcall")).toBe("Order `rollcall` forgotten.");
+  expect(await run("Forget `dance` order")).toBe("Order `dance` forgotten.");
   expect(await run("delete order rollcall")).toBe("No order called `rollcall`.");
+  expect(store.orders().map((o) => o.name)).toEqual(["summary"]);
+  for (const decree of ["delete this order", "remove the order", "forget my old order", "remove the spam from #orders"]) {
+    expect(await run(decree)).toBeUndefined();
+  }
 });
 
 test("the monarch blocks and unblocks channels; everyone may list them; decrees starting with 'block' still reach Claude", async () => {

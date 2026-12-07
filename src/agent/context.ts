@@ -73,7 +73,7 @@ function stateLines(store: Store, activeTasks: TaskSummary[]): string[] {
   return [
     activeTasks.length ? `Active tasks:\n${activeTasks.map(task).join("\n")}` : "Active tasks: none",
     `Saved orders: ${listOr(
-      store.orders().map((o) => `${o.name} (${o.description})`),
+      store.orders().map((o) => `${o.name} (${o.description})${ownerNote(o.owner_id)}`),
       "none",
       "; ",
     )}`,
