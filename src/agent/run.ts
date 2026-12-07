@@ -1,8 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { FALLBACK, textOf, usageRecorder } from "../ai/index.ts";
 import { isMonarch } from "../court/index.ts";
+import type { Outcome } from "../util/outcome.ts";
 import { buildTools } from "./tools/index.ts";
-import type { AgentDeps, AgentResult, AgentSetup } from "./types.ts";
+import type { AgentDeps, AgentSetup } from "./types.ts";
 
 const MAX_TOKENS = 16000;
 /** Claude rounds (tool calls and retries) per decree. */
@@ -17,7 +18,7 @@ function userContent(command: string, context: string, deps: AgentDeps, attachme
 }
 
 /** Turns Claude's last message into the decree's outcome. */
-function outcomeOf(final: Anthropic.Beta.BetaMessage): AgentResult {
+function outcomeOf(final: Anthropic.Beta.BetaMessage): Outcome {
   const text = textOf(final);
   if (final.stop_reason === "refusal") {
     return { ok: false, text: `The herald declines this decree (${final.stop_details?.category ?? "policy"}).` };
@@ -40,7 +41,7 @@ export async function runAgent(
   context: string,
   deps: AgentDeps,
   attachments: Anthropic.Beta.BetaContentBlockParam[] = [],
-): Promise<AgentResult> {
+): Promise<Outcome> {
   try {
     const runner = claude.api.beta.messages.toolRunner({
       ...FALLBACK,

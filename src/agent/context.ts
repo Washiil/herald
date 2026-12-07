@@ -15,6 +15,8 @@ export interface ContextInput {
   message: Message;
   guild: Guild | null;
   store: Store;
+  /** Whether Herald must stay out of a channel (it, its parent or its category is blocked). */
+  isBlocked: (channelId: string) => boolean;
   activeTasks: TaskSummary[];
   requester: Requester;
   /** The earlier decree this command replies to, if any (see bot/follow-up.ts). */
@@ -22,7 +24,7 @@ export interface ContextInput {
 }
 
 /** Where the decree was given and by whom. */
-function whereLines(message: Message, guild: Guild | null, requester: Requester, blocked: Set<string>): string[] {
+function whereLines({ message, guild, requester, store, isBlocked }: ContextInput): string[] {
   const lines = [
     guild ? `Server: ${guild.name} (id ${guild.id})` : "Server: none (Herald isn't in a server it can act on)",
     message.inGuild()
@@ -35,10 +37,11 @@ function whereLines(message: Message, guild: Guild | null, requester: Requester,
   ];
   if (!guild) return lines;
   const channels = guild.channels.cache
-    .filter((c) => c.isTextBased() && !c.isThread() && !blocked.has(c.id) && !(c.parentId && blocked.has(c.parentId)))
+    .filter((c) => c.isTextBased() && !c.isThread() && !isBlocked(c.id))
     .sort((a, b) => ("position" in a && "position" in b ? a.position - b.position : 0))
     .first(MAX_CHANNELS);
   lines.push(`Server text channels: ${channels.map((c) => `#${c.name} = ${c.id}`).join(", ")}`);
+  const blocked = store.blockedChannelIds();
   if (blocked.size) {
     const name = (id: string) => guild.channels.cache.get(id)?.name;
     lines.push(`Blocked channels (off-limits): ${[...blocked].map((id) => (name(id) ? `#${name(id)} = ${id}` : id)).join(", ")}`);
@@ -117,9 +120,10 @@ function recentLines(store: Store): string[] {
 }
 
 /** Summarizes the situation for the model: where it is, who was mentioned, and what's been happening. */
-export function describeContext({ message, guild, store, activeTasks, requester, repliedTo }: ContextInput): string {
+export function describeContext(input: ContextInput): string {
+  const { message, store, activeTasks, requester, repliedTo } = input;
   return [
-    ...whereLines(message, guild, requester, store.blockedChannelIds()),
+    ...whereLines(input),
     ...mentionLines(message),
     ...stateLines(store, activeTasks),
     ...recentLines(store),

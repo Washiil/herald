@@ -20,12 +20,6 @@ export interface AgentDeps {
   commandId: number;
 }
 
-/** How a decree, order or other piece of work ended. */
-export interface AgentResult {
-  ok: boolean;
-  text: string;
-}
-
 // Each tool has its own input type, so the list holds them loosely, as the SDK's own tool runner does.
 export type AgentTool = BetaRunnableTool<any>;
 

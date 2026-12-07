@@ -4,4 +4,4 @@ export { readMonarchPrompt } from "./monarch-prompt.ts";
 export { BASE_PROMPT, systemPrompt } from "./prompt.ts";
 export { runAgent } from "./run.ts";
 export { recordCode } from "./tools/record.ts";
-export type { AgentDeps, AgentResult, AgentSetup, AgentTool, ToolDef } from "./types.ts";
+export type { AgentDeps, AgentSetup, AgentTool, ToolDef } from "./types.ts";

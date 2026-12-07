@@ -65,8 +65,7 @@ export class Herald {
   /** The monarch, a courtier, or null for anyone else. */
   requesterFor(userId: string, fallbackName: string): Requester | null {
     if (userId === this.monarchId) return this.monarch(fallbackName);
-    const courtier = this.store.getCourtier(userId);
-    return courtier ? { id: userId, role: "courtier", name: courtier.name } : null;
+    return this.store.isCourtier(userId) ? this.courtier(userId) : null;
   }
 
   /** Members no courtier may ever change: the monarch and Herald itself. */
@@ -115,6 +114,11 @@ export class Herald {
   }
 
   // --- ctx for generated code ---
+  /** The ctx for code run on behalf of `message`, in the server it acts on, with ctx.ai charged to `commandId`. */
+  ctxForMessage(message: Message, requester: Requester, commandId: number, args?: string): Promise<HeraldCtx> {
+    return this.buildCtx({ requester, guild: this.guildFor(message), channel: message.channel, message, args, attribution: { commandId } });
+  }
+
   buildCtx(input: CtxRequest): Promise<HeraldCtx> {
     return buildCtx({
       client: this.client,

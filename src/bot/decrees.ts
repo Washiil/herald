@@ -1,12 +1,13 @@
 import type { Message } from "discord.js";
 import * as discord from "discord.js";
-import { type AgentResult, describeContext, recordCode, runAgent } from "../agent/index.ts";
+import { describeContext, recordCode, runAgent } from "../agent/index.ts";
 import { acting, type Requester } from "../court/index.ts";
 import type { OrderRow } from "../db/index.ts";
 import { collectAttachments } from "../discord/attachments.ts";
 import { ORDER_TIMEOUT_MS } from "../orders/index.ts";
 import { runCode } from "../runtime/sandbox.ts";
 import { errorLine, errorMessage } from "../util/errors.ts";
+import type { Outcome } from "../util/outcome.ts";
 import { repliedDecree } from "./follow-up.ts";
 import type { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
@@ -18,7 +19,7 @@ interface Work {
   /** Bookkeeping right after the command row is created, before the ⏳ reaction. */
   prepare?(commandId: number): void;
   /** The work itself, run as the requester. Throwing counts as failure with the error's message. */
-  run(commandId: number): Promise<AgentResult>;
+  run(commandId: number): Promise<Outcome>;
 }
 
 /**
@@ -32,7 +33,7 @@ async function carryOut(herald: Herald, message: Message, command: string, reque
   const commandId = store.insertCommand({ channelId: message.channelId, text: command, userId: requester.id, messageId: message.id });
   work.prepare?.(commandId);
   const pending = await message.react(REACT.pending).catch(() => null);
-  const result = await acting.run(requester, async (): Promise<AgentResult> => {
+  const result = await acting.run(requester, async (): Promise<Outcome> => {
     try {
       return await work.run(commandId);
     } catch (err) {
@@ -51,11 +52,18 @@ async function carryOut(herald: Herald, message: Message, command: string, reque
 export function handleDecree(herald: Herald, message: Message, command: string, requester: Requester): Promise<void> {
   return carryOut(herald, message, command, requester, {
     run: async (commandId) => {
-      const guild = herald.guildFor(message);
-      const ctx = await herald.buildCtx({ requester, guild, channel: message.channel, message, attribution: { commandId } });
+      const ctx = await herald.ctxForMessage(message, requester, commandId);
       const attachments = await collectAttachments(message);
       const repliedTo = await repliedDecree(message, herald.store);
-      let context = describeContext({ message, guild, store: herald.store, activeTasks: herald.tasks.list(), requester, repliedTo });
+      let context = describeContext({
+        message,
+        guild: ctx.guild,
+        store: herald.store,
+        isBlocked: (id) => herald.isBlockedChannel(id),
+        activeTasks: herald.tasks.list(),
+        requester,
+        repliedTo,
+      });
       if (attachments.lines.length) context += `\nAttachments:\n${attachments.lines.join("\n")}`;
       return runAgent(
         herald.agent,
@@ -90,8 +98,7 @@ export function castOrder(
       herald.store.markOrderUsed(order.name);
     },
     run: async (commandId) => {
-      const guild = herald.guildFor(message);
-      const ctx = await herald.buildCtx({ requester, guild, channel: message.channel, message, args, attribution: { commandId } });
+      const ctx = await herald.ctxForMessage(message, requester, commandId, args);
       const run = await runCode(order.code, { ctx, discord }, { timeoutMs: ORDER_TIMEOUT_MS });
       if (run.ok) return { ok: true, text: `Order "${order.name}" cast.` };
       return { ok: false, text: `Order "${order.name}" failed: ${errorLine(run.error!)}` };
