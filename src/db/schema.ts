@@ -29,6 +29,8 @@ export interface CommandRow {
   status: CommandStatus;
   /** Who gave the decree (null in rows from before this was recorded). */
   user_id: string | null;
+  /** The Discord message that gave it, so a reply to it is a follow-up (null in older rows). */
+  message_id: string | null;
 }
 
 /** One snippet a decree ran, as recorded in its command row. */

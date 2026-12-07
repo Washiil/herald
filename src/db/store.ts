@@ -62,6 +62,10 @@ export class Store {
   activeTasks(): TaskRow[] {
     return this.all<TaskRow>("SELECT * FROM tasks WHERE status = 'active' ORDER BY created_at");
   }
+  /** The still-active tasks a decree created. */
+  activeTasksOf(commandId: number): TaskRow[] {
+    return this.all<TaskRow>("SELECT * FROM tasks WHERE status = 'active' AND command_id = ? ORDER BY created_at", commandId);
+  }
   saveTaskState(id: string, state: unknown): void {
     this.run("UPDATE tasks SET state = ? WHERE id = ?", JSON.stringify(state ?? {}), id);
   }
@@ -70,8 +74,15 @@ export class Store {
   }
 
   // --- commands ---
-  insertCommand(channelId: string, text: string, userId: string | null = null): number {
-    return this.one<{ id: number }>("INSERT INTO commands (at, channel_id, text, user_id) VALUES (?, ?, ?, ?) RETURNING id", Date.now(), channelId, text, userId)!.id;
+  insertCommand(c: { channelId: string; text: string; userId?: string | null; messageId?: string | null }): number {
+    return this.one<{ id: number }>(
+      "INSERT INTO commands (at, channel_id, text, user_id, message_id) VALUES (?, ?, ?, ?, ?) RETURNING id",
+      Date.now(),
+      c.channelId,
+      c.text,
+      c.userId ?? null,
+      c.messageId ?? null,
+    )!.id;
   }
   appendCommandCode(id: number, entry: CodeEntry): void {
     const row = this.one<{ code: string }>("SELECT code FROM commands WHERE id = ?", id);
@@ -85,6 +96,10 @@ export class Store {
   }
   getCommand(id: number): CommandRow | null {
     return this.one<CommandRow>("SELECT * FROM commands WHERE id = ?", id);
+  }
+  /** The decree or order cast given by a Discord message. */
+  commandByMessage(messageId: string): CommandRow | null {
+    return this.one<CommandRow>("SELECT * FROM commands WHERE message_id = ?", messageId);
   }
   recentCommands(limit: number): CommandRow[] {
     return this.all<CommandRow>("SELECT * FROM commands ORDER BY id DESC LIMIT ?", limit);

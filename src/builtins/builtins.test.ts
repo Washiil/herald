@@ -90,13 +90,13 @@ test("adding and removing courtiers by name, with ambiguity and their tasks clea
 
 test("code shows the latest command that ran code; history lists commands", async () => {
   const { store, run, env } = setup();
-  const id = store.insertCommand("c", "kick Z", "m");
+  const id = store.insertCommand({ channelId: "c", text: "kick Z", userId: "m" });
   store.appendCommandCode(id, { tool: "run_code", description: "kick", code: "await z.kick()" });
   store.finishCommand(id, "ok", "done");
-  store.insertCommand("c", "hello", "c1");
+  store.insertCommand({ channelId: "c", text: "hello", userId: "c1" });
   expect(await run("code")).toContain("await z.kick()");
   expect(await run(`code #${id + 1}`)).toContain("ran no code");
-  const long = store.insertCommand("c", "big");
+  const long = store.insertCommand({ channelId: "c", text: "big" });
   store.appendCommandCode(long, { tool: "run_code", description: "big", code: "x".repeat(3000) });
   expect((await handleBuiltin(`code ${long}`, env))!.file?.name).toBe(`command-${long}.js`);
   const history = (await run("history"))!;
@@ -106,7 +106,7 @@ test("code shows the latest command that ran code; history lists commands", asyn
 
 test("cost reports totals, priciest decrees and tasks; history shows per-decree cost", async () => {
   const { store, run } = setup();
-  const id = store.insertCommand("c", "summarize everything");
+  const id = store.insertCommand({ channelId: "c", text: "summarize everything" });
   const usage = { model: "claude-opus-5-5", inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0 };
   store.recordUsage({ source: "decree", commandId: id, ...usage, costUsd: 0.25 });
   store.recordUsage({ source: "ai", commandId: id, ...usage, costUsd: 0.05 });

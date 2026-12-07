@@ -33,7 +33,7 @@ test("task state and status persist", () => {
 
 test("commands record code and outcome; custom tables are listed", () => {
   const store = new Store(openDb(":memory:"));
-  const id = store.insertCommand("chan", "kick Z");
+  const id = store.insertCommand({ channelId: "chan", text: "kick Z" });
   store.appendCommandCode(id, { tool: "run_code", description: "kick", code: "1" });
   store.finishCommand(id, "ok", "Z is gone");
   const row = store.getCommand(id)!;
@@ -54,4 +54,16 @@ test("the default blocked channels are seeded once; blocking and unblocking pers
     ["1545429716436262983", null],
     ["42", "staff"],
   ]);
+});
+
+test("decrees are found by the message that gave them, with the tasks they started", () => {
+  const store = new Store(openDb(":memory:"));
+  const id = store.insertCommand({ channelId: "chan", text: "ring for Z", userId: "m", messageId: "msg1" });
+  store.insertCommand({ channelId: "chan", text: "no message" });
+  store.insertTask({ id: "t1", description: "ring", code: "c", commandId: id });
+  store.insertTask({ id: "t2", description: "old ring", code: "c", commandId: id });
+  store.setTaskStatus("t2", "cancelled");
+  expect(store.commandByMessage("msg1")?.id).toBe(id);
+  expect(store.commandByMessage("nope")).toBeNull();
+  expect(store.activeTasksOf(id).map((t) => t.id)).toEqual(["t1"]);
 });

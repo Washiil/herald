@@ -89,6 +89,10 @@ const MIGRATIONS: Migration[] = [
     const insert = db.query("INSERT OR IGNORE INTO blocked_channels (channel_id, added_at) VALUES (?, ?)");
     for (const id of ["1494015869431451728", "1545429716436262983"]) insert.run(id, Date.now());
   },
+  `
+  ALTER TABLE commands ADD COLUMN message_id TEXT;
+  CREATE INDEX commands_message ON commands (message_id);
+  `,
 ];
 
 export function openDb(path: string): Database {
