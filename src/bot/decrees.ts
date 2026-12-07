@@ -57,7 +57,13 @@ export function handleDecree(herald: Herald, message: Message, command: string, 
       const repliedTo = await repliedDecree(message, herald.store);
       let context = describeContext({ message, guild, store: herald.store, activeTasks: herald.tasks.list(), requester, repliedTo });
       if (attachments.lines.length) context += `\nAttachments:\n${attachments.lines.join("\n")}`;
-      return runAgent(command, context, { ctx, requester, store: herald.store, tasks: herald.tasks, commandId }, attachments.blocks);
+      return runAgent(
+        herald.agent,
+        command,
+        context,
+        { ctx, requester, store: herald.store, tasks: herald.tasks, commandId },
+        attachments.blocks,
+      );
     },
   });
 }

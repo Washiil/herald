@@ -1,16 +1,45 @@
-import "./config/env.ts"; // must run before anything reads process.env
 import { Events } from "discord.js";
+import { readMonarchPrompt, systemPrompt } from "./agent/index.ts";
+import { Claude } from "./ai/index.ts";
 import { onReady } from "./bot/boot.ts";
 import { Herald } from "./bot/herald.ts";
 import { onMessage } from "./bot/router.ts";
-import { config } from "./config/index.ts";
+import { ConfigError, loadConfig } from "./config/index.ts";
 import { installChannelBlockGuard, installListenerGuard, installRestGuard } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
 import { createClient, explainDisallowedIntents } from "./discord/client.ts";
+import { SUMMARY_ORDER } from "./orders/index.ts";
+
+function configOrExit() {
+  try {
+    return loadConfig();
+  } catch (err) {
+    if (!(err instanceof ConfigError)) throw err;
+    console.error(err.message);
+    process.exit(1);
+  }
+}
+
+// Fail fast on bad configuration, before touching the database or Discord.
+const config = configOrExit();
+const monarchPrompt = readMonarchPrompt(config.promptPath);
+console.log(`Starting Herald (model ${config.model}, effort ${config.effort}, db ${config.dbPath}).`);
+console.log(
+  monarchPrompt
+    ? `Using your prompt from ${config.promptPath} (${monarchPrompt.length} chars).`
+    : `No prompt of your own (${config.promptPath} is missing or empty).`,
+);
 
 const client = createClient();
-const monarchId = config.monarchId(); // fail fast, before touching the database
-const herald = new Herald(client, new Store(openDb(config.dbPath)), monarchId);
+const store = new Store(openDb(config.dbPath, { orders: [SUMMARY_ORDER], blockedChannels: config.blockedByDefault }));
+const herald = new Herald({
+  client,
+  store,
+  monarchId: config.monarchId,
+  guildId: config.guildId,
+  agent: { claude: new Claude(config.model, config.effort), systemPrompt: systemPrompt(monarchPrompt) },
+});
+
 const isBlockedChannel = (id: string) => herald.isBlockedChannel(id);
 // Every Discord API call made while a courtier is acting is checked against their allowlist,
 // and no call from anyone may touch a blocked channel.
@@ -21,7 +50,7 @@ installChannelBlockGuard(client, isBlockedChannel);
 installListenerGuard();
 
 client.on(Events.MessageCreate, (message) => onMessage(herald, message));
-client.once(Events.ClientReady, (c) => onReady(herald, c));
+client.once(Events.ClientReady, (c) => onReady(herald, c, { safeMode: config.safeMode }));
 
 // Generated code can leave stray promises or throw from callbacks; log it instead of dying.
 process.on("unhandledRejection", (reason) => console.error("[unhandled rejection]", reason));
@@ -29,4 +58,4 @@ process.on("uncaughtException", (err) => console.error("[uncaught exception]", e
 client.on(Events.Error, (err) => console.error("[discord client error]", err));
 explainDisallowedIntents(client);
 
-await client.login(config.discordToken());
+await client.login(config.discordToken);

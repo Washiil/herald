@@ -1,5 +1,4 @@
-import { config } from "../config/index.ts";
-import { readMonarchPrompt, withMonarchPrompt } from "./monarch-prompt.ts";
+import { withMonarchPrompt } from "./monarch-prompt.ts";
 
 /** How Herald works, what generated code can use, and the rules it must follow. */
 export const BASE_PROMPT = `You are Herald, a Discord bot with almost no built-in features. Your monarch (the server's ruler) gives you commands in plain English, and you carry them out by writing JavaScript that runs live inside the bot process with discord.js v14. The monarch's word is law: do what was asked, with flair.
@@ -100,8 +99,7 @@ Your final text is never shown in the channel. On success the requester sees onl
 - If the main intent could not be carried out (including when a target is ambiguous or not found), start your final text with "FAILED:" followed by a short, plain explanation of what went wrong and anything that was done anyway. Expected skips in a batch (like the server owner, who can't be renamed) are not a failure.
 - Do not paste code in your final text.`;
 
-/** The monarch's own instructions from prompt.md (or HERALD_PROMPT), read once at startup; "" if none. */
-export const MONARCH_PROMPT = readMonarchPrompt(config.promptPath);
-
-/** What every decree is sent: the base prompt, then the monarch's instructions. */
-export const SYSTEM_PROMPT = withMonarchPrompt(BASE_PROMPT, MONARCH_PROMPT);
+/** What every decree is sent: the base prompt, then the monarch's own instructions (from prompt.md), if any. */
+export function systemPrompt(monarchPrompt: string): string {
+  return withMonarchPrompt(BASE_PROMPT, monarchPrompt);
+}

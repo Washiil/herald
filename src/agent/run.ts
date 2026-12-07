@@ -1,11 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { anthropic, FALLBACK, textOf } from "../ai/ask.ts";
-import { usageRecorder } from "../ai/usage.ts";
-import { config } from "../config/index.ts";
+import { FALLBACK, textOf, usageRecorder } from "../ai/index.ts";
 import { isMonarch } from "../court/index.ts";
-import { SYSTEM_PROMPT } from "./prompt.ts";
 import { buildTools } from "./tools/index.ts";
-import type { AgentDeps, AgentResult } from "./types.ts";
+import type { AgentDeps, AgentResult, AgentSetup } from "./types.ts";
 
 const MAX_TOKENS = 16000;
 /** Claude rounds (tool calls and retries) per decree. */
@@ -38,20 +35,21 @@ function outcomeOf(final: Anthropic.Beta.BetaMessage): AgentResult {
  * placed before the command text.
  */
 export async function runAgent(
+  { claude, systemPrompt }: AgentSetup,
   command: string,
   context: string,
   deps: AgentDeps,
   attachments: Anthropic.Beta.BetaContentBlockParam[] = [],
 ): Promise<AgentResult> {
   try {
-    const runner = anthropic.beta.messages.toolRunner({
+    const runner = claude.api.beta.messages.toolRunner({
       ...FALLBACK,
-      model: config.model,
+      model: claude.model,
       max_tokens: MAX_TOKENS,
       max_iterations: MAX_ITERATIONS,
-      output_config: { effort: config.effort },
+      output_config: { effort: claude.effort },
       cache_control: { type: "ephemeral" },
-      system: SYSTEM_PROMPT,
+      system: systemPrompt,
       tools: buildTools(deps),
       messages: [{ role: "user", content: userContent(command, context, deps, attachments) }],
     });

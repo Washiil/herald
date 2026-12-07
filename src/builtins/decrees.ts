@@ -1,4 +1,4 @@
-import { formatUsd } from "../ai/pricing.ts";
+import { formatUsd } from "../ai/index.ts";
 import { decreeSnippets, formatSnippets } from "../db/code-log.ts";
 import type { CommandStatus } from "../db/index.ts";
 import type { Builtin } from "./types.ts";

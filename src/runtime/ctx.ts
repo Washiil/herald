@@ -1,8 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Client, Guild, GuildMember, Message, TextBasedChannel } from "discord.js";
 import * as discord from "discord.js";
-import { type AskOptions, ask } from "../ai/ask.ts";
-import { type Attribution, usageRecorder } from "../ai/usage.ts";
+import { type AskOptions, type Attribution, type Claude, usageRecorder } from "../ai/index.ts";
 import { CourtierForbiddenError, courtierDb, isCourtier, type Requester, taskPermission } from "../court/index.ts";
 import type { Store } from "../db/index.ts";
 import { type MemberFinder, memberFinder } from "../discord/members.ts";
@@ -32,6 +31,7 @@ export interface HeraldCtx {
 
 export interface CtxInput {
   client: Client;
+  claude: Claude;
   store: Store;
   monarchId: string;
   tasks: TaskApi;
@@ -46,14 +46,14 @@ export interface CtxInput {
 }
 
 /** A ctx.ai that records its token usage against `attribution`. */
-export function trackedAi(store: Store, attribution: Attribution): HeraldCtx["ai"] {
+export function trackedAi(claude: Claude, store: Store, attribution: Attribution): HeraldCtx["ai"] {
   const onUsage = usageRecorder(store, "ai", attribution);
-  return (prompt, opts) => ask(prompt, opts, onUsage);
+  return (prompt, opts) => claude.ask(prompt, opts, onUsage);
 }
 
 /** The same ctx, with ctx.ai spend charged to a task instead of the decree that created it. */
-export function forTask(ctx: HeraldCtx, store: Store, taskId: string): HeraldCtx {
-  return { ...ctx, ai: trackedAi(store, { taskId }) };
+export function forTask(ctx: HeraldCtx, taskId: string, { claude, store }: Pick<CtxInput, "claude" | "store">): HeraldCtx {
+  return { ...ctx, ai: trackedAi(claude, store, { taskId }) };
 }
 
 export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
@@ -67,7 +67,7 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
     monarch,
     discord,
     findMember: memberFinder(guild),
-    ai: trackedAi(store, input.attribution ?? {}),
+    ai: trackedAi(input.claude, store, input.attribution ?? {}),
     fetchMessages,
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     db: store.db,

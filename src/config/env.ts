@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 
 /** Parses KEY=VALUE lines. Supports comments, blank lines, `export ` prefixes and quoted values. */
 export function parseEnv(text: string): Record<string, string> {
@@ -19,11 +18,10 @@ export function parseEnv(text: string): Record<string, string> {
 }
 
 /**
- * Loads `<project root>/.env` into process.env, no matter which directory Herald is started from.
- * Variables already set in the real environment win. Empty values count as unset, so a blank
+ * Loads a .env file into process.env. Variables already set in the real environment win. Empty values count as unset, so a blank
  * `ANTHROPIC_API_KEY=` doesn't hide an `ant auth login` profile.
  */
-export function loadEnv(path = join(import.meta.dir, "../..", ".env")): void {
+export function loadEnv(path: string): void {
   if (!existsSync(path)) return;
   for (const [key, value] of Object.entries(parseEnv(readFileSync(path, "utf8")))) {
     if (value === "") {
@@ -33,5 +31,3 @@ export function loadEnv(path = join(import.meta.dir, "../..", ".env")): void {
     if (!process.env[key]) process.env[key] = value;
   }
 }
-
-loadEnv();

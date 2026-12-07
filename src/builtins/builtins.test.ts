@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
+import { SUMMARY_ORDER } from "../orders/index.ts";
 import { TaskManager } from "../runtime/tasks/index.ts";
 import { type BuiltinEnv, handleBuiltin } from "./index.ts";
 
@@ -15,7 +16,7 @@ function member(id: string, username: string, displayName = username, bot = fals
 }
 
 function setup(requester: Requester = MONARCH, members: any[] = []) {
-  const store = new Store(openDb(":memory:"));
+  const store = new Store(openDb(":memory:", { orders: [SUMMARY_ORDER], blockedChannels: ["200000000000000001", "200000000000000002"] }));
   const tasks = new TaskManager({ client: new EventEmitter(), store, botId: () => "bot", taskCtx: async (_row, from) => from ?? {} });
   const env: BuiltinEnv = {
     store,
@@ -137,8 +138,8 @@ test("orders lists saved orders; only the monarch may forget one", async () => {
 
 test("the monarch blocks and unblocks channels; everyone may list them; decrees starting with 'block' still reach Claude", async () => {
   const { store, env, run } = setup();
-  expect(store.blockedChannels().map((r) => r.channel_id)).toEqual(["1494015869431451728", "1545429716436262983"]); // the defaults
-  expect(await run("blocked", COURTIER)).toContain("<#1494015869431451728>");
+  expect(store.blockedChannels().map((r) => r.channel_id)).toEqual(["200000000000000001", "200000000000000002"]); // the defaults
+  expect(await run("blocked", COURTIER)).toContain("<#200000000000000001>");
 
   expect(await run("block #staff", COURTIER)).toBe("Only the monarch may do that.");
   expect(await run("unblock #staff", COURTIER)).toBe("Only the monarch may do that.");
@@ -148,9 +149,9 @@ test("the monarch blocks and unblocks channels; everyone may list them; decrees 
   expect(await run("block #nowhere")).toBe("I can't find a channel called #nowhere.");
   expect(await run("blocked channels")).toContain("<#100000000000000001> (#general)");
 
-  expect(await run("unblock 1494015869431451728")).toBe("Unblocked <#1494015869431451728>.");
-  expect(await run("unblock 1494015869431451728")).toBe("<#1494015869431451728> wasn't blocked.");
-  expect(store.blockedChannelIds()).toEqual(new Set(["1545429716436262983", "100000000000000002", "100000000000000001"]));
+  expect(await run("unblock 200000000000000001")).toBe("Unblocked <#200000000000000001>.");
+  expect(await run("unblock 200000000000000001")).toBe("<#200000000000000001> wasn't blocked.");
+  expect(store.blockedChannelIds()).toEqual(new Set(["200000000000000002", "100000000000000002", "100000000000000001"]));
 
   for (const decree of ["block Z from posting in general", "block everyone from #memes for an hour"]) {
     expect(await handleBuiltin(decree, env)).toBeNull();

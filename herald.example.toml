@@ -1,0 +1,27 @@
+# Herald's settings. Copy this file to herald.toml (which git ignores) and fill in monarch_id.
+# Secrets don't go here: DISCORD_TOKEN and ANTHROPIC_API_KEY stay in .env.
+
+# Your Discord user id (Developer Mode → right-click yourself → Copy User ID). Required.
+monarch_id = ""
+
+# Model and effort used for decrees and ctx.ai. Effort: low, medium, high, xhigh or max.
+model = "claude-opus-5-5"
+effort = "medium"
+
+# The server DM decrees act on. Only needed if Herald is in more than one server.
+guild_id = ""
+
+# SQLite file and your own system prompt (relative paths resolve from the project root).
+db = "herald.db"
+prompt = "prompt.md"
+
+# Boot without restoring tasks. HERALD_SAFE_MODE=1 in the environment does the same for one run.
+safe_mode = false
+
+# debug, info, warn or error.
+log_level = "info"
+
+[channels]
+# Channels Herald stays out of from the start (ids). Seeded once into a fresh database;
+# after that, use `@herald block #channel` and `@herald unblock #channel`.
+blocked_by_default = []

@@ -4,6 +4,8 @@ import { migrate, openDb, Store } from "../db/index.ts";
 import { runCode } from "../runtime/sandbox.ts";
 import { invalidOrderName, matchOrder, SUMMARY_ORDER } from "./index.ts";
 
+const SEEDS = { orders: [SUMMARY_ORDER], blockedChannels: [] };
+
 test("order names are one lowercase word and not a built-in", () => {
   expect(invalidOrderName("summary")).toBeNull();
   expect(invalidOrderName("roll-call2")).toBeNull();
@@ -13,7 +15,7 @@ test("order names are one lowercase word and not a built-in", () => {
 });
 
 test("matchOrder splits the name from its arguments", () => {
-  const store = new Store(openDb(":memory:"));
+  const store = new Store(openDb(":memory:", SEEDS));
   const lookup = (n: string) => store.getOrder(n);
   expect(matchOrder("summary", lookup)?.args).toBe("");
   expect(matchOrder("SUMMARY general  6 hours", lookup)).toMatchObject({ order: { name: "summary" }, args: "general  6 hours" });
@@ -22,11 +24,11 @@ test("matchOrder splits the name from its arguments", () => {
 });
 
 test("the summary order is seeded once, and forgetting it sticks", () => {
-  const db = openDb(":memory:");
+  const db = openDb(":memory:", SEEDS);
   const store = new Store(db);
   expect(store.getOrder("summary")?.code).toBe(SUMMARY_ORDER.code);
   expect(store.deleteOrder("summary")).toBe(true);
-  migrate(db);
+  migrate(db, SEEDS);
   expect(store.getOrder("summary")).toBeNull();
 });
 

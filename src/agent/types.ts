@@ -1,8 +1,15 @@
 import type { BetaRunnableTool } from "@anthropic-ai/sdk/lib/tools/BetaRunnableTool";
+import type { Claude } from "../ai/index.ts";
 import type { Requester } from "../court/index.ts";
 import type { Store } from "../db/index.ts";
 import type { HeraldCtx } from "../runtime/ctx.ts";
 import type { TaskManager } from "../runtime/tasks/index.ts";
+
+/** How decrees are sent to Claude: the connection (model and effort) and the full system prompt. */
+export interface AgentSetup {
+  claude: Claude;
+  systemPrompt: string;
+}
 
 /** Everything a decree's tools act on. */
 export interface AgentDeps {

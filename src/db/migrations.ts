@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
-import { SUMMARY_ORDER } from "../orders/summary.ts";
+import { NO_SEEDS, type Seeds } from "./seeds.ts";
 
 /** Each entry upgrades the schema by one version; never edit a shipped entry, append a new one. */
-/** A schema step: SQL to run, or a function for data changes. */
-type Migration = string | ((db: Database) => void);
+/** A schema step: SQL to run, or a function for data changes (given the seeds a fresh database starts with). */
+type Migration = string | ((db: Database, seeds: Seeds) => void);
 
 const MIGRATIONS: Migration[] = [
   `
@@ -68,15 +68,12 @@ const MIGRATIONS: Migration[] = [
     last_used_at INTEGER
   );
   `,
-  // Seed the default "summary" order once; forgetting it later sticks.
-  (db) => {
-    db.query("INSERT OR IGNORE INTO orders (name, description, code, created_at) VALUES (?, ?, ?, ?)").run(
-      SUMMARY_ORDER.name,
-      SUMMARY_ORDER.description,
-      SUMMARY_ORDER.code,
-      Date.now(),
-    );
+  // Seed the default orders once; forgetting one later sticks.
+  (db, seeds) => {
+    const insert = db.query("INSERT OR IGNORE INTO orders (name, description, code, created_at) VALUES (?, ?, ?, ?)");
+    for (const o of seeds.orders) insert.run(o.name, o.description, o.code, Date.now());
   },
+
   `
   CREATE TABLE blocked_channels (
     channel_id TEXT PRIMARY KEY,
@@ -84,31 +81,33 @@ const MIGRATIONS: Migration[] = [
     added_at   INTEGER NOT NULL
   );
   `,
-  // Block the server's serious channels by default, once; unblocking them later sticks.
-  (db) => {
+  // Block the configured channels once; unblocking them later sticks.
+  (db, seeds) => {
     const insert = db.query("INSERT OR IGNORE INTO blocked_channels (channel_id, added_at) VALUES (?, ?)");
-    for (const id of ["1494015869431451728", "1545429716436262983"]) insert.run(id, Date.now());
+    for (const id of seeds.blockedChannels) insert.run(id, Date.now());
   },
+
   `
   ALTER TABLE commands ADD COLUMN message_id TEXT;
   CREATE INDEX commands_message ON commands (message_id);
   `,
 ];
 
-export function openDb(path: string): Database {
+/** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */
+export function openDb(path: string, seeds: Seeds = NO_SEEDS): Database {
   const db = new Database(path, { create: true });
   db.exec("PRAGMA journal_mode = WAL;");
-  migrate(db);
+  migrate(db, seeds);
   return db;
 }
 
-export function migrate(db: Database): void {
+export function migrate(db: Database, seeds: Seeds = NO_SEEDS): void {
   const { user_version } = db.query("PRAGMA user_version").get() as { user_version: number };
   for (let v = user_version; v < MIGRATIONS.length; v++) {
     db.transaction(() => {
       const step = MIGRATIONS[v]!;
       if (typeof step === "string") db.exec(step);
-      else step(db);
+      else step(db, seeds);
       db.exec(`PRAGMA user_version = ${v + 1}`);
     })();
   }

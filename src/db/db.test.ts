@@ -43,15 +43,15 @@ test("commands record code and outcome; custom tables are listed", () => {
   expect(store.customTables()).toEqual(["x_bro"]);
 });
 
-test("the default blocked channels are seeded once; blocking and unblocking persist", () => {
-  const store = new Store(openDb(":memory:"));
-  expect([...store.blockedChannelIds()]).toEqual(["1494015869431451728", "1545429716436262983"]);
+test("the configured blocked channels are seeded once; blocking and unblocking persist", () => {
+  const store = new Store(openDb(":memory:", { orders: [], blockedChannels: ["100000000000000001", "100000000000000002"] }));
+  expect([...store.blockedChannelIds()]).toEqual(["100000000000000001", "100000000000000002"]);
   expect(store.blockChannel("42", "staff")).toBe(true);
   expect(store.blockChannel("42", "staff")).toBe(false);
-  expect(store.unblockChannel("1494015869431451728")).toBe(true);
-  migrate(store.db); // re-running migrations doesn't bring an unblocked default back
+  expect(store.unblockChannel("100000000000000001")).toBe(true);
+  migrate(store.db, { orders: [], blockedChannels: ["100000000000000001"] }); // re-running migrations doesn't bring an unblocked default back
   expect(store.blockedChannels().map((r) => [r.channel_id, r.name])).toEqual([
-    ["1545429716436262983", null],
+    ["100000000000000002", null],
     ["42", "staff"],
   ]);
 });

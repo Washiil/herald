@@ -1,0 +1,50 @@
+import Anthropic from "@anthropic-ai/sdk";
+import type { Effort } from "../config/index.ts";
+import type { UsageCallback } from "./usage.ts";
+
+/** Server-side refusal fallback: a declined request is retried on the model's default fallback. */
+export const FALLBACK = {
+  betas: ["server-side-fallback-2026-07-01"] as Anthropic.Beta.AnthropicBeta[],
+  fallbacks: "default" as const,
+};
+
+export interface AskOptions {
+  system?: string;
+  maxTokens?: number;
+  effort?: Extract<Effort, "low" | "medium" | "high">;
+}
+
+/** The text of a Claude response, with tool calls and other blocks left out. */
+export function textOf(message: { content: Anthropic.Beta.BetaContentBlock[] }): string {
+  return message.content
+    .flatMap((b) => (b.type === "text" ? [b.text] : []))
+    .join("")
+    .trim();
+}
+
+/** Herald's Claude connection: the API client, and the model and effort decrees use. */
+export class Claude {
+  constructor(
+    readonly model: string,
+    readonly effort: Effort,
+    /** Resolves credentials from ANTHROPIC_API_KEY or an `ant auth login` profile. */
+    readonly api: Anthropic = new Anthropic(),
+  ) {}
+
+  /** One plain-text Claude call with no tools. Used by generated code for heckles, summaries, etc. */
+  async ask(prompt: string, opts: AskOptions = {}, onUsage?: UsageCallback): Promise<string> {
+    const response = await this.api.beta.messages.create({
+      ...FALLBACK,
+      model: this.model,
+      max_tokens: opts.maxTokens ?? 4000,
+      output_config: { effort: opts.effort ?? "low" },
+      ...(opts.system ? { system: opts.system } : {}),
+      messages: [{ role: "user", content: prompt }],
+    });
+    onUsage?.(response.model, response.usage);
+    if (response.stop_reason === "refusal") {
+      throw new Error(`Claude declined (${response.stop_details?.category ?? "unknown"})`);
+    }
+    return textOf(response);
+  }
+}

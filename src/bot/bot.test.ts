@@ -22,7 +22,7 @@ function setup() {
   const store = new Store(openDb(":memory:"));
   const guild = { id: "g1", members: { fetch: async () => Promise.reject(new Error("Unknown Member")) } };
   const client = fakeClient([["g1", guild]]);
-  return { store, client, guild, herald: new Herald(client, store, "m") };
+  return { store, client, guild, herald: new Herald({ client, store, monarchId: "m", agent: {} as any }) };
 }
 
 /** A fake message that records reactions, replies and channel sends. */

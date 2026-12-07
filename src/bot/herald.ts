@@ -1,5 +1,5 @@
 import type { Client, Guild, Message } from "discord.js";
-import { config } from "../config/index.ts";
+import type { AgentSetup } from "../agent/index.ts";
 import { acting, channelLineage, type ProtectedMembers, type Requester } from "../court/index.ts";
 import type { Store, TaskRow } from "../db/index.ts";
 import { type ChannelFinder, resolveChannel } from "../discord/channels.ts";
@@ -12,22 +12,38 @@ import { tellUser } from "./notify.ts";
 const HOME_GUILD_LOOKBACK = 50;
 
 /** What a ctx needs beyond Herald's own state. */
-export type CtxRequest = Omit<CtxInput, "client" | "store" | "monarchId" | "tasks">;
+export type CtxRequest = Omit<CtxInput, "client" | "claude" | "store" | "monarchId" | "tasks">;
 
-/** Herald's shared state (client, store, tasks, monarch) and the lookups built on it. */
+export interface HeraldOptions {
+  client: Client;
+  store: Store;
+  monarchId: string;
+  /** The server DM decrees act on, if configured (see homeGuild). */
+  guildId?: string;
+  /** How decrees are sent to Claude. */
+  agent: AgentSetup;
+}
+
+/** Herald's shared state (client, store, tasks, monarch, Claude) and the lookups built on it. */
 export class Herald {
+  readonly client: Client;
+  readonly store: Store;
+  readonly monarchId: string;
+  readonly agent: AgentSetup;
   readonly tasks: TaskManager<HeraldCtx>;
+  private readonly guildId: string | undefined;
 
-  constructor(
-    readonly client: Client,
-    readonly store: Store,
-    readonly monarchId: string,
-  ) {
+  constructor({ client, store, monarchId, guildId, agent }: HeraldOptions) {
+    this.client = client;
+    this.store = store;
+    this.monarchId = monarchId;
+    this.guildId = guildId;
+    this.agent = agent;
     this.tasks = new TaskManager({
       client,
       store,
       botId: () => client.user?.id,
-      taskCtx: async (row, from) => forTask(from ?? (await this.restoreCtx(row)), store, row.id),
+      taskCtx: async (row, from) => forTask(from ?? (await this.restoreCtx(row)), row.id, { claude: agent.claude, store }),
       runAs: (row, fn) => (row.owner_id ? acting.run(this.courtier(row.owner_id), fn) : fn()),
       onFailure: (row, error) => {
         const text = `Task ${row.id} ("${row.description}") was switched off after repeated failures: ${error}`;
@@ -74,7 +90,7 @@ export class Herald {
    */
   homeGuild(): Guild | null {
     const guilds = this.client.guilds.cache;
-    if (config.guildId) return guilds.get(config.guildId) ?? null;
+    if (this.guildId) return guilds.get(this.guildId) ?? null;
     if (guilds.size <= 1) return guilds.first() ?? null;
     for (const c of this.store.recentCommands(HOME_GUILD_LOOKBACK)) {
       const channel = this.client.channels.cache.get(c.channel_id);
@@ -100,7 +116,14 @@ export class Herald {
 
   // --- ctx for generated code ---
   buildCtx(input: CtxRequest): Promise<HeraldCtx> {
-    return buildCtx({ client: this.client, store: this.store, monarchId: this.monarchId, tasks: this.tasks, ...input });
+    return buildCtx({
+      client: this.client,
+      claude: this.agent.claude,
+      store: this.store,
+      monarchId: this.monarchId,
+      tasks: this.tasks,
+      ...input,
+    });
   }
 
   /** Rebuilds a task's ctx at boot, pointing at the channel where it was created. */

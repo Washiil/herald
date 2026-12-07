@@ -1,4 +1,4 @@
-import { formatUsd } from "../ai/pricing.ts";
+import { formatUsd } from "../ai/index.ts";
 import type { Store } from "../db/index.ts";
 import type { Builtin } from "./types.ts";
 

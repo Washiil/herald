@@ -15,7 +15,17 @@ function setup(requester: Requester) {
     ownerOf: (id: string) => (id in owners ? owners[id] : undefined),
     cancel: (id: string) => cancelled.push(id) > 0,
   };
-  const ctx = buildCtx({ client: {} as any, store, monarchId: "m", tasks, requester, guild: null, channel: null, args: "6 hours" });
+  const ctx = buildCtx({
+    client: {} as any,
+    claude: {} as any,
+    store,
+    monarchId: "m",
+    tasks,
+    requester,
+    guild: null,
+    channel: null,
+    args: "6 hours",
+  });
   return { store, cancelled, ctx };
 }
 
