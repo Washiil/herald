@@ -97,6 +97,10 @@ const MIGRATIONS: Migration[] = [
   ALTER TABLE tasks ADD COLUMN guild_id TEXT;
   CREATE INDEX commands_guild ON commands (guild_id, id);
   `,
+  // Who saved each order: a courtier's id, or null for the monarch. Orders from before count as the monarch's.
+  `
+  ALTER TABLE orders ADD COLUMN owner_id TEXT;
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

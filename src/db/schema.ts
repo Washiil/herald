@@ -51,6 +51,8 @@ export interface OrderRow {
   created_at: number;
   uses: number;
   last_used_at: number | null;
+  /** The courtier who saved it, or null if the monarch did. A courtier's order always runs with courtier limits. */
+  owner_id: string | null;
 }
 
 export interface CourtierRow {

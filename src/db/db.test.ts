@@ -86,3 +86,13 @@ test("decrees and tasks are scoped to a server, and older rows can be given one"
   expect([store.getTask("t1")!.guild_id, store.getTask("t2")!.guild_id]).toEqual(["g1", "home"]);
   expect(store.unscopedCommandChannels()).toEqual([]);
 });
+
+test("an order is owned by whoever saved its code last; seeded orders are the monarch's", () => {
+  const store = new Store(openDb(":memory:", { orders: [{ name: "summary", description: "d", code: "c" }], blockedChannels: [] }));
+  expect(store.getOrder("summary")!.owner_id).toBeNull();
+  expect(store.saveOrder({ name: "joke", description: "tell a joke", code: "a", ownerId: "c1" })).toBe(false);
+  expect(store.getOrder("joke")!.owner_id).toBe("c1");
+  store.markOrderUsed("joke");
+  expect(store.saveOrder({ name: "joke", description: "tell a better joke", code: "b" })).toBe(true);
+  expect(store.getOrder("joke")).toMatchObject({ code: "b", owner_id: null, uses: 1 });
+});

@@ -179,16 +179,20 @@ export class Store {
   }
 
   // --- orders ---
-  /** Saves an order, replacing any with the same name. Returns true if it replaced one. */
-  saveOrder(o: { name: string; description: string; code: string }): boolean {
+  /**
+   * Saves an order, replacing any with the same name. Returns true if it replaced one. Whoever saves
+   * the code owns it (`ownerId`: a courtier's id, or null for the monarch), even when replacing.
+   */
+  saveOrder(o: { name: string; description: string; code: string; ownerId?: string | null }): boolean {
     const existed = !!this.getOrder(o.name);
     this.run(
-      `INSERT INTO orders (name, description, code, created_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT(name) DO UPDATE SET description = excluded.description, code = excluded.code`,
+      `INSERT INTO orders (name, description, code, created_at, owner_id) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(name) DO UPDATE SET description = excluded.description, code = excluded.code, owner_id = excluded.owner_id`,
       o.name,
       o.description,
       o.code,
       Date.now(),
+      o.ownerId ?? null,
     );
     return existed;
   }
