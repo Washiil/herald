@@ -59,12 +59,14 @@ function mentionLines(message: Message): string[] {
   return lines;
 }
 
+/** " (courtier <id>'s)" for a courtier's task, "" for the monarch's, as Claude is shown it. */
+export function ownerNote(ownerId: string | null): string {
+  return ownerId ? ` (courtier ${ownerId}'s)` : "";
+}
+
 /** Herald's own state: tasks, orders, the court and what generated code has stored. */
 function stateLines(store: Store, activeTasks: TaskSummary[]): string[] {
-  const task = (t: TaskSummary) => {
-    const owner = store.getTask(t.id)?.owner_id;
-    return `- ${t.id}: ${t.description}${owner ? ` (courtier ${owner}'s)` : ""}`;
-  };
+  const task = (t: TaskSummary) => `- ${t.id}: ${t.description}${ownerNote(t.ownerId)}`;
   return [
     activeTasks.length ? `Active tasks:\n${activeTasks.map(task).join("\n")}` : "Active tasks: none",
     `Saved orders: ${listOr(

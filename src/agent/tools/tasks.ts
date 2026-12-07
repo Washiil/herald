@@ -1,19 +1,11 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { isCourtier, type Requester, taskPermission } from "../../court/index.ts";
+import { isCourtier, taskRefusal } from "../../court/index.ts";
 import { formatResult, type RunResult } from "../../runtime/sandbox.ts";
-import type { TaskManager } from "../../runtime/tasks/index.ts";
 import { errorMessage } from "../../util/errors.ts";
+import { ownerNote } from "../context.ts";
 import type { ToolDef } from "../types.ts";
 import { recordCode } from "./record.ts";
-
-/** Why `requester` may not touch task `id`, or null if they may. */
-function taskRefusal(tasks: TaskManager, id: string, requester: Requester): string | null {
-  const permission = taskPermission(tasks, id, requester);
-  if (permission === "missing") return `No active task with id ${id}.`;
-  if (permission === "not-yours") return `Task ${id} belongs to someone else; a courtier may only touch their own tasks.`;
-  return null;
-}
 
 /** A setup run's console output, as a line to append to a tool's answer. */
 function consoleNote(result: RunResult): string {
@@ -53,7 +45,7 @@ export const readTaskTool: ToolDef = {
         if (refused) return refused;
         const row = store.getTask(id)!;
         return [
-          `Task ${id}: ${row.description}${row.owner_id ? ` (courtier ${row.owner_id}'s)` : ""}`,
+          `Task ${id}: ${row.description}${ownerNote(row.owner_id)}`,
           `task.state: ${row.state}`,
           ...(row.last_error ? [`Last error: ${row.last_error}`] : []),
           `Setup code:\n${row.code}`,

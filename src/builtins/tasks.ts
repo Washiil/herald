@@ -1,21 +1,17 @@
-import { isMonarch, taskPermission } from "../court/index.ts";
-import type { TaskManager } from "../runtime/tasks/index.ts";
+import { isMonarch, taskRefusal } from "../court/index.ts";
+import type { TaskSummary } from "../runtime/tasks/index.ts";
 import { type Builtin, MONARCH_ONLY } from "./types.ts";
 
-/** " (by <@owner>)" for a courtier's task, "" for the monarch's. */
-function ownerSuffix(tasks: TaskManager, id: string): string {
-  const ownerId = tasks.ownerOf(id);
-  return ownerId ? ` (by <@${ownerId}>)` : "";
+/** A task's line in the list: " (by <@owner>)" marks a courtier's. */
+function taskLine(t: TaskSummary): string {
+  return `\`${t.id}\` ${t.description}${t.ownerId ? ` (by <@${t.ownerId}>)` : ""}`;
 }
 
 export const taskBuiltins: Builtin[] = [
   {
     pattern: /^tasks$/i,
     run: (_, { tasks }) => {
-      const lines = [
-        ...tasks.list().map((t) => `\`${t.id}\` ${t.description}${ownerSuffix(tasks, t.id)}`),
-        ...tasks.dormant().map((t) => `\`${t.id}\` ${t.description}${ownerSuffix(tasks, t.id)} *(not running: safe mode)*`),
-      ];
+      const lines = [...tasks.list().map(taskLine), ...tasks.dormant().map((t) => `${taskLine(t)} *(not running: safe mode)*`)];
       return lines.length ? `**Active tasks**\n${lines.join("\n")}` : "No tasks are active.";
     },
   },
@@ -24,9 +20,8 @@ export const taskBuiltins: Builtin[] = [
     run: (m, { tasks, requester }) => {
       const target = m[1]!.toLowerCase();
       if (target === "all") return isMonarch(requester) ? `Cancelled ${tasks.cancelAll()} task(s).` : MONARCH_ONLY;
-      const permission = taskPermission(tasks, target, requester);
-      if (permission === "missing") return `No active task \`${target}\`.`;
-      if (permission === "not-yours") return "That task isn't yours to stop.";
+      const refused = taskRefusal(tasks, target, requester);
+      if (refused) return refused;
       tasks.cancel(target);
       return `Task \`${target}\` cancelled.`;
     },

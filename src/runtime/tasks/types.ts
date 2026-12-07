@@ -6,6 +6,8 @@ import type { RunResult } from "../sandbox.ts";
 export interface TaskSummary {
   id: string;
   description: string;
+  /** The courtier who owns it; null for the monarch's. */
+  ownerId: string | null;
 }
 
 /** The task controls generated code gets as ctx.tasks. */

@@ -234,5 +234,5 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
 }
 
 function summarize(row: TaskRow): TaskSummary {
-  return { id: row.id, description: row.description };
+  return { id: row.id, description: row.description, ownerId: row.owner_id };
 }

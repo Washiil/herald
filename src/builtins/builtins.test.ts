@@ -63,7 +63,9 @@ test("courtiers may stop only their own tasks and not use monarch-only commands"
   const mine = await tasks.create({ description: "mine", code: `task.on("x", () => {})`, commandId: null, ctx: {}, ownerId: "c1" });
   const theirs = await tasks.create({ description: "theirs", code: `task.on("x", () => {})`, commandId: null, ctx: {} });
   expect(await run("tasks", COURTIER)).toContain("(by <@c1>)");
-  expect(await run(`stop ${theirs.id}`, COURTIER)).toBe("That task isn't yours to stop.");
+  expect(await run(`stop ${theirs.id}`, COURTIER)).toBe(
+    `Task ${theirs.id} belongs to someone else; a courtier may only touch their own tasks.`,
+  );
   expect(await run(`stop ${mine.id}`, COURTIER)).toContain("cancelled");
   for (const cmd of ["stop all", "history", "cost", "code", "add z to the court", "remove z from the court"]) {
     expect(await run(cmd, COURTIER)).toBe("Only the monarch may do that.");

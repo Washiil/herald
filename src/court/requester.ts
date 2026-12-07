@@ -44,3 +44,11 @@ export function taskPermission(tasks: TaskOwners, id: string, requester: Request
   if (isCourtier(requester) && owner !== requester.id) return "not-yours";
   return "ok";
 }
+
+/** Why `requester` may not touch task `id` (there's no such active task, or it's someone else's), or null if they may. */
+export function taskRefusal(tasks: TaskOwners, id: string, requester: Requester): string | null {
+  const permission = taskPermission(tasks, id, requester);
+  if (permission === "missing") return `No active task with id ${id}.`;
+  if (permission === "not-yours") return `Task ${id} belongs to someone else; a courtier may only touch their own tasks.`;
+  return null;
+}
