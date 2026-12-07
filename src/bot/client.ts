@@ -1,4 +1,27 @@
-import { Client, GatewayIntentBits, Partials, PresenceUpdateStatus } from "discord.js";
+import { Client, Events, GatewayCloseCodes, GatewayIntentBits, Partials, PresenceUpdateStatus } from "discord.js";
+
+/**
+ * The gateway intents Herald asks for, and what relies on each. Generated code can only see what
+ * these let through, so a missing intent quietly empties a whole kind of event or cache. To give
+ * decrees a new kind of event, add its intent here; privileged ones must also be switched on in the
+ * developer portal (Bot → Privileged Gateway Intents) or login fails.
+ */
+export const INTENTS: { intent: GatewayIntentBits; privileged?: true; for: string }[] = [
+  { intent: GatewayIntentBits.Guilds, for: "servers, channels, roles and threads" },
+  { intent: GatewayIntentBits.GuildMessages, for: "messageCreate and friends in servers" },
+  { intent: GatewayIntentBits.MessageContent, privileged: true, for: "the text of messages (commands, summaries, tallies)" },
+  { intent: GatewayIntentBits.GuildMembers, privileged: true, for: "the member list, joins, leaves and member updates" },
+  { intent: GatewayIntentBits.GuildMessageReactions, for: "reaction events" },
+  { intent: GatewayIntentBits.GuildModeration, for: "ban and audit log events" },
+  { intent: GatewayIntentBits.GuildVoiceStates, for: "voiceStateUpdate and member.voice (who is in which voice channel)" },
+  { intent: GatewayIntentBits.GuildPresences, privileged: true, for: "presenceUpdate and member.presence (online status and activities)" },
+  { intent: GatewayIntentBits.DirectMessages, for: "decrees and built-ins sent by DM" },
+];
+
+/** The names of the privileged intents, for the error shown when the portal hasn't enabled them. */
+export function privilegedIntentNames(): string[] {
+  return INTENTS.filter((i) => i.privileged).map((i) => GatewayIntentBits[i.intent]);
+}
 
 /**
  * The Discord client, with the intents and partials Herald and its generated code rely on.
@@ -6,16 +29,23 @@ import { Client, GatewayIntentBits, Partials, PresenceUpdateStatus } from "disco
  */
 export function createClient(): Client {
   return new Client({
-    intents: [
-      GatewayIntentBits.Guilds,
-      GatewayIntentBits.GuildMessages,
-      GatewayIntentBits.MessageContent,
-      GatewayIntentBits.GuildMembers,
-      GatewayIntentBits.GuildMessageReactions,
-      GatewayIntentBits.GuildModeration,
-      GatewayIntentBits.DirectMessages,
-    ],
+    intents: INTENTS.map((i) => i.intent),
     partials: [Partials.Message, Partials.Reaction, Partials.User, Partials.GuildMember, Partials.Channel],
     presence: { status: PresenceUpdateStatus.Invisible },
+  });
+}
+
+/**
+ * Explains the one login failure that needs the developer portal: Discord closes the connection
+ * (code 4014) when a privileged intent is requested but not switched on, and discord.js just stops.
+ */
+export function explainDisallowedIntents(client: Client): void {
+  client.on(Events.ShardDisconnect, (event) => {
+    if (event.code !== GatewayCloseCodes.DisallowedIntents) return;
+    console.error(
+      `Discord refused Herald's intents. In the developer portal, under Bot → Privileged Gateway Intents, ` +
+        `turn on: ${privilegedIntentNames().join(", ")}. Then start Herald again.`,
+    );
+    process.exit(1);
   });
 }

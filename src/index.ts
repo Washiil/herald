@@ -1,7 +1,7 @@
 import "./env.ts"; // must run before anything reads process.env
 import { Events } from "discord.js";
 import { onReady } from "./bot/boot.ts";
-import { createClient } from "./bot/client.ts";
+import { createClient, explainDisallowedIntents } from "./bot/client.ts";
 import { Herald } from "./bot/herald.ts";
 import { onMessage } from "./bot/router.ts";
 import { config } from "./config.ts";
@@ -27,5 +27,6 @@ client.once(Events.ClientReady, (c) => onReady(herald, c));
 process.on("unhandledRejection", (reason) => console.error("[unhandled rejection]", reason));
 process.on("uncaughtException", (err) => console.error("[uncaught exception]", err));
 client.on(Events.Error, (err) => console.error("[discord client error]", err));
+explainDisallowedIntents(client);
 
 await client.login(config.discordToken());
