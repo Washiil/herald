@@ -1,4 +1,5 @@
 import type { Guild, GuildMember } from "discord.js";
+import { userIdFrom } from "../util/snowflake.ts";
 
 /** Finds members matching a query; best matches first. */
 export type MemberFinder = (query: string) => Promise<GuildMember[]>;
@@ -9,11 +10,6 @@ const SCORE = { exact: 100, prefix: 60, contains: 40 } as const;
 /** Every name a member goes by, lowercased: username, global name, nickname and display name. */
 export function memberNames(m: GuildMember): string[] {
   return [m.user.username, m.user.globalName, m.nickname, m.displayName].filter((n): n is string => !!n).map((n) => n.toLowerCase());
-}
-
-/** A user id from a mention (`<@123>`, `<@!123>`) or a bare snowflake, else null. */
-function idFrom(query: string): string | null {
-  return query.match(/^<@!?(\d+)>$/)?.[1] ?? (/^\d{15,}$/.test(query) ? query : null);
 }
 
 /** How well a member's names match a lowercased query: 0 if not at all. */
@@ -30,7 +26,7 @@ function matchScore(m: GuildMember, q: string): number {
 /** Fuzzy member lookup by id, mention, username, global name or nickname. Best matches first. */
 export async function findMember(guild: Guild, query: string): Promise<GuildMember[]> {
   const q = query.trim().toLowerCase().replace(/^@/, "");
-  const id = idFrom(q);
+  const id = userIdFrom(q);
   if (id) {
     const m = await guild.members.fetch(id).catch(() => null);
     return m ? [m] : [];

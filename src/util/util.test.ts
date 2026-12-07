@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { describeError, errorMessage, formatError } from "./errors.ts";
+import { channelIdFrom, userIdFrom } from "./snowflake.ts";
 import { chunk, listOr, show, truncate } from "./text.ts";
 
 test("chunk splits text and always returns at least one piece", () => {
@@ -25,4 +26,15 @@ test("error helpers handle errors, error codes and non-errors", () => {
   expect(formatError("plain")).toBe("Thrown: plain");
   expect(errorMessage(new Error("boom"))).toBe("boom");
   expect(errorMessage(42)).toBe("42");
+});
+
+test("ids come from mentions of the right kind or bare snowflakes", () => {
+  expect(userIdFrom("<@123456789012345678>")).toBe("123456789012345678");
+  expect(userIdFrom("<@!123456789012345678>")).toBe("123456789012345678");
+  expect(userIdFrom("123456789012345678")).toBe("123456789012345678");
+  expect(userIdFrom("<#123456789012345678>")).toBeNull();
+  expect(userIdFrom("zed")).toBeNull();
+  expect(channelIdFrom("<#123456789012345678>")).toBe("123456789012345678");
+  expect(channelIdFrom("<@123456789012345678>")).toBeNull();
+  expect(channelIdFrom("12345")).toBeNull();
 });
