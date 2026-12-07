@@ -178,3 +178,67 @@ test("events about the bot's own voice state or presence are recognized as its o
   expect(involvesBot([{ id: "bot" }], "bot")).toBe(false); // a plain object with an id isn't a user
   expect(involvesBot([fake(discord.VoiceState, { id: "bot" })], undefined)).toBe(false);
 });
+
+/** A task that counts z's messages into ctx.seen, so tests can tell old code from new. */
+async function counting(manager: TaskManager, ctx: { seen: string[] }) {
+  return manager.create({
+    description: "count z",
+    code: `task.state.count ??= 0; task.on("messageCreate", (m) => { if (m.author.id === "z") { ctx.seen.push("old:" + m.id); task.state.count++; } });`,
+    commandId: null,
+    ctx,
+  });
+}
+
+test("update swaps a task's code and keeps its id, progress and listeners tidy", async () => {
+  const { client, store, manager } = setup();
+  const ctx = { seen: [] as string[] };
+  (manager as any).deps.restoreCtx = async () => ctx;
+  const { id } = await counting(manager, ctx);
+  client.emit("messageCreate", { id: "1", author: { id: "z" } });
+  await tick();
+  store.setTaskStatus(id, "active", "an old error");
+
+  const update = await manager.update(id, {
+    description: "count z and colden",
+    state: { bonus: 10 },
+    code: `task.on("messageCreate", (m) => { if (["z", "colden"].includes(m.author.id)) { ctx.seen.push("new:" + m.id); task.state.count++; } });`,
+  });
+  expect(update).toEqual({ result: expect.objectContaining({ ok: true }), rolledBack: false });
+  client.emit("messageCreate", { id: "2", author: { id: "colden" } });
+  await tick();
+
+  expect(ctx.seen).toEqual(["old:1", "new:2"]);
+  expect(client.listenerCount("messageCreate")).toBe(1);
+  const row = store.getTask(id)!;
+  expect(JSON.parse(row.state)).toEqual({ count: 2, bonus: 10 });
+  expect([row.status, row.description, row.last_error]).toEqual(["active", "count z and colden", null]);
+  expect(row.code).toContain("colden");
+  expect(manager.list()).toEqual([{ id, description: "count z and colden" }]);
+});
+
+test("a failed update puts the previous code and state back, even if it finished the task first", async () => {
+  const { client, store, manager } = setup();
+  const ctx = { seen: [] as string[] };
+  (manager as any).deps.restoreCtx = async () => ctx;
+  const { id } = await counting(manager, ctx);
+  const oldCode = store.getTask(id)!.code;
+
+  const update = await manager.update(id, {
+    state: { count: 99 },
+    code: `task.on("messageCreate", () => {}); task.state.count = -1; task.done(); throw new Error("bad edit");`,
+  });
+  expect(update?.rolledBack).toBe(true);
+  expect(update?.result.error?.message).toBe("bad edit");
+
+  client.emit("messageCreate", { id: "1", author: { id: "z" } });
+  await tick();
+  expect(ctx.seen).toEqual(["old:1"]);
+  expect(client.listenerCount("messageCreate")).toBe(1);
+  const row = store.getTask(id)!;
+  expect([row.status, row.code, JSON.parse(row.state)]).toEqual(["active", oldCode, { count: 1 }]);
+});
+
+test("updating a task that isn't running changes nothing", async () => {
+  const { manager } = setup();
+  expect(await manager.update("nope", { code: "" })).toBeNull();
+});

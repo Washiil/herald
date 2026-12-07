@@ -66,6 +66,10 @@ export class Store {
   activeTasksOf(commandId: number): TaskRow[] {
     return this.all<TaskRow>("SELECT * FROM tasks WHERE status = 'active' AND command_id = ? ORDER BY created_at", commandId);
   }
+  /** Replaces a task's code and description, clearing the last error the old code left. */
+  updateTask(id: string, t: { code: string; description: string }): void {
+    this.run("UPDATE tasks SET code = ?, description = ?, last_error = NULL WHERE id = ?", t.code, t.description, id);
+  }
   saveTaskState(id: string, state: unknown): void {
     this.run("UPDATE tasks SET state = ? WHERE id = ?", JSON.stringify(state ?? {}), id);
   }

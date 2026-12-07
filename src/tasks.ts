@@ -34,6 +34,20 @@ export interface TaskHandle {
   done(): void;
 }
 
+/** A change to a running task: its new setup code, and optionally a new description and state keys. */
+export interface TaskChange {
+  code: string;
+  description?: string;
+  /** Keys to set in task.state before the new setup runs; keys not named keep their values. */
+  state?: Record<string, unknown>;
+}
+
+/** How an update went: the new setup's result, and whether a failed update put the old code back. */
+export interface TaskUpdate {
+  result: RunResult;
+  rolledBack: boolean;
+}
+
 export interface TaskManagerDeps {
   client: Emitter;
   store: Store;
@@ -155,7 +169,53 @@ export class TaskManager implements TaskApi {
     return ids.length;
   }
 
+  /**
+   * Swaps a running task's code, keeping its id, owner and progress, and runs the new setup with the
+   * same ctx a restart would get. If the new setup fails, the previous code and state go back in, so
+   * a bad edit never loses a task. Returns null if no such task is running. Events that arrive while
+   * the swap is underway are missed.
+   */
+  async update(id: string, change: TaskChange): Promise<TaskUpdate | null> {
+    const old = this.running.get(id);
+    if (!old) return null;
+    this.persistState(old);
+    const previous: TaskRow = { ...old.row, state: old.savedState, last_error: this.deps.store.getTask(id)?.last_error ?? null };
+    const next: TaskRow = {
+      ...old.row,
+      code: change.code,
+      description: change.description ?? old.row.description,
+      state: JSON.stringify({ ...(JSON.parse(old.savedState) as object), ...change.state }),
+    };
+    const ctx = await this.deps.restoreCtx(next); // before halting, so a failure here changes nothing
+    this.halt(old);
+
+    const { running, result } = await this.launch(next, ctx);
+    if (result.ok) {
+      this.deps.store.updateTask(id, { code: next.code, description: next.description });
+      this.deps.store.saveTaskState(id, running.handle.state);
+      return { result, rolledBack: false };
+    }
+    // The failed setup may have finished the task or saved state before throwing: put the row back too.
+    this.halt(running);
+    this.deps.store.setTaskStatus(id, "active", previous.last_error);
+    this.deps.store.saveTaskState(id, JSON.parse(previous.state));
+    await this.start(previous, ctx);
+    return { result, rolledBack: true };
+  }
+
+  /** Runs a task's setup code and marks it errored if that fails. */
   private async start(row: TaskRow, ctx: unknown): Promise<RunResult> {
+    const { running, result } = await this.launch(row, ctx);
+    if (!result.ok) {
+      this.stop(running, "error", `setup failed: ${errorLine(result.error!)}`);
+    } else if (!running.stopped) {
+      this.persistState(running);
+    }
+    return result;
+  }
+
+  /** Registers a task as running and runs its setup code, leaving what to do with a failure to the caller. */
+  private async launch(row: TaskRow, ctx: unknown): Promise<{ running: Running; result: RunResult }> {
     const running: Running = {
       row,
       handle: undefined!,
@@ -171,12 +231,7 @@ export class TaskManager implements TaskApi {
 
     const taskCtx = this.deps.prepareCtx ? this.deps.prepareCtx(ctx, row) : ctx;
     const result = await this.runAs(row, () => runCode(row.code, { ctx: taskCtx, task: running.handle, discord }));
-    if (!result.ok) {
-      this.stop(running, "error", `setup failed: ${errorLine(result.error!)}`);
-    } else if (!running.stopped) {
-      this.persistState(running);
-    }
-    return result;
+    return { running, result };
   }
 
   private makeHandle(r: Running): TaskHandle {
@@ -247,15 +302,21 @@ export class TaskManager implements TaskApi {
     }
   }
 
+  /** Ends a task for good, recording why. */
   private stop(r: Running, status: Exclude<TaskStatus, "active">, error: string | null = null): void {
     if (r.stopped) return;
+    this.halt(r);
+    this.persistState(r);
+    this.deps.store.setTaskStatus(r.row.id, status, error);
+  }
+
+  /** Removes a task's listeners and timers and forgets it, without touching its database row. */
+  private halt(r: Running): void {
     r.stopped = true;
     for (const { event, fn } of r.listeners) this.deps.client.off(event, fn);
     for (const t of r.timers) clearTimeout(t);
     for (const i of r.intervals) clearInterval(i);
-    this.persistState(r);
-    this.deps.store.setTaskStatus(r.row.id, status, error);
-    this.running.delete(r.row.id);
+    if (this.running.get(r.row.id) === r) this.running.delete(r.row.id);
   }
 
   private newId(): string {
