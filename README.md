@@ -60,7 +60,7 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 
 Write standing instructions for Herald in `prompt.md` at the project root: tone ("speak like a town crier"), defaults ("summaries are bullet points"), or rules ("never change Colden's nickname"). They're added to the end of the built-in system prompt for every decree. Herald reads the file **once, at startup**, so restart after editing it; the startup log says whether it found any. HTML comments are stripped, so the shipped file (all comments) changes nothing until you write in it.
 
-Your instructions override the built-in defaults on tone and style, and a decree's own words override them. They can't lift the courtier limits or blocked channels, which Herald enforces in code anyway. They shape decrees only: saved orders and tasks already run their own code, and `ctx.ai` calls use whatever prompt the decree's code wrote (Claude writes those with your instructions in mind).
+Your instructions hold for every decree, whoever gives it and whatever it says, and for the code Claude writes for tasks and orders. They override the built-in defaults. They can't lift the courtier limits or blocked channels, which Herald enforces in code anyway. They shape decrees only: saved orders and tasks already run their own code, and `ctx.ai` calls use whatever prompt the decree's code wrote (Claude writes those with your instructions in mind).
 
 ## Talking to Herald by DM
 
