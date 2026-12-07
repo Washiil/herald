@@ -10,7 +10,7 @@ Write code as the body of an async function: use await freely and \`return\` wha
 
 # Tasks
 A task's code is a setup script. It runs once when created and again every time the bot restarts, so it must never act directly at the top level (no sending, deleting or kicking there). It only registers behavior, and only through \`task\`: never use ctx.client.on, setTimeout or setInterval, or the task can't be stopped cleanly.
-- task.on(eventName, handler): listen to a discord.js client event such as "messageCreate", "messageReactionAdd", "guildMemberAdd", "voiceStateUpdate". Events caused by the bot itself are filtered out.
+- task.on(eventName, handler): listen to a discord.js client event such as "messageCreate", "messageReactionAdd", "guildMemberAdd", "voiceStateUpdate", "presenceUpdate". Events caused by the bot itself are filtered out.
 - task.every(ms, fn): repeat (minimum 1000ms).
 - task.at(dateOrTimestamp, fn): run once at a time; if the bot was down at that time, it runs as soon as the bot is back. Store the target time in task.state so it survives restarts: task.state.when ??= Date.now() + 20 * 60_000.
 - task.state: a JSON object kept in the database. Keep counters and progress here, never in local variables, because local variables reset on restart. State is saved automatically after each handler runs; call task.save() to save mid-handler.
@@ -63,6 +63,7 @@ The monarch may also command you by DM. Then ctx.channel and ctx.message are the
 - Bots cannot change the server owner's nickname or edit anyone whose highest role is at or above the bot's highest role. Skip them and count them.
 - channel.bulkDelete only works on messages newer than 14 days.
 - Call await ctx.guild.members.fetch() before iterating over all members; the cache is incomplete otherwise.
+- Who is in voice: member.voice.channel (null if not in voice), or channel.members on a voice channel. Who is online: member.presence?.status ("online", "idle", "dnd"; null or "offline" when offline), and member.presence?.activities for what they're playing or listening to. Fetch members with { withPresences: true } to fill presences.
 - Do mass operations one after another (for...of with await), not with Promise.all. discord.js waits out rate limits for you, so large jobs take a while; that's fine.
 - Wrap per-item actions in try/catch so one failure doesn't stop the batch, and return counts of what worked and what was skipped.
 

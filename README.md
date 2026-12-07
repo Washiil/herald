@@ -31,7 +31,7 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 | Path | Role |
 |---|---|
 | `src/index.ts` | Entry point: wires the client, store and handlers together, then logs in |
-| `src/bot/` | Discord side: client setup (`client.ts`), shared state and lookups (`herald.ts`), message routing (`router.ts`), the decree and order lifecycle (`decrees.ts`), DMs (`notify.ts`), boot-time task restore (`boot.ts`) |
+| `src/bot/` | Discord side: client setup and gateway intents (`client.ts`), shared state and lookups (`herald.ts`), message routing (`router.ts`), the decree and order lifecycle (`decrees.ts`), DMs (`notify.ts`), boot-time task restore (`boot.ts`) |
 | `src/agent/` | Claude: system prompt (`prompt.ts`), context block (`context.ts`), tool-runner loop (`run.ts`), and one module per group of tools (`tools/`) |
 | `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` |
 | `src/court/` | Requesters and permissions (`requester.ts`), the courtier Discord API allowlist (`rest-guard.ts`), keeping courtier limits on their event listeners and collectors (`listener-guard.ts`), SQL checks (`sql-guard.ts`), and blocked channels for everyone (`channel-guard.ts`) |
@@ -50,6 +50,7 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 - **A built-in command**: add a `Builtin` (a pattern, optional `monarchOnly`, and `run`) to the topic module in `src/builtins/`, or a new module listed in `src/builtins/index.ts`. Add its first word to `RESERVED_NAMES` in `src/orders/names.ts`, and mention it in the help text.
 - **A tool for Claude**: add a `ToolDef` in `src/agent/tools/`, list it in `src/agent/tools/index.ts` (set `monarchOnly` if courtiers mustn't have it), and describe it in `src/agent/prompt.ts`.
 - **Something generated code can use**: add it to `HeraldCtx` in `src/ctx.ts` (and restrict it in `restrictForCourtier` if needed), then document it in the system prompt.
+- **A kind of Discord event or cache generated code can see**: add its gateway intent to `INTENTS` in `src/bot/client.ts` (mark it `privileged` if the developer portal has to switch it on), and mention the event in the system prompt.
 - **A courtier power**: add the Discord route to `COURTIER_ALLOWED` (or the member field to `COURTIER_MEMBER_FIELDS`) in `src/court/rest-guard.ts`.
 - **An attachment kind Claude can see**: add an entry to `READERS` in `src/attachments.ts`.
 - **A schema change**: append a migration to `src/db/migrations.ts` (never edit a shipped one), update `src/db/schema.ts`, and add `Store` methods.
@@ -84,7 +85,7 @@ In a server, prefix them with `@herald`; in a DM, type them as-is.
 
 1. **Discord developer portal** (https://discord.com/developers/applications):
    - Create an application, then add a Bot.
-   - Under *Bot*, turn on the **Server Members Intent** and **Message Content Intent**.
+   - Under *Bot*, turn on the **Presence Intent**, **Server Members Intent** and **Message Content Intent**. If one is missing, Herald stops at login and names the ones to turn on. The full list of intents, and what relies on each, is `INTENTS` in `src/bot/client.ts`.
    - Under *OAuth2 → URL Generator*, pick the `bot` scope and the `Administrator` permission, then open the URL to invite Herald.
    - In *Server Settings → Roles*, **drag Herald's role to the top**. Herald can't rename, kick or recolor anyone whose role is above its own.
 2. **Anthropic credentials**: `ant auth login` (or set `ANTHROPIC_API_KEY` in `.env`).
