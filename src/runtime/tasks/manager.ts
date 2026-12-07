@@ -1,8 +1,8 @@
 import * as discord from "discord.js";
-import type { TaskOwners } from "./court/index.ts";
-import type { Store, TaskRow, TaskStatus } from "./db/index.ts";
-import { type RunResult, runCode } from "./sandbox.ts";
-import { describeError, errorLine, formatError } from "./util/errors.ts";
+import type { TaskOwners } from "../../court/index.ts";
+import type { Store, TaskRow, TaskStatus } from "../../db/index.ts";
+import { describeError, errorLine, formatError } from "../../util/errors.ts";
+import { type RunResult, runCode } from "../sandbox.ts";
 
 /** What a task list shows. */
 export interface TaskSummary {

@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { config, type Effort } from "./config.ts";
+import { config, type Effort } from "../config/index.ts";
 import type { UsageCallback } from "./usage.ts";
 
 /** Resolves credentials from ANTHROPIC_API_KEY or an `ant auth login` profile. */

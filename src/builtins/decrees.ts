@@ -1,6 +1,6 @@
+import { formatUsd } from "../ai/pricing.ts";
+import { decreeSnippets, formatSnippets } from "../db/code-log.ts";
 import type { CommandStatus } from "../db/index.ts";
-import { decreeSnippets, formatSnippets } from "../decree-code.ts";
-import { formatUsd } from "../pricing.ts";
 import type { Builtin } from "./types.ts";
 
 /** Code longer than this is sent as a file instead of inline. */

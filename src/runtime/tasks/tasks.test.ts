@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import * as discord from "discord.js";
-import { openDb, Store } from "./db/index.ts";
-import { involvesBot, TaskManager } from "./tasks.ts";
+import { openDb, Store } from "../../db/index.ts";
+import { involvesBot, TaskManager } from "./manager.ts";
 
 function setup(dbStore = new Store(openDb(":memory:"))) {
   const client = new EventEmitter();
@@ -134,7 +134,7 @@ test("dormant tasks (not restored, e.g. safe mode) can be listed and cancelled",
 });
 
 test("a courtier's task runs its setup and handlers as that courtier", async () => {
-  const { acting } = await import("./court/index.ts");
+  const { acting } = await import("../../court/index.ts");
   const client = new EventEmitter();
   const store = new Store(openDb(":memory:"));
   const seen: (string | undefined)[] = [];

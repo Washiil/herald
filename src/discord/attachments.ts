@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Attachment, Message } from "discord.js";
-import { errorMessage } from "./util/errors.ts";
+import { errorMessage } from "../util/errors.ts";
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 type ImageType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";

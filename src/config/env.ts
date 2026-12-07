@@ -23,7 +23,7 @@ export function parseEnv(text: string): Record<string, string> {
  * Variables already set in the real environment win. Empty values count as unset, so a blank
  * `ANTHROPIC_API_KEY=` doesn't hide an `ant auth login` profile.
  */
-export function loadEnv(path = join(import.meta.dir, "..", ".env")): void {
+export function loadEnv(path = join(import.meta.dir, "../..", ".env")): void {
   if (!existsSync(path)) return;
   for (const [key, value] of Object.entries(parseEnv(readFileSync(path, "utf8")))) {
     if (value === "") {

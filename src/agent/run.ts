@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { anthropic, FALLBACK, textOf } from "../ai.ts";
-import { config } from "../config.ts";
+import { anthropic, FALLBACK, textOf } from "../ai/ask.ts";
+import { usageRecorder } from "../ai/usage.ts";
+import { config } from "../config/index.ts";
 import { isMonarch } from "../court/index.ts";
-import { usageRecorder } from "../usage.ts";
 import { SYSTEM_PROMPT } from "./prompt.ts";
 import { buildTools } from "./tools/index.ts";
 import type { AgentDeps, AgentResult } from "./types.ts";

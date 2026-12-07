@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Collection } from "discord.js";
 import { migrate, openDb, Store } from "../db/index.ts";
-import { runCode } from "../sandbox.ts";
+import { runCode } from "../runtime/sandbox.ts";
 import { invalidOrderName, matchOrder, SUMMARY_ORDER } from "./index.ts";
 
 test("order names are one lowercase word and not a built-in", () => {

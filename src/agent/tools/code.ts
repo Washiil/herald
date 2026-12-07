@@ -1,7 +1,7 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as discord from "discord.js";
 import { z } from "zod";
-import { formatResult, runCode } from "../../sandbox.ts";
+import { formatResult, runCode } from "../../runtime/sandbox.ts";
 import type { ToolDef } from "../types.ts";
 import { recordCode } from "./record.ts";
 

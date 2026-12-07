@@ -1,12 +1,12 @@
-import "./env.ts"; // must run before anything reads process.env
+import "./config/env.ts"; // must run before anything reads process.env
 import { Events } from "discord.js";
 import { onReady } from "./bot/boot.ts";
-import { createClient, explainDisallowedIntents } from "./bot/client.ts";
 import { Herald } from "./bot/herald.ts";
 import { onMessage } from "./bot/router.ts";
-import { config } from "./config.ts";
+import { config } from "./config/index.ts";
 import { installChannelBlockGuard, installListenerGuard, installRestGuard } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
+import { createClient, explainDisallowedIntents } from "./discord/client.ts";
 
 const client = createClient();
 const monarchId = config.monarchId(); // fail fast, before touching the database

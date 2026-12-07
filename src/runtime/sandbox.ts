@@ -1,5 +1,5 @@
-import { describeError, type ErrorInfo, errorLine } from "./util/errors.ts";
-import { show, truncate } from "./util/text.ts";
+import { describeError, type ErrorInfo, errorLine } from "../util/errors.ts";
+import { show, truncate } from "../util/text.ts";
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (
   ...args: string[]

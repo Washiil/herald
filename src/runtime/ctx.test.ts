@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { CourtierForbiddenError, type Requester } from "./court/index.ts";
+import { CourtierForbiddenError, type Requester } from "../court/index.ts";
+import { openDb, Store } from "../db/index.ts";
 import { buildCtx } from "./ctx.ts";
-import { openDb, Store } from "./db/index.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };

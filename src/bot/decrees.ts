@@ -1,11 +1,11 @@
 import type { Message } from "discord.js";
 import * as discord from "discord.js";
 import { type AgentResult, describeContext, runAgent } from "../agent/index.ts";
-import { collectAttachments } from "../attachments.ts";
 import { acting, type Requester } from "../court/index.ts";
 import type { OrderRow } from "../db/index.ts";
+import { collectAttachments } from "../discord/attachments.ts";
 import { ORDER_TIMEOUT_MS } from "../orders/index.ts";
-import { runCode } from "../sandbox.ts";
+import { runCode } from "../runtime/sandbox.ts";
 import { errorLine, errorMessage } from "../util/errors.ts";
 import { repliedDecree } from "./follow-up.ts";
 import type { Herald } from "./herald.ts";

@@ -1,4 +1,4 @@
-import { config } from "../config.ts";
+import { config } from "../config/index.ts";
 import { readMonarchPrompt, withMonarchPrompt } from "./monarch-prompt.ts";
 
 /** How Herald works, what generated code can use, and the rules it must follow. */

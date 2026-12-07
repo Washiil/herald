@@ -1,5 +1,5 @@
 import { isMonarch, taskPermission } from "../court/index.ts";
-import type { TaskManager } from "../tasks.ts";
+import type { TaskManager } from "../runtime/tasks/manager.ts";
 import { type Builtin, MONARCH_ONLY } from "./types.ts";
 
 /** " (by <@owner>)" for a courtier's task, "" for the monarch's. */

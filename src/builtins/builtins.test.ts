@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
-import { TaskManager } from "../tasks.ts";
+import { TaskManager } from "../runtime/tasks/manager.ts";
 import { type BuiltinEnv, handleBuiltin } from "./index.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };

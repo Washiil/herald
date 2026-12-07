@@ -1,11 +1,11 @@
 import type { Client, Guild, Message } from "discord.js";
-import { config } from "../config.ts";
+import { config } from "../config/index.ts";
 import { acting, channelLineage, type ProtectedMembers, type Requester } from "../court/index.ts";
-import { buildCtx, type CtxInput, forTask, type HeraldCtx } from "../ctx.ts";
 import type { Store, TaskRow } from "../db/index.ts";
 import { type ChannelFinder, resolveChannel } from "../discord/channels.ts";
 import { type MemberFinder, memberFinder } from "../discord/members.ts";
-import { TaskManager } from "../tasks.ts";
+import { buildCtx, type CtxInput, forTask, type HeraldCtx } from "../runtime/ctx.ts";
+import { TaskManager } from "../runtime/tasks/manager.ts";
 import { tellUser } from "./notify.ts";
 
 /** How far back to look for the server of the most recent in-server decree. */

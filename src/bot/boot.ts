@@ -1,6 +1,6 @@
 import type { Client } from "discord.js";
 import { MONARCH_PROMPT } from "../agent/index.ts";
-import { config } from "../config.ts";
+import { config } from "../config/index.ts";
 import type { Herald } from "./herald.ts";
 
 /** On login: restore persistent tasks (unless in safe mode) and tell the monarch about any that failed. */

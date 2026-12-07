@@ -1,5 +1,5 @@
+import { formatUsd } from "../ai/pricing.ts";
 import type { Store } from "../db/index.ts";
-import { formatUsd } from "../pricing.ts";
 import type { Builtin } from "./types.ts";
 
 const DAY_MS = 86_400_000;

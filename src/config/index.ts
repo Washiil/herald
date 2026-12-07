@@ -2,7 +2,7 @@ import "./env.ts";
 import { resolve } from "node:path";
 
 /** The herald/ directory, so relative paths don't depend on where the bot is started. */
-const ROOT = resolve(import.meta.dir, "..");
+const ROOT = resolve(import.meta.dir, "../..");
 
 function required(name: string): string {
   const value = process.env[name];

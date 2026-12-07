@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { Requester } from "../../court/index.ts";
 import { openDb, Store } from "../../db/index.ts";
-import { TaskManager } from "../../tasks.ts";
+import { TaskManager } from "../../runtime/tasks/manager.ts";
 import type { AgentDeps } from "../types.ts";
 import { buildTools } from "./index.ts";
 
