@@ -33,7 +33,7 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 |---|---|
 | `src/index.ts` | Entry point: wires the client, store and handlers together, then logs in |
 | `src/bot/` | Discord side: client setup and gateway intents (`client.ts`), shared state and lookups (`herald.ts`), message routing (`router.ts`), the decree and order lifecycle (`decrees.ts`), which decree a reply follows up on (`follow-up.ts`), failure reports (`reports.ts`), DMs (`notify.ts`), boot-time task restore (`boot.ts`) |
-| `src/agent/` | Claude: system prompt (`prompt.ts`), context block (`context.ts`), tool-runner loop (`run.ts`), and one module per group of tools (`tools/`) |
+| `src/agent/` | Claude: system prompt (`prompt.ts`) plus yours from `prompt.md` (`monarch-prompt.ts`), context block (`context.ts`), tool-runner loop (`run.ts`), and one module per group of tools (`tools/`) |
 | `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` |
 | `src/court/` | Requesters and permissions (`requester.ts`), the courtier Discord API allowlist (`rest-guard.ts`), keeping courtier limits on their event listeners and collectors (`listener-guard.ts`), SQL checks (`sql-guard.ts`), and blocked channels for everyone (`channel-guard.ts`) |
 | `src/orders/` | Order names and casting (`names.ts`), plus the built-in `summary` order (`summary.ts`) |
@@ -55,6 +55,12 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 - **A courtier power**: add the Discord route to `COURTIER_ALLOWED` (or the member field to `COURTIER_MEMBER_FIELDS`) in `src/court/rest-guard.ts`.
 - **An attachment kind Claude can see**: add an entry to `READERS` in `src/attachments.ts`.
 - **A schema change**: append a migration to `src/db/migrations.ts` (never edit a shipped one), update `src/db/schema.ts`, and add `Store` methods.
+
+## Your own system prompt
+
+Write standing instructions for Herald in `prompt.md` at the project root: tone ("speak like a town crier"), defaults ("summaries are bullet points"), or rules ("never change Colden's nickname"). They're added to the end of the built-in system prompt for every decree. Herald reads the file **once, at startup**, so restart after editing it; the startup log says whether it found any. HTML comments are stripped, so the shipped file (all comments) changes nothing until you write in it.
+
+Your instructions override the built-in defaults on tone and style, and a decree's own words override them. They can't lift the courtier limits or blocked channels, which Herald enforces in code anyway. They shape decrees only: saved orders and tasks already run their own code, and `ctx.ai` calls use whatever prompt the decree's code wrote (Claude writes those with your instructions in mind).
 
 ## Talking to Herald by DM
 
@@ -106,6 +112,7 @@ Optional settings in `.env`:
 | `HERALD_EFFORT` | `medium` | Use `high` for smarter, slower decrees |
 | `HERALD_GUILD_ID` | *(auto)* | Server that DM decrees act on; only needed if Herald is in more than one |
 | `HERALD_DB` | `herald.db` | SQLite file path (relative paths resolve from the project root) |
+| `HERALD_PROMPT` | `prompt.md` | Your own system prompt (relative paths resolve from the project root) |
 | `HERALD_SAFE_MODE` | `0` | Set to `1` to boot without restoring tasks |
 
 Herald only makes outbound connections, so it needs no open port. Allow DMs from server members (or from Herald) so failure reports reach you; they're also kept in `@herald history`.
