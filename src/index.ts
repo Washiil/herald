@@ -10,6 +10,7 @@ import { installChannelBlockGuard, installListenerGuard, installRestGuard } from
 import { openDb, Store } from "./db/index.ts";
 import { createClient, explainDisallowedIntents } from "./discord/client.ts";
 import { SUMMARY_ORDER } from "./orders/index.ts";
+import { errorMessage } from "./util/errors.ts";
 import { log, setLogLevel } from "./util/log.ts";
 
 function configOrExit() {
@@ -63,4 +64,10 @@ explainDisallowedIntents(client);
 // Ctrl-C or a service stop pauses tasks (they resume on the next start) and closes the database.
 exitOnSignals(herald);
 
-await client.login(config.discordToken);
+try {
+  await client.login(config.discordToken);
+} catch (err) {
+  log.error(`Could not log in to Discord (check DISCORD_TOKEN in .env): ${errorMessage(err)}`);
+  store.db.close();
+  process.exit(1);
+}
