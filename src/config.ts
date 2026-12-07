@@ -18,6 +18,8 @@ export const config = {
   model: process.env.HERALD_MODEL || "claude-opus-5-5",
   effort: (process.env.HERALD_EFFORT || "medium") as Effort,
   dbPath: resolve(ROOT, process.env.HERALD_DB || "herald.db"),
+  /** The monarch's own system prompt, read once at startup. */
+  promptPath: resolve(ROOT, process.env.HERALD_PROMPT || "prompt.md"),
   safeMode: process.env.HERALD_SAFE_MODE === "1",
   /** The server that DM decrees act on. Optional when Herald is in a single server. */
   guildId: process.env.HERALD_GUILD_ID || undefined,
