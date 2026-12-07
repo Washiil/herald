@@ -2,7 +2,7 @@ import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { isCourtier, type Requester, taskPermission } from "../../court/index.ts";
 import { formatResult, type RunResult } from "../../runtime/sandbox.ts";
-import type { TaskManager } from "../../runtime/tasks/manager.ts";
+import type { TaskManager } from "../../runtime/tasks/index.ts";
 import { errorMessage } from "../../util/errors.ts";
 import type { ToolDef } from "../types.ts";
 import { recordCode } from "./record.ts";

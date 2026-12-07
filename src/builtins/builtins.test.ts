@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
-import { TaskManager } from "../runtime/tasks/manager.ts";
+import { TaskManager } from "../runtime/tasks/index.ts";
 import { type BuiltinEnv, handleBuiltin } from "./index.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
@@ -16,7 +16,7 @@ function member(id: string, username: string, displayName = username, bot = fals
 
 function setup(requester: Requester = MONARCH, members: any[] = []) {
   const store = new Store(openDb(":memory:"));
-  const tasks = new TaskManager({ client: new EventEmitter(), store, botId: () => "bot", restoreCtx: async () => ({}) });
+  const tasks = new TaskManager({ client: new EventEmitter(), store, botId: () => "bot", taskCtx: async (_row, from) => from ?? {} });
   const env: BuiltinEnv = {
     store,
     tasks,

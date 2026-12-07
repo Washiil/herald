@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import * as discord from "discord.js";
 import { openDb, Store } from "../../db/index.ts";
-import { involvesBot, TaskManager } from "./manager.ts";
+import { involvesBot, TaskManager } from "./index.ts";
 
 function setup(dbStore = new Store(openDb(":memory:"))) {
   const client = new EventEmitter();
@@ -11,7 +11,7 @@ function setup(dbStore = new Store(openDb(":memory:"))) {
     client,
     store: dbStore,
     botId: () => "bot",
-    restoreCtx: async () => ({ restored: true }),
+    taskCtx: async (_row, from) => from ?? { restored: true },
     onFailure: (_row, err) => failures.push(err),
   });
   return { client, store: dbStore, manager, failures };
@@ -63,7 +63,7 @@ test("restoring after a restart continues from saved state", async () => {
   // "Restart": a new manager and client over the same database.
   const ctx2 = { deleted: [] as string[] };
   const second = setup(first.store);
-  (second.manager as any).deps.restoreCtx = async () => ctx2;
+  (second.manager as any).deps.taskCtx = async (_row: unknown, from?: unknown) => from ?? ctx2;
   const { restored, failed } = await second.manager.restoreAll();
   expect(restored).toBe(1);
   expect(failed).toEqual([]);
@@ -142,7 +142,7 @@ test("a courtier's task runs its setup and handlers as that courtier", async () 
     client,
     store,
     botId: () => "bot",
-    restoreCtx: async () => ({}),
+    taskCtx: async (_row, from) => from ?? {},
     runAs: (row, fn) => (row.owner_id ? acting.run({ id: row.owner_id, role: "courtier", name: "c" }, fn) : fn()),
   });
   const ctx = { seen, who: () => acting.getStore()?.id };
@@ -197,7 +197,7 @@ async function counting(manager: TaskManager, ctx: { seen: string[] }) {
 test("update swaps a task's code and keeps its id, progress and listeners tidy", async () => {
   const { client, store, manager } = setup();
   const ctx = { seen: [] as string[] };
-  (manager as any).deps.restoreCtx = async () => ctx;
+  (manager as any).deps.taskCtx = async (_row: unknown, from?: unknown) => from ?? ctx;
   const { id } = await counting(manager, ctx);
   client.emit("messageCreate", { id: "1", author: { id: "z" } });
   await tick();
@@ -224,7 +224,7 @@ test("update swaps a task's code and keeps its id, progress and listeners tidy",
 test("a failed update puts the previous code and state back, even if it finished the task first", async () => {
   const { client, store, manager } = setup();
   const ctx = { seen: [] as string[] };
-  (manager as any).deps.restoreCtx = async () => ctx;
+  (manager as any).deps.taskCtx = async (_row: unknown, from?: unknown) => from ?? ctx;
   const { id } = await counting(manager, ctx);
   const oldCode = store.getTask(id)!.code;
 
@@ -246,4 +246,18 @@ test("a failed update puts the previous code and state back, even if it finished
 test("updating a task that isn't running changes nothing", async () => {
   const { manager } = setup();
   expect(await manager.update("nope", { code: "" })).toBeNull();
+});
+
+test("pauseAll stops tasks but keeps them active with their state, so a restart restores them", async () => {
+  const { client, store, manager } = setup();
+  const ctx = { deleted: [] as string[] };
+  const { id } = await manager.create({ description: "countdown", code: COUNTDOWN, commandId: null, ctx });
+  client.emit("messageCreate", { id: "1", author: { id: "z" } });
+  await tick();
+
+  expect(manager.pauseAll()).toBe(1);
+  expect(manager.list()).toEqual([]);
+  expect(client.listenerCount("messageCreate")).toBe(0);
+  expect(store.getTask(id)!.status).toBe("active");
+  expect(JSON.parse(store.getTask(id)!.state)).toEqual({ left: 2 });
 });

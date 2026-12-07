@@ -7,7 +7,7 @@ import { CourtierForbiddenError, courtierDb, isCourtier, type Requester, taskPer
 import type { Store } from "../db/index.ts";
 import { type MemberFinder, memberFinder } from "../discord/members.ts";
 import { fetchMessages } from "../discord/messages.ts";
-import type { TaskApi } from "./tasks/manager.ts";
+import type { TaskApi } from "./tasks/index.ts";
 
 /** Everything generated code can reach, passed in as `ctx`. */
 export interface HeraldCtx {

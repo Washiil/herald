@@ -2,7 +2,7 @@ import type { Requester } from "../court/index.ts";
 import type { Store } from "../db/index.ts";
 import type { ChannelFinder } from "../discord/channels.ts";
 import type { MemberFinder } from "../discord/members.ts";
-import type { TaskManager } from "../runtime/tasks/manager.ts";
+import type { TaskManager } from "../runtime/tasks/index.ts";
 
 export interface BuiltinReply {
   text: string;

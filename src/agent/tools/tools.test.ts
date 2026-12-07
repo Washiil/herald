@@ -2,19 +2,25 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { Requester } from "../../court/index.ts";
 import { openDb, Store } from "../../db/index.ts";
-import { TaskManager } from "../../runtime/tasks/manager.ts";
+import { TaskManager } from "../../runtime/tasks/index.ts";
 import type { AgentDeps } from "../types.ts";
 import { buildTools } from "./index.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COLDEN: Requester = { id: "c1", role: "courtier", name: "Colden" };
+const NO_CTX = {} as AgentDeps["ctx"];
 
 function setup() {
   const store = new Store(openDb(":memory:"));
   const client = new EventEmitter();
-  const tasks = new TaskManager({ client, store, botId: () => "bot", restoreCtx: async () => ({}) });
+  const tasks = new TaskManager<AgentDeps["ctx"]>({
+    client,
+    store,
+    botId: () => "bot",
+    taskCtx: async (_row, from) => from ?? NO_CTX,
+  });
   const deps = (requester: Requester): AgentDeps => ({
-    ctx: {} as AgentDeps["ctx"],
+    ctx: NO_CTX,
     requester,
     store,
     tasks,
@@ -42,7 +48,7 @@ test("update_task swaps the code and says so; read_task shows the new code and k
     description: "bell",
     code: `task.state.left = 3; task.on("messageCreate", () => {});`,
     commandId: null,
-    ctx: {},
+    ctx: NO_CTX,
   });
 
   const updated = await call(MONARCH, "update_task", {
@@ -66,14 +72,14 @@ test("a courtier may read and update only their own tasks", async () => {
     description: "mine",
     code: `task.on("messageCreate", () => {});`,
     commandId: null,
-    ctx: {},
+    ctx: NO_CTX,
     ownerId: "c1",
   });
   const theirs = await tasks.create({
     description: "the monarch's",
     code: `task.on("messageCreate", () => {});`,
     commandId: null,
-    ctx: {},
+    ctx: NO_CTX,
   });
 
   const refusal = `Task ${theirs.id} belongs to someone else; a courtier may only touch their own tasks.`;

@@ -5,7 +5,7 @@ import type { Store, TaskRow } from "../db/index.ts";
 import { type ChannelFinder, resolveChannel } from "../discord/channels.ts";
 import { type MemberFinder, memberFinder } from "../discord/members.ts";
 import { buildCtx, type CtxInput, forTask, type HeraldCtx } from "../runtime/ctx.ts";
-import { TaskManager } from "../runtime/tasks/manager.ts";
+import { TaskManager } from "../runtime/tasks/index.ts";
 import { tellUser } from "./notify.ts";
 
 /** How far back to look for the server of the most recent in-server decree. */
@@ -16,7 +16,7 @@ export type CtxRequest = Omit<CtxInput, "client" | "store" | "monarchId" | "task
 
 /** Herald's shared state (client, store, tasks, monarch) and the lookups built on it. */
 export class Herald {
-  readonly tasks: TaskManager;
+  readonly tasks: TaskManager<HeraldCtx>;
 
   constructor(
     readonly client: Client,
@@ -27,8 +27,7 @@ export class Herald {
       client,
       store,
       botId: () => client.user?.id,
-      restoreCtx: (row) => this.restoreCtx(row),
-      prepareCtx: (ctx, row) => forTask(ctx as HeraldCtx, store, row.id),
+      taskCtx: async (row, from) => forTask(from ?? (await this.restoreCtx(row)), store, row.id),
       runAs: (row, fn) => (row.owner_id ? acting.run(this.courtier(row.owner_id), fn) : fn()),
       onFailure: (row, error) => {
         const text = `Task ${row.id} ("${row.description}") was switched off after repeated failures: ${error}`;

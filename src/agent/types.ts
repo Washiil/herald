@@ -2,14 +2,14 @@ import type { BetaRunnableTool } from "@anthropic-ai/sdk/lib/tools/BetaRunnableT
 import type { Requester } from "../court/index.ts";
 import type { Store } from "../db/index.ts";
 import type { HeraldCtx } from "../runtime/ctx.ts";
-import type { TaskManager } from "../runtime/tasks/manager.ts";
+import type { TaskManager } from "../runtime/tasks/index.ts";
 
 /** Everything a decree's tools act on. */
 export interface AgentDeps {
   ctx: HeraldCtx;
   requester: Requester;
   store: Store;
-  tasks: TaskManager;
+  tasks: TaskManager<HeraldCtx>;
   commandId: number;
 }
 
