@@ -52,6 +52,7 @@ Each layer only imports the ones before it: `util` → `config` → `db` → `ai
 - **A tool for Claude**: add a `ToolDef` in `src/agent/tools/`, list it in `src/agent/tools/index.ts` (set `monarchOnly` if courtiers mustn't have it), and describe it in `src/agent/prompt.ts`.
 - **Something generated code can use**: add it to `HeraldCtx` in `src/runtime/ctx.ts` (and restrict it in `restrictForCourtier` if needed), then document it in the system prompt.
 - **A kind of Discord event or cache generated code can see**: add its gateway intent to `INTENTS` in `src/discord/client.ts` (mark it `privileged` if the developer portal has to switch it on), and mention the event in the system prompt.
+- **A blocked code pattern**: add a rule to `BLOCKED_CODE` in `src/court/code-guard.ts` (it applies to every decree, task and order).
 - **A courtier power**: add the Discord route to `COURTIER_ALLOWED` (or the member field to `COURTIER_MEMBER_FIELDS`) in `src/court/rest-guard.ts`.
 - **An attachment kind Claude can see**: add an entry to `READERS` in `src/discord/attachments.ts`.
 - **A schema change**: append a migration to `src/db/migrations.ts` (never edit a shipped one), update `src/db/schema.ts`, and add `Store` methods. Rows a fresh database should start with go in `Seeds` (`src/db/seeds.ts`), filled in by `index.ts`.
@@ -143,5 +144,6 @@ bun run format      # apply Biome formatting and safe lint fixes
 - Cost figures are estimates from token counts and a built-in price table (`src/ai/pricing.ts`; an unknown model is priced as Opus 5.5, with a warning in the log). Your Anthropic Console is the source of truth.
 - Decrees run immediately, with no confirmation. "Rename everyone" really renames everyone.
 - The blocked-channel guard is the same kind of in-process check: it covers discord.js's REST calls and gateway events, but discord.js still caches the messages it receives from those channels, and generated code determined to get around it (through that cache or an existing webhook) could. Treat it as keeping Herald out of a channel, not as a security boundary.
+- Code blocklist: before any decree, task or order runs, its code is checked against a list of patterns (`src/court/code-guard.ts`): the bot token, Herald's secret names, `process`, `globalThis`, `Bun`, `require`, `import()`, `eval`, `Function` and `.constructor`. It applies to everyone, the monarch included, and catches Claude being talked into leaking the token. Deliberately obfuscated code can still get past a pattern, so it narrows the risk rather than removing it.
 - Prompt injection: when Herald reads other people's messages (for example to summarize them), their text could try to steer it. The system prompt treats that text as data, and `ctx.ai` has no tools, but stay alert.
 - A task that hangs the process at boot hangs every restart. Start with `HERALD_SAFE_MODE=1`, then `@herald stop <id>`.
