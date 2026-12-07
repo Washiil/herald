@@ -84,7 +84,7 @@ DM decrees act on `guild_id` from `herald.toml` if set. Otherwise they act on th
 | `block #channel` / `unblock #channel` | monarch | block or unblock a channel or category (a #mention, an id, or `channel <name>`) |
 | `court` | everyone | list the courtiers |
 | `add <name> to the court` / `remove <name> from the court` | monarch | manage the court (a mention, username or display name) |
-| `orders` | everyone | list saved orders and which courtier made each |
+| `orders` | everyone | list saved orders, most cast first, with which courtier made each and when it was last cast |
 | `forget order <name>` / `remove the <name> order` | everyone | delete an order (courtiers: only their own) |
 | `code [# or task id or order name]` | monarch | show the code a decree ran, or the code a task or order runs now (default: the latest decree) |
 | `history` | monarch | this server's last 10 decrees, who gave them, and their cost |

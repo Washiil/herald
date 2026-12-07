@@ -177,9 +177,15 @@ test("orders lists saved orders and who made them", async () => {
   store.saveOrder({ name: "rollcall", description: "Ping everyone online", code: "" });
   store.saveOrder({ name: "joke", description: "Tell a joke", code: "", ownerId: "c1" });
   store.markOrderUsed("rollcall");
-  const list = await run("orders");
-  expect(list).toContain("`rollcall` Ping everyone online · cast 1×");
-  expect(list).toContain("`joke` Tell a joke · by <@c1>");
+  store.markOrderUsed("rollcall");
+  store.markOrderUsed("joke");
+  const list = (await run("orders"))!;
+  expect(list).toContain("`rollcall` Ping everyone online · cast 2×, last <t:");
+  expect(list).toContain("`joke` Tell a joke · by <@c1> · cast 1×");
+  expect(list).toContain("`summary`");
+  expect(list).toContain("never cast");
+  expect(list.indexOf("rollcall")).toBeLessThan(list.indexOf("joke")); // most cast first
+  expect(list.indexOf("joke")).toBeLessThan(list.indexOf("`summary`"));
 });
 
 test("an order can be forgotten in several phrasings; a courtier only their own", async () => {

@@ -1,3 +1,4 @@
+import type { OrderRow } from "../db/index.ts";
 import { forgetOrder } from "../orders/index.ts";
 import type { Builtin } from "./types.ts";
 
@@ -7,14 +8,20 @@ const NAME = "[`'\"]?([\\w-]+)[`'\"]?";
 export const orderBuiltins: Builtin[] = [
   {
     words: ["orders"],
-    usage: "`orders`: list saved orders and who made them",
+    usage: "`orders`: list saved orders, who made them and how often they're cast",
     pattern: /^orders$/i,
     run: (_, { store }) => {
       const list = store.orders();
       if (!list.length)
         return 'No orders yet. Anyone in the court can make one: "make an order called roll-call that pings everyone online".';
-      const by = (ownerId: string | null) => (ownerId ? ` · by <@${ownerId}>` : "");
-      return `**Orders**\n${list.map((o) => `\`${o.name}\` ${o.description}${by(o.owner_id)}${o.uses ? ` · cast ${o.uses}×` : ""}`).join("\n")}`;
+      const line = (o: OrderRow) =>
+        [
+          `\`${o.name}\` ${o.description}`,
+          ...(o.owner_id ? [`by <@${o.owner_id}>`] : []),
+          o.last_used_at ? `cast ${o.uses}×, last <t:${Math.floor(o.last_used_at / 1000)}:R>` : "never cast",
+        ].join(" · ");
+      const mostUsed = [...list].sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
+      return `**Orders** (most cast first)\n${mostUsed.map(line).join("\n")}`;
     },
   },
   {
