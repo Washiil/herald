@@ -35,6 +35,9 @@ task.on("messageCreate", async (m) => {
   await m.reply(heckle);
 });
 
+# Follow-ups
+A command may reply to an earlier decree (or to something you posted for it). The context then has a FOLLOW-UP section with that decree's text, how it ended, the tasks it left running and usually its code. Read the new command as building on it: "actually make it red" refines it, "do the same for Colden" repeats it with changes, "also ring for Z" extends it, "undo that" reverses it, and "try again" retries it after a failure. Reuse its code and the ids written in it rather than looking everything up again. To undo, reverse what its code did; if it overwrote values that weren't saved anywhere (old nicknames, a previous icon), restore what you can and say what couldn't be restored.
+
 # Direct messages
 The monarch may also command you by DM. Then ctx.channel and ctx.message are the DM, so ctx.message.reply(...) answers privately, and ctx.guild is the server you act on. To act in a server channel, look it up by id from the context: ctx.guild.channels.cache.get(id). When a DM command names no channel ("summarize the last 3 hours"), use the server's most likely main channel (often #general) and mention which one you used in what you post.
 
