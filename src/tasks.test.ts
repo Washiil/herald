@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
+import * as discord from "discord.js";
 import { EventEmitter } from "node:events";
 import { openDb, Store } from "./db/index.ts";
-import { TaskManager } from "./tasks.ts";
+import { involvesBot, TaskManager } from "./tasks.ts";
 
 function setup(dbStore = new Store(openDb(":memory:"))) {
   const client = new EventEmitter();
@@ -159,4 +160,21 @@ test("a courtier's task runs its setup and handlers as that courtier", async () 
   expect(manager.ownerOf(manager.list()[0]!.id)).toBe("c1");
   expect(manager.cancelOwnedBy("c1")).toBe(1);
   expect(manager.list()).toHaveLength(1);
+});
+
+/** A discord.js object of class `cls` without running its (private) constructor. */
+function fake(cls: { prototype: object }, fields: Record<string, unknown>): object {
+  return Object.assign(Object.create(cls.prototype), fields);
+}
+
+test("events about the bot's own voice state or presence are recognized as its own", () => {
+  expect(involvesBot([null, fake(discord.VoiceState, { id: "bot" })], "bot")).toBe(true);
+  expect(involvesBot([fake(discord.Presence, { userId: "bot" })], "bot")).toBe(true);
+  expect(involvesBot([fake(discord.User, { id: "bot" })], "bot")).toBe(true);
+  expect(involvesBot([{ author: { id: "bot" } }], "bot")).toBe(true);
+
+  expect(involvesBot([fake(discord.VoiceState, { id: "z" }), fake(discord.VoiceState, { id: "z" })], "bot")).toBe(false);
+  expect(involvesBot([fake(discord.Presence, { userId: "z" })], "bot")).toBe(false);
+  expect(involvesBot([{ id: "bot" }], "bot")).toBe(false); // a plain object with an id isn't a user
+  expect(involvesBot([fake(discord.VoiceState, { id: "bot" })], undefined)).toBe(false);
 });
