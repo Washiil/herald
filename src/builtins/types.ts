@@ -26,8 +26,10 @@ export interface BuiltinEnv {
 export interface Builtin {
   /** Words the command starts with. No order may be named after one. */
   words: string[];
-  /** Its line in the help text, e.g. "`tasks`: list active tasks" (👑 is added for monarch-only ones). */
+  /** How to type it, shown in code in the help text, e.g. "stop <task id>". */
   usage: string;
+  /** What it does, a few words for the help text, e.g. "cancel a task" (👑 is added for monarch-only ones). */
+  about: string;
   /** Matched against the trimmed command; the match (with its groups) is passed to `run`. */
   pattern: RegExp;
   /** Refuse anyone but the monarch before running. */

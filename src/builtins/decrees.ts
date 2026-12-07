@@ -35,7 +35,8 @@ function codeFor(ref: string | undefined, { store, guildId }: BuiltinEnv): Built
 export const decreeBuiltins: Builtin[] = [
   {
     words: ["code"],
-    usage: "`code [decree # | task id | order name]`: show the code a decree ran, or a task or order runs (default: the latest decree)",
+    usage: "code [decree # | task id | order]",
+    about: "show the code behind it (default: the last decree)",
     // One word only, so "code a game that..." still goes to Claude.
     pattern: /^code(?:\s+[`'"]?#?([\w-]+)[`'"]?)?$/i,
     monarchOnly: true,
@@ -43,7 +44,8 @@ export const decreeBuiltins: Builtin[] = [
   },
   {
     words: ["history"],
-    usage: "`history`: this server's last 10 decrees and their cost",
+    usage: "history",
+    about: "the last 10 decrees and their cost",
     pattern: /^history$/i,
     monarchOnly: true,
     run: (_, { store, requester, guildId }) => {

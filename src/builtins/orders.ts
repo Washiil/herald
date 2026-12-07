@@ -8,7 +8,8 @@ const NAME = "[`'\"]?([\\w-]+)[`'\"]?";
 export const orderBuiltins: Builtin[] = [
   {
     words: ["orders"],
-    usage: "`orders`: list saved orders, who made them and how often they're cast",
+    usage: "orders",
+    about: "list saved orders",
     pattern: /^orders$/i,
     run: (_, { store }) => {
       const list = store.orders();
@@ -26,7 +27,8 @@ export const orderBuiltins: Builtin[] = [
   },
   {
     words: ["forget", "delete", "remove"],
-    usage: "`forget order <name>` (or `remove the <name> order`): delete an order (courtiers: only their own)",
+    usage: "forget order <name>",
+    about: "delete an order",
     // "forget order joke", "delete the order called joke", "remove the joke order." ("delete this order" goes to Claude.)
     pattern: new RegExp(
       `^(?:forget|delete|remove)\\s+(?:the\\s+)?(?:order\\s+(?:called\\s+|named\\s+)?${NAME}|(?!(?:the|this|that|my|an?)\\s)${NAME}\\s+order)[.!]*$`,

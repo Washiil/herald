@@ -44,9 +44,9 @@ test("natural-language decrees are not treated as built-ins", async () => {
 
 test("help has aliases and explains DMs and the court", async () => {
   const { run } = setup();
-  for (const alias of ["help", "HELP", "commands", "?"]) expect(await run(alias)).toContain("Built-in commands");
-  expect(await run("help")).toContain("no @ needed");
-  expect(await run("help")).toContain("Courtiers may give decrees");
+  for (const alias of ["help", "HELP", "commands", "?"]) expect(await run(alias)).toContain("**Commands**");
+  expect(await run("help")).toContain("In a DM: just type it");
+  expect(await run("help")).toContain("Courtiers may give only mild decrees");
 });
 
 test("tasks and stop", async () => {
@@ -237,7 +237,7 @@ test("the registry drives the help text and the names orders may not take", asyn
   const help = await run("help");
   for (const b of BUILTINS) {
     expect(b.words.length).toBeGreaterThan(0);
-    expect(help).toContain(`- ${b.usage}${b.monarchOnly ? " 👑" : ""}`);
+    expect(help).toContain(`\`${b.usage}\` — ${b.about}${b.monarchOnly ? " 👑" : ""}`);
     for (const word of b.words) expect(invalidOrderName(word)).toContain("built-in");
   }
 });

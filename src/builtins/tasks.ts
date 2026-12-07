@@ -1,8 +1,8 @@
-import { isMonarch, taskRefusal } from "../court/index.ts";
+import { taskRefusal } from "../court/index.ts";
 import type { TaskRow } from "../db/index.ts";
 import type { TaskSummary } from "../runtime/tasks/index.ts";
 import { clip } from "../util/text.ts";
-import { type Builtin, MONARCH_ONLY } from "./types.ts";
+import type { Builtin } from "./types.ts";
 
 /** Tasks that ended this recently are listed under the active ones. */
 const ENDED_WINDOW_MS = 24 * 60 * 60_000;
@@ -35,7 +35,8 @@ function endedLine(row: TaskRow): string {
 export const taskBuiltins: Builtin[] = [
   {
     words: ["tasks"],
-    usage: "`tasks`: this server's active tasks, how often they've run, and those that ended in the last day",
+    usage: "tasks",
+    about: "active tasks, and those ended in the last day",
     pattern: /^tasks$/i,
     run: (_, { tasks, store, guildId }) => {
       const active = [
@@ -52,15 +53,23 @@ export const taskBuiltins: Builtin[] = [
   },
   {
     words: ["stop"],
-    usage: "`stop <task id>`: cancel a task (courtiers: only their own) · `stop all`: cancel every task in this server 👑",
-    pattern: /^stop\s+(all|t[a-z0-9]{4})$/i,
-    run: (m, { tasks, requester, guildId }) => {
+    usage: "stop <task id>",
+    about: "cancel a task",
+    pattern: /^stop\s+(t[a-z0-9]{4})$/i,
+    run: (m, { tasks, requester }) => {
       const target = m[1]!.toLowerCase();
-      if (target === "all") return isMonarch(requester) ? `Cancelled ${tasks.cancelAll(guildId)} task(s) in this server.` : MONARCH_ONLY;
       const refused = taskRefusal(tasks, target, requester);
       if (refused) return refused;
       tasks.cancel(target);
       return `Task \`${target}\` cancelled.`;
     },
+  },
+  {
+    words: ["stop"],
+    usage: "stop all",
+    about: "cancel every task here",
+    pattern: /^stop\s+all$/i,
+    monarchOnly: true,
+    run: (_, { tasks, guildId }) => `Cancelled ${tasks.cancelAll(guildId)} task(s) in this server.`,
   },
 ];

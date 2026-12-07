@@ -7,10 +7,11 @@ const CHANNEL = String.raw`(channel\s+\S+|<#\d+>|\d{15,}|#\S+)`;
 const named = ({ id, name }: FoundChannel) => `<#${id}>${name ? ` (#${name})` : ""}`;
 
 /** A monarch-only `<verb> #channel` built-in: finds the channel, then `act`s on it. */
-function channelCommand(verb: string, usage: string, act: (channel: FoundChannel, env: BuiltinEnv) => string): Builtin {
+function channelCommand(verb: string, about: string, act: (channel: FoundChannel, env: BuiltinEnv) => string): Builtin {
   return {
     words: [verb],
-    usage,
+    usage: `${verb} #channel`,
+    about,
     pattern: new RegExp(`^${verb}\\s+${CHANNEL}$`, "i"),
     monarchOnly: true,
     run: (m, env) => {
@@ -23,7 +24,8 @@ function channelCommand(verb: string, usage: string, act: (channel: FoundChannel
 export const channelBuiltins: Builtin[] = [
   {
     words: ["blocked"],
-    usage: "`blocked`: list blocked channels, which Herald ignores and stays out of",
+    usage: "blocked",
+    about: "list channels Herald ignores",
     pattern: /^blocked(\s+channels)?$/i,
     run: (_, { store }) => {
       const list = store.blockedChannels();
@@ -31,11 +33,11 @@ export const channelBuiltins: Builtin[] = [
       return `**Blocked channels** (Herald ignores commands there and won't read or act in them)\n${list.map((r) => named({ id: r.channel_id, name: r.name })).join("\n")}`;
     },
   },
-  channelCommand("block", "`block #channel`: block a channel or category", (channel, { store }) => {
+  channelCommand("block", "ignore a channel or category", (channel, { store }) => {
     if (!store.blockChannel(channel.id, channel.name)) return `${named(channel)} is already blocked.`;
     return `Blocked ${named(channel)}. Herald will ignore commands there and won't read or act in it, its threads included (or, for a category, its channels).`;
   }),
-  channelCommand("unblock", "`unblock #channel`: unblock it again", (channel, { store }) => {
+  channelCommand("unblock", "stop ignoring it", (channel, { store }) => {
     if (!store.unblockChannel(channel.id)) return `${named(channel)} wasn't blocked.`;
     return `Unblocked ${named(channel)}.`;
   }),
