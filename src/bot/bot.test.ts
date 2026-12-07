@@ -109,6 +109,24 @@ test("a cast order is recorded, reacted to, and failures are reported privately"
   expect(store.getOrder("wave")!.uses).toBe(1);
 });
 
+test("an order a courtier saved is held to courtier limits even when the monarch casts it", async () => {
+  const { store, herald } = setup();
+  const code = `ctx.kv.set("by", ctx.requester.id);`;
+  store.saveOrder({ name: "mine", description: "the monarch's", code });
+  store.saveOrder({ name: "theirs", description: "a courtier's", code, ownerId: "c1" });
+
+  const ok = fakeMessage("mine", { dm: true });
+  await onMessage(herald, ok.message);
+  expect(ok.log).toContain("react:✅");
+  expect(store.kvGet("by")).toBe("m");
+
+  const held = fakeMessage("theirs", { dm: true });
+  await onMessage(herald, held.message);
+  expect(held.log).toContain("react:❌");
+  expect(held.log.join("\n")).toContain("Courtiers may not do that (writing to the kv store)");
+  expect(store.recentCommands(1)[0]!.user_id).toBe("m");
+});
+
 /** A message replying to `replyTo` (if given), whose referenced message is `referenced`. */
 function replyMessage(replyTo: string | undefined, referenced: object | null = null) {
   return {

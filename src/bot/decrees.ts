@@ -1,7 +1,7 @@
 import type { Message } from "discord.js";
 import * as discord from "discord.js";
 import { describeContext, recordCode, runAgent } from "../agent/index.ts";
-import { acting, type Requester } from "../court/index.ts";
+import { acting, orderRunner, type Requester } from "../court/index.ts";
 import type { OrderRow } from "../db/index.ts";
 import { collectAttachments } from "../discord/attachments.ts";
 import { ORDER_TIMEOUT_MS } from "../orders/index.ts";
@@ -84,7 +84,8 @@ export function handleDecree(herald: Herald, message: Message, command: string, 
 
 /**
  * Casts a saved order: runs its code directly, with no Claude call to plan it (ctx.ai calls inside it
- * still cost). It runs as the caster, so a courtier's order is held to courtier limits.
+ * still cost). It runs as the caster, held to courtier limits if either the caster or whoever saved
+ * the order is a courtier.
  */
 export function castOrder(
   herald: Herald,
@@ -92,8 +93,9 @@ export function castOrder(
   command: string,
   order: OrderRow,
   args: string,
-  requester: Requester,
+  caster: Requester,
 ): Promise<void> {
+  const requester = orderRunner(caster, order.owner_id);
   return carryOut(herald, message, command, requester, {
     prepare: (commandId) => {
       recordCode(herald.store, commandId, {

@@ -62,3 +62,12 @@ export function taskRefusal(tasks: TaskOwners, id: string, requester: Requester)
   if (permission === "not-yours") return `Task ${id} belongs to someone else; a courtier may only touch their own tasks.`;
   return null;
 }
+
+/**
+ * Who a cast order runs as: its caster, but held to courtier limits if a courtier saved it (`ownerId`),
+ * so a courtier can't write code the monarch then runs with full powers. ctx.requester still names the caster.
+ */
+export function orderRunner(caster: Requester, ownerId: string | null): Requester {
+  if (ownerId === null || isCourtier(caster)) return caster;
+  return { ...caster, role: "courtier" };
+}

@@ -16,6 +16,7 @@ import {
   installChannelBlockGuard,
   installListenerGuard,
   installRestGuard,
+  orderRunner,
   type Requester,
   taskPermission,
 } from "./index.ts";
@@ -229,6 +230,13 @@ test("the monarch may cancel any task; a courtier only their own", () => {
   const tasks = { ownerOf: (id: string) => (id in owners ? owners[id] : undefined) };
   expect(["tm", "tc", "tz", "tx"].map((id) => taskPermission(tasks, id, MONARCH))).toEqual(["ok", "ok", "ok", "missing"]);
   expect(["tm", "tc", "tz", "tx"].map((id) => taskPermission(tasks, id, COURTIER))).toEqual(["not-yours", "ok", "not-yours", "missing"]);
+});
+
+test("an order a courtier saved runs with courtier limits whoever casts it, still naming the caster", () => {
+  expect(orderRunner(MONARCH, null)).toEqual(MONARCH);
+  expect(orderRunner(MONARCH, "c1")).toEqual({ ...MONARCH, role: "courtier" });
+  expect(orderRunner(COURTIER, null)).toEqual(COURTIER);
+  expect(orderRunner(COURTIER, "z9")).toEqual(COURTIER);
 });
 
 // --- blocked channels ---
