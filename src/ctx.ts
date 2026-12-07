@@ -2,7 +2,7 @@ import * as discord from "discord.js";
 import type { Client, Guild, GuildMember, Message, TextBasedChannel } from "discord.js";
 import type { Database } from "bun:sqlite";
 import { ask, type AskOptions } from "./ai.ts";
-import { cancelPermission, CourtierForbiddenError, courtierDb, isCourtier, type Requester } from "./court/index.ts";
+import { taskPermission, CourtierForbiddenError, courtierDb, isCourtier, type Requester } from "./court/index.ts";
 import { memberFinder, type MemberFinder } from "./discord/members.ts";
 import { fetchMessages } from "./discord/messages.ts";
 import type { Store } from "./db/index.ts";
@@ -96,7 +96,7 @@ function restrictForCourtier(ctx: HeraldCtx, tasks: TaskApi, requester: Requeste
       list: () => tasks.list(),
       ownerOf: (id) => tasks.ownerOf(id),
       cancel: (id) => {
-        if (cancelPermission(tasks, id, requester) !== "ok") throw new CourtierForbiddenError("cancelling someone else's task");
+        if (taskPermission(tasks, id, requester) !== "ok") throw new CourtierForbiddenError("cancelling someone else's task");
         return tasks.cancel(id);
       },
     },

@@ -35,10 +35,10 @@ export interface TaskOwners {
   ownerOf(id: string): string | null | undefined;
 }
 
-/** Whether `requester` may cancel task `id`: the monarch may cancel any task, a courtier only their own. */
-export type CancelPermission = "ok" | "missing" | "not-yours";
+/** Whether `requester` may cancel, change or read task `id`: the monarch may touch any task, a courtier only their own. */
+export type TaskPermission = "ok" | "missing" | "not-yours";
 
-export function cancelPermission(tasks: TaskOwners, id: string, requester: Requester): CancelPermission {
+export function taskPermission(tasks: TaskOwners, id: string, requester: Requester): TaskPermission {
   const owner = tasks.ownerOf(id);
   if (owner === undefined) return "missing";
   if (isCourtier(requester) && owner !== requester.id) return "not-yours";

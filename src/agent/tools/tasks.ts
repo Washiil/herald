@@ -1,6 +1,6 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { cancelPermission, isCourtier } from "../../court/index.ts";
+import { taskPermission, isCourtier } from "../../court/index.ts";
 import { formatResult } from "../../sandbox.ts";
 import type { ToolDef } from "../types.ts";
 import { recordCode } from "./record.ts";
@@ -34,7 +34,7 @@ export const cancelTaskTool: ToolDef = {
       description: "Stop an active task by id and remove its listeners and timers.",
       inputSchema: z.object({ id: z.string() }),
       run: async ({ id }) => {
-        const permission = cancelPermission(tasks, id, requester);
+        const permission = taskPermission(tasks, id, requester);
         if (permission === "missing") return `No active task with id ${id}.`;
         if (permission === "not-yours") return `Task ${id} belongs to someone else; a courtier may only cancel their own tasks.`;
         tasks.cancel(id);

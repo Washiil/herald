@@ -1,4 +1,4 @@
-import { cancelPermission, isMonarch } from "../court/index.ts";
+import { taskPermission, isMonarch } from "../court/index.ts";
 import type { TaskManager } from "../tasks.ts";
 import { MONARCH_ONLY, type Builtin } from "./types.ts";
 
@@ -24,7 +24,7 @@ export const taskBuiltins: Builtin[] = [
     run: (m, { tasks, requester }) => {
       const target = m[1]!.toLowerCase();
       if (target === "all") return isMonarch(requester) ? `Cancelled ${tasks.cancelAll()} task(s).` : MONARCH_ONLY;
-      const permission = cancelPermission(tasks, target, requester);
+      const permission = taskPermission(tasks, target, requester);
       if (permission === "missing") return `No active task \`${target}\`.`;
       if (permission === "not-yours") return "That task isn't yours to stop.";
       tasks.cancel(target);

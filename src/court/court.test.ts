@@ -4,7 +4,7 @@ import { Client, MessageCollector } from "discord.js";
 import {
   acting,
   blockedChannelIn,
-  cancelPermission,
+  taskPermission,
   channelLineage,
   channelsInEvent,
   ChannelBlockedError,
@@ -203,8 +203,8 @@ test("courtierDb proxies the database with checks", () => {
 test("the monarch may cancel any task; a courtier only their own", () => {
   const owners: Record<string, string | null> = { tm: null, tc: "c1", tz: "z9" };
   const tasks = { ownerOf: (id: string) => (id in owners ? owners[id] : undefined) };
-  expect(["tm", "tc", "tz", "tx"].map((id) => cancelPermission(tasks, id, MONARCH))).toEqual(["ok", "ok", "ok", "missing"]);
-  expect(["tm", "tc", "tz", "tx"].map((id) => cancelPermission(tasks, id, COURTIER))).toEqual(["not-yours", "ok", "not-yours", "missing"]);
+  expect(["tm", "tc", "tz", "tx"].map((id) => taskPermission(tasks, id, MONARCH))).toEqual(["ok", "ok", "ok", "missing"]);
+  expect(["tm", "tc", "tz", "tx"].map((id) => taskPermission(tasks, id, COURTIER))).toEqual(["not-yours", "ok", "not-yours", "missing"]);
 });
 
 // --- blocked channels ---
