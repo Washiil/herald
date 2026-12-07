@@ -1,10 +1,8 @@
 import { z } from "zod";
+import { LOG_LEVELS } from "../util/log.ts";
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
-
-export const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
-export type LogLevel = (typeof LOG_LEVELS)[number];
 
 const snowflake = z.string().regex(/^\d{15,25}$/, "must be a Discord id (Developer Mode → right-click → Copy ID)");
 

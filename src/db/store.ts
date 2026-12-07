@@ -1,4 +1,5 @@
 import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
+import { commandCode } from "./code-log.ts";
 import type {
   BlockedChannelRow,
   CodeEntry,
@@ -95,7 +96,7 @@ export class Store {
   appendCommandCode(id: number, entry: CodeEntry): void {
     const row = this.one<{ code: string }>("SELECT code FROM commands WHERE id = ?", id);
     if (!row) return;
-    const list = JSON.parse(row.code) as unknown[];
+    const list = commandCode(row);
     list.push(entry);
     this.run("UPDATE commands SET code = ? WHERE id = ?", JSON.stringify(list), id);
   }

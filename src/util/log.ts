@@ -1,0 +1,34 @@
+export const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
+const RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
+const WRITE: Record<LogLevel, (...args: unknown[]) => void> = {
+  debug: (...a) => console.debug(...a),
+  info: (...a) => console.log(...a),
+  warn: (...a) => console.warn(...a),
+  error: (...a) => console.error(...a),
+};
+
+let threshold = RANK.info;
+
+/** Hides messages below `level` from every logger. */
+export function setLogLevel(level: LogLevel): void {
+  threshold = RANK[level];
+}
+
+export type Logger = Record<LogLevel, (message: string, ...details: unknown[]) => void>;
+
+/** A logger whose lines are timestamped and tagged with `scope` (e.g. "cmd 12", "task tabcd"). */
+export function logger(scope?: string): Logger {
+  const tag = scope ? ` [${scope}]` : "";
+  const at =
+    (level: LogLevel) =>
+    (message: string, ...details: unknown[]) => {
+      if (RANK[level] < threshold) return;
+      WRITE[level](`${new Date().toISOString()} ${level.toUpperCase()}${tag} ${message}`, ...details);
+    };
+  return { debug: at("debug"), info: at("info"), warn: at("warn"), error: at("error") };
+}
+
+/** Herald's general log. */
+export const log = logger();

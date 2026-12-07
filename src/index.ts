@@ -9,6 +9,7 @@ import { installChannelBlockGuard, installListenerGuard, installRestGuard } from
 import { openDb, Store } from "./db/index.ts";
 import { createClient, explainDisallowedIntents } from "./discord/client.ts";
 import { SUMMARY_ORDER } from "./orders/index.ts";
+import { log, setLogLevel } from "./util/log.ts";
 
 function configOrExit() {
   try {
@@ -22,9 +23,10 @@ function configOrExit() {
 
 // Fail fast on bad configuration, before touching the database or Discord.
 const config = configOrExit();
+setLogLevel(config.logLevel);
 const monarchPrompt = readMonarchPrompt(config.promptPath);
-console.log(`Starting Herald (model ${config.model}, effort ${config.effort}, db ${config.dbPath}).`);
-console.log(
+log.info(`Starting Herald (model ${config.model}, effort ${config.effort}, db ${config.dbPath}).`);
+log.info(
   monarchPrompt
     ? `Using your prompt from ${config.promptPath} (${monarchPrompt.length} chars).`
     : `No prompt of your own (${config.promptPath} is missing or empty).`,
@@ -53,9 +55,9 @@ client.on(Events.MessageCreate, (message) => onMessage(herald, message));
 client.once(Events.ClientReady, (c) => onReady(herald, c, { safeMode: config.safeMode }));
 
 // Generated code can leave stray promises or throw from callbacks; log it instead of dying.
-process.on("unhandledRejection", (reason) => console.error("[unhandled rejection]", reason));
-process.on("uncaughtException", (err) => console.error("[uncaught exception]", err));
-client.on(Events.Error, (err) => console.error("[discord client error]", err));
+process.on("unhandledRejection", (reason) => log.error("Unhandled rejection", reason));
+process.on("uncaughtException", (err) => log.error("Uncaught exception", err));
+client.on(Events.Error, (err) => log.error("Discord client error", err));
 explainDisallowedIntents(client);
 
 await client.login(config.discordToken);

@@ -1,15 +1,16 @@
 import type { Client } from "discord.js";
+import { log } from "../util/log.ts";
 import type { Herald } from "./herald.ts";
 
 /** On login: restore persistent tasks (unless in safe mode) and tell the monarch about any that failed. */
 export async function onReady(herald: Herald, client: Client<true>, { safeMode }: { safeMode: boolean }): Promise<void> {
-  console.log(`Herald is ready as ${client.user.tag}.`);
+  log.info(`Herald is ready as ${client.user.tag}.`);
   if (safeMode) {
-    console.log("Safe mode: not restoring tasks.");
+    log.info("Safe mode: not restoring tasks.");
     return;
   }
   const { restored, failed } = await herald.tasks.restoreAll();
-  console.log(`Restored ${restored} task(s); ${failed.length} failed.`);
+  log.info(`Restored ${restored} task(s); ${failed.length} failed.`);
   if (!failed.length) return;
   await herald.tellUser(
     herald.monarchId,

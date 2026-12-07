@@ -1,6 +1,7 @@
 import type { AttachmentBuilder, Client, Message } from "discord.js";
 import type { Requester } from "../court/index.ts";
 import { sendInChunks } from "../discord/messages.ts";
+import { log } from "../util/log.ts";
 
 /** DMs a user. Returns false if the DM couldn't be delivered (e.g. DMs closed). */
 export async function tellUser(client: Client, userId: string, text: string, files: AttachmentBuilder[] = []): Promise<boolean> {
@@ -9,7 +10,7 @@ export async function tellUser(client: Client, userId: string, text: string, fil
     await sendInChunks(text, files, (payload) => user.send(payload));
     return true;
   } catch {
-    console.warn(`Could not DM ${userId}:\n${text}`);
+    log.warn(`Could not DM ${userId}:\n${text}`);
     return false;
   }
 }
@@ -29,6 +30,6 @@ export async function tellPrivately(
   files: AttachmentBuilder[] = [],
 ): Promise<boolean> {
   if (message.inGuild()) return tellUser(message.client, requester.id, text, files);
-  await replyInChunks(message, text, files).catch((err) => console.error("[dm reply failed]", err));
+  await replyInChunks(message, text, files).catch((err) => log.error("DM reply failed", err));
   return true;
 }

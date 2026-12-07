@@ -1,6 +1,6 @@
 import type { Message } from "discord.js";
 import * as discord from "discord.js";
-import { type AgentResult, describeContext, runAgent } from "../agent/index.ts";
+import { type AgentResult, describeContext, recordCode, runAgent } from "../agent/index.ts";
 import { acting, type Requester } from "../court/index.ts";
 import type { OrderRow } from "../db/index.ts";
 import { collectAttachments } from "../discord/attachments.ts";
@@ -82,13 +82,16 @@ export function castOrder(
 ): Promise<void> {
   return carryOut(herald, message, command, requester, {
     prepare: (commandId) => {
-      herald.store.appendCommandCode(commandId, { tool: "order", description: order.name, code: order.code });
+      recordCode(herald.store, commandId, {
+        tool: "order",
+        description: order.name,
+        code: order.code,
+      });
       herald.store.markOrderUsed(order.name);
     },
     run: async (commandId) => {
       const guild = herald.guildFor(message);
       const ctx = await herald.buildCtx({ requester, guild, channel: message.channel, message, args, attribution: { commandId } });
-      console.log(`[cmd ${commandId}] order ${order.name} (args: ${JSON.stringify(args)})`);
       const run = await runCode(order.code, { ctx, discord }, { timeoutMs: ORDER_TIMEOUT_MS });
       if (run.ok) return { ok: true, text: `Order "${order.name}" cast.` };
       return { ok: false, text: `Order "${order.name}" failed: ${errorLine(run.error!)}` };

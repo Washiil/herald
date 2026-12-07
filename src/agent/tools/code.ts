@@ -16,7 +16,7 @@ export const runCodeTool: ToolDef = {
         code: z.string().describe("The body of an async function. Use `return` to report results."),
       }),
       run: async ({ description, code }) => {
-        recordCode(deps, "run_code", description, code);
+        recordCode(deps.store, deps.commandId, { tool: "run_code", description, code });
         const result = await runCode(code, { ctx: deps.ctx, discord });
         return formatResult(result);
       },

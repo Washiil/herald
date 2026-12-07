@@ -1,7 +1,7 @@
 import type { Guild, Message } from "discord.js";
 import { isMonarch, type Requester } from "../court/index.ts";
-import { decreeSnippets, formatSnippets } from "../db/code-log.ts";
 import type { CommandRow, Store } from "../db/index.ts";
+import { commandCode, formatCode } from "../db/index.ts";
 import type { TaskSummary } from "../runtime/tasks/index.ts";
 import { listOr, truncate } from "../util/text.ts";
 
@@ -97,10 +97,10 @@ export function followUpLines(row: CommandRow | null | undefined, store: Store, 
   const tasks = store.activeTasksOf(row.id);
   if (tasks.length)
     lines.push(`Tasks #${row.id} started that are still active: ${tasks.map((t) => `${t.id} (${t.description})`).join(", ")}`);
-  const snippets = decreeSnippets(row);
+  const snippets = commandCode(row);
   if (!snippets.length) lines.push(`#${row.id} ran no code.`);
   else if (isMonarch(requester) || row.user_id === requester.id)
-    lines.push(`Code #${row.id} ran:\n${truncate(formatSnippets(snippets), MAX_FOLLOW_UP_CODE)}`);
+    lines.push(`Code #${row.id} ran:\n${truncate(formatCode(snippets), MAX_FOLLOW_UP_CODE)}`);
   else lines.push(`#${row.id}'s code is only shown to the monarch and whoever gave it.`);
   return lines;
 }

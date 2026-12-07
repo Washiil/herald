@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { z } from "zod";
+import type { LogLevel } from "../util/log.ts";
 import { loadEnv } from "./env.ts";
-import { type Effort, type LogLevel, settingsSchema } from "./schema.ts";
+import { type Effort, settingsSchema } from "./schema.ts";
 
-export type { Effort, LogLevel } from "./schema.ts";
+export type { Effort } from "./schema.ts";
 
 /** The herald/ directory, so relative paths don't depend on where the bot is started. */
 export const ROOT = resolve(import.meta.dir, "../..");

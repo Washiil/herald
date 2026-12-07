@@ -1,6 +1,6 @@
 import { formatUsd } from "../ai/index.ts";
-import { decreeSnippets, formatSnippets } from "../db/code-log.ts";
 import type { CommandStatus } from "../db/index.ts";
+import { commandCode, formatCode } from "../db/index.ts";
 import type { Builtin } from "./types.ts";
 
 /** Code longer than this is sent as a file instead of inline. */
@@ -15,9 +15,9 @@ export const decreeBuiltins: Builtin[] = [
     run: (m, { store }) => {
       const row = m[1] ? store.getCommand(Number(m[1])) : store.recentCommands(50).find((r) => r.code !== "[]");
       if (!row) return "No such command.";
-      const snippets = decreeSnippets(row);
+      const snippets = commandCode(row);
       if (!snippets.length) return `Command #${row.id} ran no code.`;
-      const body = formatSnippets(snippets);
+      const body = formatCode(snippets);
       const header = `Command #${row.id}: "${row.text}"`;
       if (body.length > INLINE_CODE_LIMIT) return { text: header, file: { name: `command-${row.id}.js`, content: body } };
       return `${header}\n\`\`\`js\n${body}\n\`\`\``;

@@ -1,4 +1,5 @@
 import { Client, Events, GatewayCloseCodes, GatewayIntentBits, Partials, PresenceUpdateStatus } from "discord.js";
+import { log } from "../util/log.ts";
 
 /**
  * The gateway intents Herald asks for, and what relies on each. Generated code can only see what
@@ -42,7 +43,7 @@ export function createClient(): Client {
 export function explainDisallowedIntents(client: Client): void {
   client.on(Events.ShardDisconnect, (event) => {
     if (event.code !== GatewayCloseCodes.DisallowedIntents) return;
-    console.error(
+    log.error(
       `Discord refused Herald's intents. In the developer portal, under Bot → Privileged Gateway Intents, ` +
         `turn on: ${privilegedIntentNames().join(", ")}. Then start Herald again.`,
     );

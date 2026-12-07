@@ -24,7 +24,7 @@ export const createTaskTool: ToolDef = {
       }),
       run: async ({ description, code }) => {
         const { ctx, tasks, commandId, requester } = deps;
-        recordCode(deps, "create_task", description, code);
+        recordCode(deps.store, deps.commandId, { tool: "create_task", description, code });
         const ownerId = isCourtier(requester) ? requester.id : null;
         const { id, result } = await tasks.create({ description, code, commandId, ctx, ownerId });
         if (!result.ok) return `Task setup FAILED, so the task is not running.\n${formatResult(result)}`;
@@ -73,7 +73,7 @@ export const updateTaskTool: ToolDef = {
         const { tasks, requester } = deps;
         const refused = taskRefusal(tasks, id, requester);
         if (refused) return refused;
-        recordCode(deps, "update_task", `${id}: ${description ?? "new code"}`, code);
+        recordCode(deps.store, deps.commandId, { tool: "update_task", description: `${id}: ${description ?? "new code"}`, code });
         const update = await tasks.update(id, { code, description, state }).catch((err) => errorMessage(err));
         if (typeof update === "string") return `Update FAILED before anything changed: ${update}`;
         if (!update) return `Task ${id} isn't running (it may be dormant in safe mode), so it wasn't changed.`;

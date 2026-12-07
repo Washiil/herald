@@ -1,6 +1,7 @@
 import * as discord from "discord.js";
 import type { TaskRow, TaskStatus } from "../../db/index.ts";
 import { describeError, errorLine, formatError } from "../../util/errors.ts";
+import { logger } from "../../util/log.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
 import { involvesBot } from "./events.ts";
 import { TaskRun } from "./run.ts";
@@ -201,7 +202,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
 
   private recordFailure(r: TaskRun, err: unknown): void {
     const message = formatError(err);
-    console.error(`[task ${r.row.id}] ${message}`);
+    logger(`task ${r.row.id}`).error(message);
     r.failures++;
     if (r.failures < MAX_CONSECUTIVE_FAILURES) {
       this.deps.store.setTaskStatus(r.row.id, "active", message);

@@ -1,11 +1,12 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { isMonarch } from "../../court/index.ts";
-import { decreeSnippets, formatSnippets } from "../../db/code-log.ts";
+import { commandCode, formatCode } from "../../db/index.ts";
 import { invalidOrderName } from "../../orders/index.ts";
 import { compile } from "../../runtime/sandbox.ts";
 import { errorMessage } from "../../util/errors.ts";
 import type { ToolDef } from "../types.ts";
+import { recordCode } from "./record.ts";
 
 /** Why `code` can't be compiled, or null if it parses. */
 function parseError(code: string): string | null {
@@ -38,7 +39,7 @@ export const saveOrderTool: ToolDef = {
         if (problem) return `Not saved: ${problem}`;
         const syntax = parseError(code);
         if (syntax !== null) return `Not saved: the code doesn't parse: ${syntax}`;
-        store.appendCommandCode(commandId, { tool: "save_order", description: `${lower}: ${description}`, code });
+        recordCode(store, commandId, { tool: "save_order", description: `${lower}: ${description}`, code });
         const replaced = store.saveOrder({ name: lower, description, code });
         return `Order "${lower}" ${replaced ? "replaced" : "saved"}. Cast it with "@herald ${lower}".`;
       },
@@ -56,9 +57,9 @@ export const readDecreeCodeTool: ToolDef = {
         if (!isMonarch(requester)) return "Refused: only the monarch may read past decrees.";
         const row = store.getCommand(id);
         if (!row) return `No decree #${id}.`;
-        const snippets = decreeSnippets(row);
+        const snippets = commandCode(row);
         if (!snippets.length) return `Decree #${id} ("${row.text}") ran no code.`;
-        return `Decree #${id}: "${row.text}"\n\n${formatSnippets(snippets)}`;
+        return `Decree #${id}: "${row.text}"\n\n${formatCode(snippets)}`;
       },
     }),
 };
