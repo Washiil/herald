@@ -8,9 +8,7 @@ const SCORE = { exact: 100, prefix: 60, contains: 40 } as const;
 
 /** Every name a member goes by, lowercased: username, global name, nickname and display name. */
 export function memberNames(m: GuildMember): string[] {
-  return [m.user.username, m.user.globalName, m.nickname, m.displayName]
-    .filter((n): n is string => !!n)
-    .map((n) => n.toLowerCase());
+  return [m.user.username, m.user.globalName, m.nickname, m.displayName].filter((n): n is string => !!n).map((n) => n.toLowerCase());
 }
 
 /** A user id from a mention (`<@123>`, `<@!123>`) or a bare snowflake, else null. */
@@ -43,7 +41,10 @@ export async function findMember(guild: Guild, query: string): Promise<GuildMemb
     const score = matchScore(m, q);
     if (score) scored.push({ m, score });
   }
-  return scored.sort((a, b) => b.score - a.score).slice(0, MAX_MATCHES).map((s) => s.m);
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_MATCHES)
+    .map((s) => s.m);
 }
 
 /** A finder for `guild`, or one that finds nobody when there's no guild. */

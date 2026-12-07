@@ -1,5 +1,5 @@
 import { AttachmentBuilder, type Message } from "discord.js";
-import { handleBuiltin, type BuiltinReply } from "../builtins/index.ts";
+import { type BuiltinReply, handleBuiltin } from "../builtins/index.ts";
 import type { Requester } from "../court/index.ts";
 import { matchOrder } from "../orders/index.ts";
 import { castOrder, handleDecree } from "./decrees.ts";

@@ -23,7 +23,9 @@ test("no follow-up section without a replied decree", () => {
 test("a follow-up shows the earlier decree, its outcome, its active tasks and its code", () => {
   const store = new Store(openDb(":memory:"));
   const text = followUpLines(decree(store, "c1"), store, MONARCH).join("\n");
-  expect(text).toContain(`FOLLOW-UP: this command replies to decree #1, "ring a bell for Z", given by user c1. It ended ok: Ringing for Z.`);
+  expect(text).toContain(
+    `FOLLOW-UP: this command replies to decree #1, "ring a bell for Z", given by user c1. It ended ok: Ringing for Z.`,
+  );
   expect(text).toContain("still active: t1 (bell for Z)");
   expect(text).toContain(`task.on("messageCreate", ring);`);
 });

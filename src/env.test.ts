@@ -18,7 +18,9 @@ bad line`),
 });
 
 const KEYS = ["HERALD_T_SET", "HERALD_T_REAL", "HERALD_T_BLANK"];
-afterEach(() => KEYS.forEach((k) => delete process.env[k]));
+afterEach(() => {
+  for (const k of KEYS) delete process.env[k];
+});
 
 test("loads a file without overriding real env vars, and treats blanks as unset", () => {
   const path = join(mkdtempSync(join(tmpdir(), "herald-env-")), ".env");

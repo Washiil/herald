@@ -35,7 +35,11 @@ const READERS: AttachmentReader[] = [
     matches: (type) => type === "application/pdf",
     maxBytes: 10 * MB,
     maxCount: 2,
-    read: async (a) => ({ type: "document", source: { type: "base64", media_type: "application/pdf", data: await download(a.url) }, title: a.name }),
+    read: async (a) => ({
+      type: "document",
+      source: { type: "base64", media_type: "application/pdf", data: await download(a.url) },
+      title: a.name,
+    }),
   },
   {
     shown: "text shown to you",
@@ -65,7 +69,9 @@ async function attachmentSources(message: Message): Promise<Source[]> {
   const sources: Source[] = message.attachments.map((a) => ({ attachment: a, from: "the command" }));
   if (!message.reference?.messageId) return sources;
   const replied = await message.fetchReference().catch(() => null);
-  replied?.attachments.forEach((a) => sources.push({ attachment: a, from: `the replied-to message by ${replied.author.username}` }));
+  if (!replied) return sources;
+  for (const a of replied.attachments.values())
+    sources.push({ attachment: a, from: `the replied-to message by ${replied.author.username}` });
   return sources;
 }
 

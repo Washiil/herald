@@ -27,7 +27,11 @@ test("memberNames lowercases every name and skips missing ones", () => {
 });
 
 test("findMember ranks exact, prefix and substring matches, and resolves ids and mentions", async () => {
-  const guild = fakeGuild([member("100000000000000001", "uzed"), member("100000000000000002", "zedediah"), member("100000000000000003", "zed")]);
+  const guild = fakeGuild([
+    member("100000000000000001", "uzed"),
+    member("100000000000000002", "zedediah"),
+    member("100000000000000003", "zed"),
+  ]);
   expect((await findMember(guild, "@zed")).map((m) => m.user.username)).toEqual(["zed", "zedediah", "uzed"]);
   expect((await findMember(guild, "<@!100000000000000002>"))[0]!.user.username).toBe("zedediah");
   expect(await findMember(guild, "100000000000000009")).toEqual([]);
@@ -44,7 +48,11 @@ test("resolveMember picks one member or explains why it can't", async () => {
 test("sendInChunks attaches files only to the last chunk", async () => {
   const sent: { content: number; files: number; index: number }[] = [];
   const file = {} as any;
-  await sendInChunks("x".repeat(4000), [file], async (p, index) => void sent.push({ content: p.content.length, files: p.files.length, index }));
+  await sendInChunks(
+    "x".repeat(4000),
+    [file],
+    async (p, index) => void sent.push({ content: p.content.length, files: p.files.length, index }),
+  );
   expect(sent).toEqual([
     { content: 1900, files: 0, index: 0 },
     { content: 1900, files: 0, index: 1 },

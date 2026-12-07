@@ -6,7 +6,11 @@ import type { Herald } from "./herald.ts";
 /** On login: restore persistent tasks (unless in safe mode) and tell the monarch about any that failed. */
 export async function onReady(herald: Herald, client: Client<true>): Promise<void> {
   console.log(`Herald is ready as ${client.user.tag} (model ${config.model}, db ${config.dbPath})`);
-  console.log(MONARCH_PROMPT ? `Using your prompt from ${config.promptPath} (${MONARCH_PROMPT.length} chars).` : `No prompt of your own (${config.promptPath} is missing or empty).`);
+  console.log(
+    MONARCH_PROMPT
+      ? `Using your prompt from ${config.promptPath} (${MONARCH_PROMPT.length} chars).`
+      : `No prompt of your own (${config.promptPath} is missing or empty).`,
+  );
   if (config.safeMode) {
     console.log("Safe mode: not restoring tasks.");
     return;

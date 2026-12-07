@@ -35,7 +35,11 @@ export class Store {
     return row ? (JSON.parse(row.value) as T) : undefined;
   }
   kvSet(key: string, value: unknown): void {
-    this.run("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, JSON.stringify(value ?? null));
+    this.run(
+      "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      key,
+      JSON.stringify(value ?? null),
+    );
   }
   kvDelete(key: string): void {
     this.run("DELETE FROM kv WHERE key = ?", key);
@@ -162,7 +166,10 @@ export class Store {
   // --- blocked channels ---
   /** Blocks a channel. Returns false if it was already blocked. */
   blockChannel(channelId: string, name: string | null): boolean {
-    return this.run("INSERT OR IGNORE INTO blocked_channels (channel_id, name, added_at) VALUES (?, ?, ?)", channelId, name, Date.now()).changes > 0;
+    return (
+      this.run("INSERT OR IGNORE INTO blocked_channels (channel_id, name, added_at) VALUES (?, ?, ?)", channelId, name, Date.now())
+        .changes > 0
+    );
   }
   unblockChannel(channelId: string): boolean {
     return this.run("DELETE FROM blocked_channels WHERE channel_id = ?", channelId).changes > 0;
@@ -226,6 +233,8 @@ export class Store {
 
   /** Names of tables created by generated code (the `x_` namespace). */
   customTables(): string[] {
-    return this.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'x\\_%' ESCAPE '\\' ORDER BY name").map((r) => r.name);
+    return this.all<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'x\\_%' ESCAPE '\\' ORDER BY name",
+    ).map((r) => r.name);
   }
 }

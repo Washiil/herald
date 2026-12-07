@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { handleBuiltin, type BuiltinEnv } from "./index.ts";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { TaskManager } from "../tasks.ts";
+import { type BuiltinEnv, handleBuiltin } from "./index.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
@@ -71,7 +71,12 @@ test("courtiers may stop only their own tasks and not use monarch-only commands"
 });
 
 test("adding and removing courtiers by name, with ambiguity and their tasks cleaned up", async () => {
-  const members = [member("z1", "zed", "Zed"), member("z2", "zedediah", "Zedediah"), member("b1", "botty", "Botty", true), member("u1", "uma")];
+  const members = [
+    member("z1", "zed", "Zed"),
+    member("z2", "zedediah", "Zedediah"),
+    member("b1", "botty", "Botty", true),
+    member("u1", "uma"),
+  ];
   const { store, tasks, run } = setup(MONARCH, members);
   expect(await run("add nobody to the court")).toContain("can't find anyone");
   expect(await run("add botty to the court")).toBe("Bots cannot join the court.");

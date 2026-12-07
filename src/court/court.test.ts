@@ -1,24 +1,24 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { Client, MessageCollector } from "discord.js";
+import { openDb } from "../db/index.ts";
 import {
   acting,
   blockedChannelIn,
-  taskPermission,
+  ChannelBlockedError,
+  CourtierForbiddenError,
   channelLineage,
   channelsInEvent,
-  ChannelBlockedError,
   checkCourtierSql,
   courtierDb,
   courtierDenial,
   courtierMayCall,
-  CourtierForbiddenError,
   installChannelBlockGuard,
   installListenerGuard,
   installRestGuard,
   type Requester,
+  taskPermission,
 } from "./index.ts";
-import { openDb } from "../db/index.ts";
 
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
@@ -71,7 +71,12 @@ test("courtiers may change nicknames, timeouts and voice state, but not roles, H
   expect(edit({ nick: "herald the fool" }, "%40me")).toBe("changing Herald"); // as discord.js's editMe() sends it
   expect(edit({ nick: "herald the fool" }, "555")).toBe("changing Herald");
   // Nothing aimed at the monarch
-  for (const body of [{ nick: "jester" }, { communication_disabled_until: "2026-12-07T00:00:00.000Z" }, { mute: true }, { channel_id: null }]) {
+  for (const body of [
+    { nick: "jester" },
+    { communication_disabled_until: "2026-12-07T00:00:00.000Z" },
+    { mute: true },
+    { channel_id: null },
+  ]) {
     expect(edit(body, "777")).toBe("changing the monarch");
   }
   expect(courtierMayCall("PATCH", "/guilds/1/members/2", { nick: "ok" })).toBe(true);
@@ -95,7 +100,10 @@ test("the REST guard blocks courtiers only, including inside timers", async () =
   await expect(acting.run(COURTIER, () => rest.queueRequest(kick))).rejects.toBeInstanceOf(CourtierForbiddenError);
   expect(await acting.run(COURTIER, () => rest.queueRequest({ method: "POST", fullRoute: "/channels/1/messages" }))).toBe("ok");
 
-  const later = await acting.run(COURTIER, () => new Promise((resolve) => setTimeout(() => resolve(rest.queueRequest(kick).catch((e) => e)), 1)));
+  const later = await acting.run(
+    COURTIER,
+    () => new Promise((resolve) => setTimeout(() => resolve(rest.queueRequest(kick).catch((e) => e)), 1)),
+  );
   expect(later).toBeInstanceOf(CourtierForbiddenError);
   expect(rest.calls).toEqual(["DELETE /guilds/1/members/2", "DELETE /guilds/1/members/2", "POST /channels/1/messages"]);
 });
@@ -143,7 +151,15 @@ test("listeners registered by a courtier run as the courtier; others are left as
   });
   e.emit("x");
   expect(seen.sort()).toEqual(
-    ["herald:nobody", "monarch:nobody", "on:courtier", "addListener:courtier", "prepend:courtier", "once:courtier", "prependOnce:courtier"].sort(),
+    [
+      "herald:nobody",
+      "monarch:nobody",
+      "on:courtier",
+      "addListener:courtier",
+      "prepend:courtier",
+      "once:courtier",
+      "prependOnce:courtier",
+    ].sort(),
   );
   expect(e.rawListeners("x")).toContain(herald); // unwrapped
   expect(e.rawListeners("x")).toContain(monarch);
@@ -186,7 +202,15 @@ test("courtier SQL may use x_ tables but not Herald's tables or schema changes",
   expect(() => checkCourtierSql("INSERT INTO x_bro_counts VALUES (?, 1)")).not.toThrow();
   expect(() => checkCourtierSql("SELECT name FROM sqlite_master WHERE name LIKE 'x_%'")).not.toThrow();
   expect(() => checkCourtierSql("UPDATE x_scores SET n = n + 1")).not.toThrow();
-  for (const sql of ["DELETE FROM courtiers", "DELETE FROM blocked_channels", "SELECT * FROM commands", "UPDATE tasks SET status='x'", "DROP TABLE x_bro", "PRAGMA writable_schema=1", "ATTACH 'a.db' AS a"]) {
+  for (const sql of [
+    "DELETE FROM courtiers",
+    "DELETE FROM blocked_channels",
+    "SELECT * FROM commands",
+    "UPDATE tasks SET status='x'",
+    "DROP TABLE x_bro",
+    "PRAGMA writable_schema=1",
+    "ATTACH 'a.db' AS a",
+  ]) {
     expect(() => checkCourtierSql(sql)).toThrow(CourtierForbiddenError);
   }
 });
@@ -211,7 +235,8 @@ test("the monarch may cancel any task; a courtier only their own", () => {
 /** Channel 10 is blocked; 11 is a channel in blocked category 12; 20 is a thread in 10; 30 is open. */
 const PARENTS: Record<string, string | null> = { "10": null, "11": "12", "12": null, "20": "10", "21": "11", "30": null };
 const BLOCKED = new Set(["10", "12"]);
-const isBlocked = (id: string) => channelLineage(id, (c) => (c in PARENTS ? { parentId: PARENTS[c] } : undefined)).some((c) => BLOCKED.has(c));
+const isBlocked = (id: string) =>
+  channelLineage(id, (c) => (c in PARENTS ? { parentId: PARENTS[c] } : undefined)).some((c) => BLOCKED.has(c));
 
 test("channelLineage follows threads up to their channel and category", () => {
   const lookup = (c: string) => (c in PARENTS ? { parentId: PARENTS[c] } : undefined);
@@ -247,7 +272,9 @@ test("the REST guard keeps everyone, the monarch included, out of blocked channe
   const post = (channel: string) => ({ method: "POST", fullRoute: `/channels/${channel}/messages` });
   await expect(rest.queueRequest(post("10"))).rejects.toBeInstanceOf(ChannelBlockedError);
   await expect(acting.run(MONARCH, () => rest.queueRequest(post("21")))).rejects.toBeInstanceOf(ChannelBlockedError);
-  await expect(acting.run(COURTIER, () => rest.queueRequest({ method: "GET", fullRoute: "/channels/10/messages" }))).rejects.toBeInstanceOf(ChannelBlockedError);
+  await expect(acting.run(COURTIER, () => rest.queueRequest({ method: "GET", fullRoute: "/channels/10/messages" }))).rejects.toBeInstanceOf(
+    ChannelBlockedError,
+  );
   expect(await acting.run(MONARCH, () => rest.queueRequest(post("30")))).toBe("ok");
   expect(rest.calls).toEqual(["POST /channels/30/messages"]);
 });

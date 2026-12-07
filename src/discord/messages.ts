@@ -6,10 +6,7 @@ const DEFAULT_LIMIT = 100;
 const DEFAULT_LIMIT_SINCE = 2000;
 
 /** Pages back through a channel's history. Returns messages oldest-first. */
-export async function fetchMessages(
-  channel: TextBasedChannel,
-  opts: { since?: Date | number; limit?: number } = {},
-): Promise<Message[]> {
+export async function fetchMessages(channel: TextBasedChannel, opts: { since?: Date | number; limit?: number } = {}): Promise<Message[]> {
   const since = opts.since === undefined ? 0 : +opts.since;
   const limit = opts.limit ?? (opts.since === undefined ? DEFAULT_LIMIT : DEFAULT_LIMIT_SINCE);
   const out: Message[] = [];

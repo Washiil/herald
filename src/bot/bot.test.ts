@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { Collection } from "discord.js";
 import { EventEmitter } from "node:events";
+import { Collection } from "discord.js";
 import { openDb, Store } from "../db/index.ts";
 import { repliedDecree } from "./follow-up.ts";
 import { Herald } from "./herald.ts";
@@ -97,7 +97,12 @@ test("a cast order is recorded, reacted to, and failures are reported privately"
   expect(bad.log).toEqual(["react:⏳", "unreact:⏳", "react:❌", 'reply:❌ Order "oops" failed: Error: no dice']);
 
   const [failed, cast] = store.recentCommands(2);
-  expect([cast!.status, cast!.text, failed!.status, failed!.outcome]).toEqual(["ok", "wave hello", "error", 'Order "oops" failed: Error: no dice']);
+  expect([cast!.status, cast!.text, failed!.status, failed!.outcome]).toEqual([
+    "ok",
+    "wave hello",
+    "error",
+    'Order "oops" failed: Error: no dice',
+  ]);
   expect(JSON.parse(cast!.code)).toEqual([{ tool: "order", description: "wave", code: store.getOrder("wave")!.code }]);
   expect(store.getOrder("wave")!.uses).toBe(1);
 });
@@ -115,7 +120,11 @@ test("a reply follows up on the decree it replies to, directly or through Herald
   const { store } = setup();
   const id = store.insertCommand({ channelId: "c1", text: "summarize", userId: "m", messageId: "decree-msg" });
   const failed = store.insertCommand({ channelId: "c1", text: "kick Z", userId: "m", messageId: "other" });
-  const herald = (content: string, reference?: string) => ({ author: { id: BOT }, content, reference: reference ? { messageId: reference } : null });
+  const herald = (content: string, reference?: string) => ({
+    author: { id: BOT },
+    content,
+    reference: reference ? { messageId: reference } : null,
+  });
 
   expect((await repliedDecree(replyMessage("decree-msg"), store))?.id).toBe(id);
   expect((await repliedDecree(replyMessage("summary-msg", herald("Here's the summary", "decree-msg")), store))?.id).toBe(id);

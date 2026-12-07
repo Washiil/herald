@@ -26,7 +26,9 @@ export const saveOrderTool: ToolDef = {
         "Monarch only: save (or replace) a reusable order that anyone in the court can cast by name. `code` is the body of an async function with `ctx` and `discord` in scope, run at cast time; ctx.args holds the words after the name.",
       inputSchema: z.object({
         name: z.string().describe("One lowercase word (dashes allowed), e.g. 'summary'."),
-        description: z.string().describe("What it does and its arguments, shown in the orders list, e.g. 'Summarize the last N hours (default 3)'."),
+        description: z
+          .string()
+          .describe("What it does and its arguments, shown in the orders list, e.g. 'Summarize the last N hours (default 3)'."),
         code: z.string(),
       }),
       run: async ({ name, description, code }) => {

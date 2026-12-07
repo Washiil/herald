@@ -1,7 +1,7 @@
-import { describeError, errorLine, type ErrorInfo } from "./util/errors.ts";
+import { describeError, type ErrorInfo, errorLine } from "./util/errors.ts";
 import { show, truncate } from "./util/text.ts";
 
-const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (
+const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (
   ...args: string[]
 ) => (...args: unknown[]) => Promise<unknown>;
 
@@ -47,11 +47,7 @@ export function compile(code: string) {
 }
 
 /** Runs generated code, capturing its return value, console output and any error. */
-export async function runCode(
-  code: string,
-  bindings: RunBindings,
-  opts: { timeoutMs?: number; logs?: string[] } = {},
-): Promise<RunResult> {
+export async function runCode(code: string, bindings: RunBindings, opts: { timeoutMs?: number; logs?: string[] } = {}): Promise<RunResult> {
   const started = performance.now();
   const logs = opts.logs ?? [];
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;

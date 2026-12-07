@@ -1,7 +1,7 @@
 import * as discord from "discord.js";
 import type { TaskOwners } from "./court/index.ts";
 import type { Store, TaskRow, TaskStatus } from "./db/index.ts";
-import { runCode, type RunResult } from "./sandbox.ts";
+import { type RunResult, runCode } from "./sandbox.ts";
 import { describeError, errorLine, formatError } from "./util/errors.ts";
 
 /** What a task list shows. */
@@ -99,7 +99,13 @@ export class TaskManager implements TaskApi {
     ownerId?: string | null;
   }): Promise<{ id: string; result: RunResult }> {
     const id = this.newId();
-    this.deps.store.insertTask({ id, description: input.description, code: input.code, commandId: input.commandId, ownerId: input.ownerId });
+    this.deps.store.insertTask({
+      id,
+      description: input.description,
+      code: input.code,
+      commandId: input.commandId,
+      ownerId: input.ownerId,
+    });
     const result = await this.start(this.deps.store.getTask(id)!, input.ctx);
     return { id, result };
   }
@@ -333,11 +339,14 @@ export class TaskManager implements TaskApi {
  */
 function scheduleAt(target: number, fn: () => void, timers: Set<ReturnType<typeof setTimeout>>): void {
   const delay = Math.max(0, target - Date.now());
-  const timer = setTimeout(() => {
-    timers.delete(timer);
-    if (delay > MAX_TIMEOUT_MS) scheduleAt(target, fn, timers);
-    else fn();
-  }, Math.min(delay, MAX_TIMEOUT_MS));
+  const timer = setTimeout(
+    () => {
+      timers.delete(timer);
+      if (delay > MAX_TIMEOUT_MS) scheduleAt(target, fn, timers);
+      else fn();
+    },
+    Math.min(delay, MAX_TIMEOUT_MS),
+  );
   timers.add(timer);
 }
 

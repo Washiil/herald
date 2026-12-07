@@ -14,9 +14,9 @@ const file = (name: string, text: string) => {
 test("the monarch's prompt is read without its comments; a missing or comment-only file is empty", () => {
   expect(readMonarchPrompt(join(dir, "missing.md"))).toBe("");
   expect(readMonarchPrompt(file("template.md", "<!-- Write your instructions here.\n  Like this. -->\n\n"))).toBe("");
-  expect(readMonarchPrompt(file("mine.md", "<!-- tone -->\nSpeak like a town crier.\n<!-- defaults -->\n- Summaries are bullet points.\n"))).toBe(
-    "Speak like a town crier.\n\n- Summaries are bullet points.",
-  );
+  expect(
+    readMonarchPrompt(file("mine.md", "<!-- tone -->\nSpeak like a town crier.\n<!-- defaults -->\n- Summaries are bullet points.\n")),
+  ).toBe("Speak like a town crier.\n\n- Summaries are bullet points.");
 });
 
 test("the monarch's prompt follows the base prompt under its own heading, or is left out", () => {

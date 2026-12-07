@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { Collection } from "discord.js";
-import { openDb, migrate, Store } from "../db/index.ts";
-import { invalidOrderName, matchOrder, SUMMARY_ORDER } from "./index.ts";
+import { migrate, openDb, Store } from "../db/index.ts";
 import { runCode } from "../sandbox.ts";
+import { invalidOrderName, matchOrder, SUMMARY_ORDER } from "./index.ts";
 
 test("order names are one lowercase word and not a built-in", () => {
   expect(invalidOrderName("summary")).toBeNull();
@@ -41,14 +41,24 @@ function fakeCtx(args: string, opts: { inDm?: boolean; messages?: object[] } = {
   const ctx = {
     args,
     channel: opts.inDm ? fakeChannel("9", "dm", true) : memes,
-    guild: { systemChannel: null, channels: { cache: new Collection([["1", general], ["2", memes]] as [string, object][]) } },
+    guild: {
+      systemChannel: null,
+      channels: {
+        cache: new Collection([
+          ["1", general],
+          ["2", memes],
+        ] as [string, object][]),
+      },
+    },
     message: { reply: async (p: { content: string }) => void calls.replies.push(p.content) },
     fetchMessages: async (channel: { name: string }, { since }: { since: number }) => {
       calls.fetched.push({ channel: channel.name, hours: Math.round((Date.now() - since) / 360000) / 10 });
-      return opts.messages ?? [
-        { author: { bot: false, username: "zed" }, member: { displayName: "Zed" }, content: "the castle is on fire" },
-        { author: { bot: true, username: "herald" }, content: "noise" },
-      ];
+      return (
+        opts.messages ?? [
+          { author: { bot: false, username: "zed" }, member: { displayName: "Zed" }, content: "the castle is on fire" },
+          { author: { bot: true, username: "herald" }, content: "noise" },
+        ]
+      );
     },
     ai: async (prompt: string) => {
       calls.prompts.push(prompt);

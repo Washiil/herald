@@ -19,10 +19,15 @@ function costReport(store: Store, now = new Date()): string {
     line("All time", 0),
   ];
   const commands = store.topCommands(TOP_ITEMS);
-  if (commands.length) lines.push("", "**Priciest decrees**", ...commands.map((c) => `#${c.id} ${formatUsd(c.cost)} · ${c.text.slice(0, 60)}`));
+  if (commands.length)
+    lines.push("", "**Priciest decrees**", ...commands.map((c) => `#${c.id} ${formatUsd(c.cost)} · ${c.text.slice(0, 60)}`));
   const tasks = store.topTasks(TOP_ITEMS);
   if (tasks.length)
-    lines.push("", "**Priciest tasks** (their ctx.ai calls)", ...tasks.map((t) => `\`${t.id}\` ${formatUsd(t.cost)} over ${t.calls} calls · ${t.description.slice(0, 60)}`));
+    lines.push(
+      "",
+      "**Priciest tasks** (their ctx.ai calls)",
+      ...tasks.map((t) => `\`${t.id}\` ${formatUsd(t.cost)} over ${t.calls} calls · ${t.description.slice(0, 60)}`),
+    );
   return lines.join("\n");
 }
 

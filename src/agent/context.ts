@@ -53,7 +53,8 @@ function mentionLines(message: Message): string[] {
   const users = message.mentions.users.filter((u) => u.id !== botId);
   if (users.size) lines.push(`Mentioned users: ${users.map((u) => `@${u.username} = ${u.id}`).join(", ")}`);
   if (message.mentions.roles.size) lines.push(`Mentioned roles: ${message.mentions.roles.map((r) => `@${r.name} = ${r.id}`).join(", ")}`);
-  if (message.mentions.channels.size) lines.push(`Mentioned channels: ${message.mentions.channels.map((c) => `${c} = ${c.id}`).join(", ")}`);
+  if (message.mentions.channels.size)
+    lines.push(`Mentioned channels: ${message.mentions.channels.map((c) => `${c} = ${c.id}`).join(", ")}`);
   if (message.reference?.messageId) lines.push(`The command replies to message id ${message.reference.messageId}.`);
   return lines;
 }
@@ -66,8 +67,15 @@ function stateLines(store: Store, activeTasks: TaskSummary[]): string[] {
   };
   return [
     activeTasks.length ? `Active tasks:\n${activeTasks.map(task).join("\n")}` : "Active tasks: none",
-    `Saved orders: ${listOr(store.orders().map((o) => `${o.name} (${o.description})`), "none", "; ")}`,
-    `Court: ${listOr(store.courtiers().map((c) => `${c.name} = ${c.user_id}`), "empty")}`,
+    `Saved orders: ${listOr(
+      store.orders().map((o) => `${o.name} (${o.description})`),
+      "none",
+      "; ",
+    )}`,
+    `Court: ${listOr(
+      store.courtiers().map((c) => `${c.name} = ${c.user_id}`),
+      "empty",
+    )}`,
     `Your x_ tables: ${listOr(store.customTables(), "none")}`,
     `kv keys: ${listOr(store.kvKeys(), "none")}`,
   ];
@@ -85,17 +93,22 @@ export function followUpLines(row: CommandRow | null | undefined, store: Store, 
     `FOLLOW-UP: this command replies to decree #${row.id}, "${row.text}", given ${by}. It ended ${row.status}${row.outcome ? `: ${row.outcome}` : "."}`,
   ];
   const tasks = store.activeTasksOf(row.id);
-  if (tasks.length) lines.push(`Tasks #${row.id} started that are still active: ${tasks.map((t) => `${t.id} (${t.description})`).join(", ")}`);
+  if (tasks.length)
+    lines.push(`Tasks #${row.id} started that are still active: ${tasks.map((t) => `${t.id} (${t.description})`).join(", ")}`);
   const snippets = decreeSnippets(row);
   if (!snippets.length) lines.push(`#${row.id} ran no code.`);
-  else if (isMonarch(requester) || row.user_id === requester.id) lines.push(`Code #${row.id} ran:\n${truncate(formatSnippets(snippets), MAX_FOLLOW_UP_CODE)}`);
+  else if (isMonarch(requester) || row.user_id === requester.id)
+    lines.push(`Code #${row.id} ran:\n${truncate(formatSnippets(snippets), MAX_FOLLOW_UP_CODE)}`);
   else lines.push(`#${row.id}'s code is only shown to the monarch and whoever gave it.`);
   return lines;
 }
 
 /** The decrees before this one, oldest first. */
 function recentLines(store: Store): string[] {
-  const recent = store.recentCommands(RECENT_COMMANDS + 1).slice(1).reverse(); // skip the current command
+  const recent = store
+    .recentCommands(RECENT_COMMANDS + 1)
+    .slice(1)
+    .reverse(); // skip the current command
   if (!recent.length) return [];
   const line = (c: (typeof recent)[number]) => `- #${c.id} "${c.text}" -> ${c.status}${c.outcome ? `: ${c.outcome.slice(0, 200)}` : ""}`;
   return [`Recent commands (oldest first):\n${recent.map(line).join("\n")}`];

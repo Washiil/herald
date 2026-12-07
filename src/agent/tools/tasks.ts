@@ -1,6 +1,6 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { isCourtier, taskPermission, type Requester } from "../../court/index.ts";
+import { isCourtier, type Requester, taskPermission } from "../../court/index.ts";
 import { formatResult, type RunResult } from "../../sandbox.ts";
 import type { TaskManager } from "../../tasks.ts";
 import { errorMessage } from "../../util/errors.ts";
@@ -72,7 +72,10 @@ export const updateTaskTool: ToolDef = {
         id: z.string(),
         code: z.string().describe("The complete new setup script; it replaces the old one entirely."),
         description: z.string().optional().describe("A new description for the task list, if what it does has changed."),
-        state: z.record(z.string(), z.unknown()).optional().describe("task.state keys to set before the new setup runs; other keys keep their values."),
+        state: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe("task.state keys to set before the new setup runs; other keys keep their values."),
       }),
       run: async ({ id, code, description, state }) => {
         const { tasks, requester } = deps;
@@ -82,7 +85,8 @@ export const updateTaskTool: ToolDef = {
         const update = await tasks.update(id, { code, description, state }).catch((err) => errorMessage(err));
         if (typeof update === "string") return `Update FAILED before anything changed: ${update}`;
         if (!update) return `Task ${id} isn't running (it may be dormant in safe mode), so it wasn't changed.`;
-        if (update.rolledBack) return `Update FAILED, so task ${id} keeps running its previous code and state.\n${formatResult(update.result)}`;
+        if (update.rolledBack)
+          return `Update FAILED, so task ${id} keeps running its previous code and state.\n${formatResult(update.result)}`;
         if (!tasks.has(id)) return `Task ${id} was updated, ran its new setup and finished.`;
         return `Task ${id} updated and running, with its progress kept.${consoleNote(update.result)}`;
       },

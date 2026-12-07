@@ -30,7 +30,7 @@ function bindToRequester(listener: Listener): Listener {
  * The Discord client and collectors are EventEmitters, so this covers both.
  */
 export function installListenerGuard(proto: object = EventEmitter.prototype): void {
-  const target = proto as Record<string, Function> & { __heraldListenersGuarded?: boolean };
+  const target = proto as Record<string, (...args: any[]) => unknown> & { __heraldListenersGuarded?: boolean };
   if (target.__heraldListenersGuarded) return;
   for (const name of REGISTER) {
     const original = target[name]!;

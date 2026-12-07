@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import * as discord from "discord.js";
 import { EventEmitter } from "node:events";
+import * as discord from "discord.js";
 import { openDb, Store } from "./db/index.ts";
 import { involvesBot, TaskManager } from "./tasks.ts";
 
@@ -153,7 +153,12 @@ test("a courtier's task runs its setup and handlers as that courtier", async () 
     ctx,
     ownerId: "c1",
   });
-  await manager.create({ description: "monarch's", code: `task.on("messageCreate", () => { ctx.seen.push(ctx.who()); });`, commandId: null, ctx });
+  await manager.create({
+    description: "monarch's",
+    code: `task.on("messageCreate", () => { ctx.seen.push(ctx.who()); });`,
+    commandId: null,
+    ctx,
+  });
   client.emit("messageCreate", { author: { id: "someone" } });
   await tick();
   expect(seen).toEqual(["c1", "c1", undefined]);

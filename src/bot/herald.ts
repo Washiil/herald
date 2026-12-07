@@ -1,10 +1,10 @@
 import type { Client, Guild, Message } from "discord.js";
 import { config } from "../config.ts";
 import { acting, channelLineage, type ProtectedMembers, type Requester } from "../court/index.ts";
-import { buildCtx, forTask, type CtxInput, type HeraldCtx } from "../ctx.ts";
+import { buildCtx, type CtxInput, forTask, type HeraldCtx } from "../ctx.ts";
 import type { Store, TaskRow } from "../db/index.ts";
-import { resolveChannel, type ChannelFinder } from "../discord/channels.ts";
-import { memberFinder, type MemberFinder } from "../discord/members.ts";
+import { type ChannelFinder, resolveChannel } from "../discord/channels.ts";
+import { type MemberFinder, memberFinder } from "../discord/members.ts";
 import { TaskManager } from "../tasks.ts";
 import { tellUser } from "./notify.ts";
 

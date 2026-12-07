@@ -29,7 +29,14 @@ const SELF = new Set(["@me", "%40me"]);
  * disconnect). Roles and flags stay with the monarch. discord.js's timeout() sends the camelCase key
  * alongside the API one (Discord ignores it), so both are accepted.
  */
-const COURTIER_MEMBER_FIELDS = new Set(["nick", "communication_disabled_until", "communicationDisabledUntil", "mute", "deaf", "channel_id"]);
+const COURTIER_MEMBER_FIELDS = new Set([
+  "nick",
+  "communication_disabled_until",
+  "communicationDisabledUntil",
+  "mute",
+  "deaf",
+  "channel_id",
+]);
 
 export interface CourtierRequest {
   method: string;
@@ -80,7 +87,10 @@ export function courtierMayCall(method: string, route: string, body?: unknown, p
  * against the allowlist, and no request from anyone may touch a blocked channel. All discord.js
  * calls go through `queueRequest`.
  */
-export function installRestGuard(rest: object, opts: { protectedMembers?: () => ProtectedMembers; isBlockedChannel?: IsBlocked } = {}): void {
+export function installRestGuard(
+  rest: object,
+  opts: { protectedMembers?: () => ProtectedMembers; isBlockedChannel?: IsBlocked } = {},
+): void {
   const proto = Object.getPrototypeOf(rest) as {
     queueRequest: (request: CourtierRequest) => Promise<unknown>;
     __heraldGuarded?: boolean;
