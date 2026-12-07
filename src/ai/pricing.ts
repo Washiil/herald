@@ -1,3 +1,5 @@
+import { log } from "../util/log.ts";
+
 /** USD per million tokens. Cache writes use the 5-minute rate (1.25x input). */
 interface Price {
   input: number;
@@ -26,8 +28,19 @@ export interface UsageLike {
   cache_read_input_tokens?: number | null;
 }
 
+const FALLBACK_MODEL = "claude-opus-5-5";
+/** Models already warned about, so an unknown model is logged once rather than on every call. */
+const warned = new Set<string>();
+
+/** The price of `model` (or of the model it's a dated version of); unknown models are priced as FALLBACK_MODEL. */
 export function priceFor(model: string): Price {
-  return PRICES[model] ?? PRICES[Object.keys(PRICES).find((k) => model.startsWith(k)) ?? ""] ?? PRICES["claude-opus-5-5"]!;
+  const known = PRICES[model] ?? PRICES[Object.keys(PRICES).find((k) => model.startsWith(k)) ?? ""];
+  if (known) return known;
+  if (!warned.has(model)) {
+    warned.add(model);
+    log.warn(`No price known for ${model}; estimating its cost at ${FALLBACK_MODEL} prices. Add it to PRICES in src/ai/pricing.ts.`);
+  }
+  return PRICES[FALLBACK_MODEL]!;
 }
 
 /** Estimated cost in USD of one API response. */

@@ -22,7 +22,7 @@ export async function replyInChunks(message: Message, text: string, files: Attac
   );
 }
 
-/** Tells the requester something privately: by DM from a server, or as a reply inside the DM. */
+/** Tells the requester something privately: by DM from a server, or as a reply inside the DM. False if it couldn't be delivered. */
 export async function tellPrivately(
   message: Message,
   requester: Requester,
@@ -30,6 +30,11 @@ export async function tellPrivately(
   files: AttachmentBuilder[] = [],
 ): Promise<boolean> {
   if (message.inGuild()) return tellUser(message.client, requester.id, text, files);
-  await replyInChunks(message, text, files).catch((err) => log.error("DM reply failed", err));
-  return true;
+  try {
+    await replyInChunks(message, text, files);
+    return true;
+  } catch (err) {
+    log.error("DM reply failed", err);
+    return false;
+  }
 }

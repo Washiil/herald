@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { costOf, formatUsd } from "./pricing.ts";
+import { expect, spyOn, test } from "bun:test";
+import { costOf, formatUsd, priceFor } from "./pricing.ts";
 
 test("prices input, output and cache tokens per model", () => {
   // Opus 5.5: $4 in, $20 out, $0.20 cache read, $5 cache write per million tokens.
@@ -22,4 +22,13 @@ test("formats small and large amounts", () => {
   expect(formatUsd(0)).toBe("$0");
   expect(formatUsd(0.0042)).toBe("$0.0042");
   expect(formatUsd(1.234)).toBe("$1.23");
+});
+
+test("an unknown model is priced as Opus 5.5, with one warning", () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  expect(priceFor("claude-mystery-9")).toEqual(priceFor("claude-opus-5-5"));
+  expect(priceFor("claude-mystery-9")).toEqual(priceFor("claude-opus-5-5"));
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(String(warn.mock.calls[0]![0])).toContain("claude-mystery-9");
+  warn.mockRestore();
 });

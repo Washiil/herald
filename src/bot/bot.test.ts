@@ -1,9 +1,10 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { Collection } from "discord.js";
 import { openDb, Store } from "../db/index.ts";
 import { repliedDecree } from "./follow-up.ts";
 import { Herald } from "./herald.ts";
+import { tellPrivately } from "./notify.ts";
 import { failureReport, reportedCommandId } from "./reports.ts";
 import { extractCommand, onMessage } from "./router.ts";
 
@@ -143,4 +144,12 @@ test("failure reports name the decree from a server and only give the reason in 
   expect(reportedCommandId(inServer)).toBe(12);
   expect(failureReport(12, { inGuild: () => false } as any, "kick Z", "Z outranks me")).toBe("❌ Z outranks me");
   expect(reportedCommandId("❌ Z outranks me")).toBeNull();
+});
+
+test("tellPrivately reports a DM reply that couldn't be sent", async () => {
+  const error = spyOn(console, "error").mockImplementation(() => {});
+  const { message } = fakeMessage("help", { dm: true });
+  message.reply = async () => Promise.reject(new Error("Cannot send messages to this user"));
+  expect(await tellPrivately(message as any, { id: "m", role: "monarch", name: "Queen" }, "hello")).toBe(false);
+  error.mockRestore();
 });
