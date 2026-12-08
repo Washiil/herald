@@ -7,6 +7,7 @@ import { collectAttachments } from "../discord/attachments.ts";
 import { ORDER_TIMEOUT_MS } from "../orders/index.ts";
 import { runCode } from "../runtime/sandbox.ts";
 import { errorLine, errorMessage } from "../util/errors.ts";
+import { bus } from "../util/events.ts";
 import type { Outcome } from "../util/outcome.ts";
 import { repliedDecree } from "./follow-up.ts";
 import type { Herald } from "./herald.ts";
@@ -30,13 +31,16 @@ interface Work {
  */
 async function carryOut(herald: Herald, message: Message, command: string, requester: Requester, work: Work): Promise<void> {
   const { store } = herald;
-  const commandId = store.insertCommand({
+  const started = performance.now();
+  const row = {
     channelId: message.channelId,
     text: command,
     userId: requester.id,
     messageId: message.id,
-    guildId: herald.guildFor(message)?.id,
-  });
+    guildId: herald.guildFor(message)?.id ?? null,
+  };
+  const commandId = store.insertCommand(row);
+  bus.emit("command.start", { id: commandId, ...row });
   work.prepare?.(commandId);
   const pending = await message.react(REACT.pending).catch(() => null);
   const result = await acting.run(requester, async (): Promise<Outcome> => {
@@ -48,6 +52,7 @@ async function carryOut(herald: Herald, message: Message, command: string, reque
   });
 
   store.finishCommand(commandId, result.ok ? "ok" : "error", result.text);
+  bus.emit("command.end", { id: commandId, ok: result.ok, outcome: result.text, ms: performance.now() - started });
   await pending?.users.remove(herald.client.user!.id).catch(() => {});
   await message.react(result.ok ? REACT.ok : REACT.failed).catch(() => {});
   if (result.ok) return;

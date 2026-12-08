@@ -1,4 +1,5 @@
 import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
+import { bus } from "../util/events.ts";
 import { commandCode } from "./code-log.ts";
 import type {
   BlockedChannelRow,
@@ -272,6 +273,7 @@ export class Store {
       u.cacheWriteTokens,
       u.costUsd,
     );
+    bus.emit("usage", u);
   }
   usageSince(sinceMs: number): UsageTotals {
     return this.one<UsageTotals>(

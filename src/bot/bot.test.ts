@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { Collection } from "discord.js";
 import { openDb, Store } from "../db/index.ts";
+import { bus } from "../util/events.ts";
 import { repliedDecree } from "./follow-up.ts";
 import { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
@@ -107,6 +108,20 @@ test("a cast order is recorded, reacted to, and failures are reported privately"
   ]);
   expect(JSON.parse(cast!.code)).toEqual([{ tool: "order", description: "wave", code: store.getOrder("wave")!.code }]);
   expect(store.getOrder("wave")!.uses).toBe(1);
+});
+
+test("a cast order announces when it starts and how it ended", async () => {
+  const { store, herald } = setup();
+  store.saveOrder({ name: "oops", description: "always fails", code: `throw new Error("no " + ctx.args);` });
+  const seen: unknown[] = [];
+  const offs = [bus.on("command.start", (e) => void seen.push(e)), bus.on("command.end", (e) => void seen.push(e))];
+  await onMessage(herald, fakeMessage("oops dice", { dm: true }).message);
+  for (const off of offs) off();
+  const id = store.recentCommands(1)[0]!.id;
+  expect(seen).toEqual([
+    { id, channelId: "c1", text: "oops dice", userId: "m", messageId: undefined, guildId: "g1" },
+    { id, ok: false, outcome: 'Order "oops" failed: Error: no dice', ms: expect.any(Number) },
+  ]);
 });
 
 test("an order a courtier saved is held to courtier limits even when the monarch casts it", async () => {

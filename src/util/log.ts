@@ -1,3 +1,6 @@
+import { bus } from "./events.ts";
+import { show } from "./text.ts";
+
 export const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
@@ -25,9 +28,16 @@ export function logger(scope?: string): Logger {
     (level: LogLevel) =>
     (message: string, ...details: unknown[]) => {
       if (RANK[level] < threshold) return;
-      WRITE[level](`${new Date().toISOString()} ${level.toUpperCase()}${tag} ${message}`, ...details);
+      const now = new Date();
+      WRITE[level](`${now.toISOString()} ${level.toUpperCase()}${tag} ${message}`, ...details);
+      if (bus.listening("log")) bus.emit("log", { level, scope: scope ?? null, text: logText(message, details), at: now.getTime() });
     };
   return { debug: at("debug"), info: at("info"), warn: at("warn"), error: at("error") };
+}
+
+/** A log line's message and details as one string, the way the console shows them. */
+function logText(message: string, details: unknown[]): string {
+  return details.length ? [message, ...details.map(show)].join(" ") : message;
 }
 
 /** Herald's general log. */

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { bus } from "../util/events.ts";
 import { migrate, openDb, Store } from "./index.ts";
 
 test("migrations apply once and are idempotent", () => {
@@ -95,4 +96,24 @@ test("an order is owned by whoever saved its code last; seeded orders are the mo
   store.markOrderUsed("joke");
   expect(store.saveOrder({ name: "joke", description: "tell a better joke", code: "b" })).toBe(true);
   expect(store.getOrder("joke")).toMatchObject({ code: "b", owner_id: null, uses: 1 });
+});
+
+test("recorded usage is announced on the event bus", () => {
+  const store = new Store(openDb(":memory:"));
+  const seen: unknown[] = [];
+  const off = bus.on("usage", (e) => void seen.push(e));
+  const usage = {
+    source: "ai" as const,
+    taskId: "t1",
+    model: "m",
+    inputTokens: 3,
+    outputTokens: 2,
+    cacheReadTokens: 1,
+    cacheWriteTokens: 0,
+    costUsd: 0.5,
+  };
+  store.recordUsage(usage);
+  off();
+  expect(seen).toEqual([usage]);
+  expect(store.usageSince(0).calls).toBe(1);
 });

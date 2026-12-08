@@ -1,6 +1,7 @@
 import * as discord from "discord.js";
 import type { TaskRow, TaskStatus } from "../../db/index.ts";
 import { describeError, errorLine, formatError } from "../../util/errors.ts";
+import { bus } from "../../util/events.ts";
 import { logger } from "../../util/log.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
 import { fromOtherGuild, involvesBot } from "./events.ts";
@@ -59,7 +60,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     const froze = this.deps.store.restoringTask();
     for (const row of this.deps.store.activeTasks()) {
       if (row.id === froze) {
-        this.deps.store.setTaskStatus(row.id, "error", FROZE_AT_BOOT);
+        this.setStatus(row.id, "error", FROZE_AT_BOOT);
         failed.push({ row, error: FROZE_AT_BOOT });
         continue;
       }
@@ -69,7 +70,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
         ctx = await this.deps.taskCtx(row);
       } catch (err) {
         const e = describeError(err);
-        this.deps.store.setTaskStatus(row.id, "error", `restore failed: ${errorLine(e)}`);
+        this.setStatus(row.id, "error", `restore failed: ${errorLine(e)}`);
         failed.push({ row, error: e.message });
         continue;
       }
@@ -98,7 +99,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       return true;
     }
     if (this.deps.store.getTask(id)?.status !== "active") return false;
-    this.deps.store.setTaskStatus(id, "cancelled");
+    this.setStatus(id, "cancelled");
     return true;
   }
 
@@ -163,6 +164,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     if (result.ok) {
       this.deps.store.updateTask(id, { code: next.code, description: next.description });
       this.deps.store.saveTaskState(id, run.handle.state);
+      this.announceActive(run, null);
       return { result, rolledBack: false };
     }
     // The failed setup may have finished the task or saved state before throwing: put the row back too.
@@ -176,9 +178,20 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   /** Runs a task's setup code and marks it errored if that fails. */
   private async start(row: TaskRow, ctx: Ctx): Promise<RunResult> {
     const { run, result } = await this.launch(row, ctx);
-    if (!result.ok) this.stop(run, "error", `setup failed: ${errorLine(result.error!)}`);
-    else if (!run.stopped) this.persistState(run);
+    if (!result.ok) {
+      this.stop(run, "error", `setup failed: ${errorLine(result.error!)}`);
+      return result;
+    }
+    if (run.stopped) return result; // the setup called task.done(), and stop() announced it
+    this.persistState(run);
+    this.announceActive(run, row.last_error);
     return result;
+  }
+
+  /** Announces a task whose setup worked as active, unless the setup called task.done() (stop() announced that). */
+  private announceActive(run: TaskRun, error: string | null): void {
+    if (run.stopped) return;
+    bus.emit("task.status", { id: run.row.id, status: "active", error });
   }
 
   /** Registers a task as running and runs its setup code, leaving what to do with a failure to the caller. */
@@ -194,18 +207,22 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     return { run, result };
   }
 
-  /** Wraps a task callback: skips it once stopped, runs it as the owner, saves state, and counts failures. */
+  /** Wraps a task callback: skips it once stopped, runs it as the owner, saves state, times it, and counts failures. */
   private guard<A extends unknown[]>(r: TaskRun, fn: (...args: A) => unknown) {
     return async (...args: A): Promise<void> => {
       if (r.stopped) return;
       this.deps.store.recordTaskRun(r.row.id);
+      const started = performance.now();
+      let error: string | null = null;
       try {
         await this.runAs(r.row, () => fn(...args));
         r.failures = 0;
         if (!r.stopped) this.persistState(r);
       } catch (err) {
-        this.recordFailure(r, err);
+        error = formatError(err);
       }
+      if (bus.listening("task.run")) bus.emit("task.run", { id: r.row.id, ms: performance.now() - started, ok: error === null, error });
+      if (error !== null) this.recordFailure(r, error);
     };
   }
 
@@ -220,8 +237,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     r.savedState = json;
   }
 
-  private recordFailure(r: TaskRun, err: unknown): void {
-    const message = formatError(err);
+  private recordFailure(r: TaskRun, message: string): void {
     logger(`task ${r.row.id}`).error(message);
     r.failures++;
     if (r.failures < MAX_CONSECUTIVE_FAILURES) {
@@ -237,7 +253,13 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     if (r.stopped) return;
     this.halt(r);
     this.persistState(r);
-    this.deps.store.setTaskStatus(r.row.id, status, error);
+    this.setStatus(r.row.id, status, error);
+  }
+
+  /** Records a task's new status and announces it. (Starting or updating a task announces "active" itself.) */
+  private setStatus(id: string, status: TaskStatus, error: string | null = null): void {
+    this.deps.store.setTaskStatus(id, status, error);
+    bus.emit("task.status", { id, status, error });
   }
 
   /** Removes a task's listeners and timers and forgets it, without touching its database row. */

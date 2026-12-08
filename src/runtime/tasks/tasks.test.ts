@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import * as discord from "discord.js";
 import { openDb, Store } from "../../db/index.ts";
+import { bus } from "../../util/events.ts";
 import { fromOtherGuild, guildsInEvent, involvesBot, TaskManager } from "./index.ts";
 
 function setup(dbStore = new Store(openDb(":memory:"))) {
@@ -124,6 +125,36 @@ test("repeated handler failures shut the task off", async () => {
   expect(store.getTask(id)!.status).toBe("error");
   expect(failures).toHaveLength(1);
   expect(client.listenerCount("messageCreate")).toBe(0);
+});
+
+test("each handler run is timed and announced, and so is every change of status", async () => {
+  const { client, manager } = setup();
+  const runs: unknown[] = [];
+  const statuses: unknown[] = [];
+  const offs = [bus.on("task.run", (e) => void runs.push(e)), bus.on("task.status", (e) => void statuses.push(e))];
+  const { id } = await manager.create({
+    description: "picky",
+    code: `task.on("messageCreate", (m) => { if (m.bad) throw new Error("bad message"); });`,
+    commandId: null,
+    ctx: {},
+  });
+  client.emit("messageCreate", { author: { id: "z" } });
+  await tick();
+  client.emit("messageCreate", { author: { id: "z" }, bad: true });
+  await tick();
+  await manager.update(id, { code: `task.on("messageCreate", () => {})` });
+  manager.cancel(id);
+  for (const off of offs) off();
+
+  expect(runs).toEqual([
+    { id, ms: expect.any(Number), ok: true, error: null },
+    { id, ms: expect.any(Number), ok: false, error: "Error: bad message" },
+  ]);
+  expect(statuses).toEqual([
+    { id, status: "active", error: null },
+    { id, status: "active", error: null },
+    { id, status: "cancelled", error: null },
+  ]);
 });
 
 test("cancel clears listeners and timers; past-due at() fires immediately", async () => {
@@ -270,6 +301,21 @@ test("a failed update puts the previous code and state back, even if it finished
 test("updating a task that isn't running changes nothing", async () => {
   const { manager } = setup();
   expect(await manager.update("nope", { code: "" })).toBeNull();
+});
+
+test("a setup that fails is announced as errored, and one that finishes the task as done", async () => {
+  const { manager } = setup();
+  const statuses: unknown[] = [];
+  const off = bus.on("task.status", (e) => void statuses.push(e));
+  const { id: broken } = await manager.create({ description: "broken", code: `throw new Error("bad setup");`, commandId: null, ctx: {} });
+  const { id: quick } = await counting(manager, { seen: [] });
+  await manager.update(quick, { code: `task.done();` });
+  off();
+  expect(statuses).toEqual([
+    { id: broken, status: "error", error: "setup failed: Error: bad setup" },
+    { id: quick, status: "active", error: null },
+    { id: quick, status: "done", error: null },
+  ]);
 });
 
 test("pauseAll stops tasks but keeps them active with their state, so a restart restores them", async () => {
