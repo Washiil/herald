@@ -3,6 +3,8 @@ import { EventEmitter } from "node:events";
 import { Collection } from "discord.js";
 import { openDb, Store } from "../db/index.ts";
 import { bus } from "../util/events.ts";
+import { DAY_MS } from "../util/time.ts";
+import { keepInboxPruned } from "./boot.ts";
 import { repliedDecree } from "./follow-up.ts";
 import { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
@@ -36,6 +38,8 @@ function fakeMessage(content: string, opts: { author?: string; dm?: boolean; men
     author: { id: opts.author ?? "m", bot: false, username: "queen" },
     member: null,
     guild: null,
+    guildId: opts.dm ? null : "g1",
+    createdTimestamp: 1000,
     channelId: "c1",
     url: "https://discord/msg",
     client: fakeClient(),
@@ -122,6 +126,103 @@ test("a cast order announces when it starts and how it ended", async () => {
     { id, channelId: "c1", text: "oops dice", userId: "m", messageId: undefined, guildId: "g1" },
     { id, ok: false, outcome: 'Order "oops" failed: Error: no dice', ms: expect.any(Number) },
   ]);
+});
+
+test("every DM and mention is logged with what it was handled as, ignored ones included; other chatter isn't", async () => {
+  const { store, herald } = setup();
+  store.addCourtier("c2", "Colden");
+  store.saveOrder({ name: "wave", description: "wave back", code: "return 1;" });
+  const announced: unknown[] = [];
+  const off = bus.on("message", (e) => void announced.push(e));
+  for (const [text, opts] of [
+    ["let me in", { author: "x", dm: true }],
+    [`<@${BOT}> tasks`, {}],
+    ["wave", { author: "c2", dm: true }],
+    ["tasks", { mentionsBot: false }],
+  ] as const) {
+    await onMessage(herald, fakeMessage(text, opts).message);
+  }
+  off();
+
+  const [cast] = store.recentCommands(1);
+  const logged = store.inbound({ limit: 10 }).map((m) => [m.user_id, m.text, m.is_dm, m.guild_id, m.handled_as, m.command_id]);
+  expect(logged).toEqual([
+    ["c2", "wave", 1, null, "order", cast!.id],
+    ["m", `<@${BOT}> tasks`, 0, "g1", "builtin", null],
+    ["x", "let me in", 1, null, "ignored", null],
+  ]);
+  expect(announced[0]).toEqual({
+    id: expect.any(Number),
+    at: 1000,
+    userId: "x",
+    userName: "queen",
+    guildId: null,
+    channelId: "c1",
+    isDm: true,
+    text: "let me in",
+    handledAs: "ignored",
+    commandId: null,
+  });
+  expect(announced).toHaveLength(3);
+});
+
+test("at boot, inbound messages older than the retention period are pruned", () => {
+  const { store } = setup();
+  const message = {
+    userId: "x",
+    userName: "n",
+    guildId: null,
+    channelId: "c",
+    isDm: true,
+    text: "hi",
+    handledAs: "ignored" as const,
+    commandId: null,
+  };
+  store.logInbound({ ...message, at: Date.now() - 31 * DAY_MS });
+  store.logInbound({ ...message, at: Date.now() - 29 * DAY_MS });
+  const info = spyOn(console, "log").mockImplementation(() => {});
+  const stop = keepInboxPruned(store, 30);
+  stop();
+  info.mockRestore();
+  expect(store.inbound({ limit: 10 })).toHaveLength(1);
+});
+
+test("a message is logged and announced as soon as its order starts, before the order's work ends", async () => {
+  const { store, herald } = setup();
+  store.saveOrder({ name: "hold", description: "waits on a reply", code: `await ctx.message.reply({ content: "holding" });` });
+  const feed: string[] = [];
+  const offs = [
+    bus.on("message", (e) => void feed.push(`message ${e.handledAs}`)),
+    bus.on("command.start", () => void feed.push("command.start")),
+    bus.on("command.end", () => void feed.push("command.end")),
+  ];
+  const { message } = fakeMessage("hold", { dm: true });
+  let replying!: () => void;
+  let release!: () => void;
+  const replied = new Promise<void>((r) => (replying = r));
+  message.reply = () => {
+    replying();
+    return new Promise<void>((r) => (release = r));
+  };
+
+  const handled = onMessage(herald, message);
+  await replied;
+  const [cast] = store.recentCommands(1);
+  expect(cast!.status).toBe("running");
+  expect(store.inbound({ limit: 10 })).toMatchObject([{ handled_as: "order", command_id: cast!.id }]);
+  release();
+  await handled;
+  for (const off of offs) off();
+  expect(feed).toEqual(["message order", "command.start", "command.end"]);
+  expect(store.inbound({ limit: 10 })).toHaveLength(1);
+});
+
+test("a decree is logged with its command, even when it fails", async () => {
+  const { store, herald } = setup();
+  await onMessage(herald, fakeMessage("kick Z", { dm: true }).message);
+  const [decree] = store.recentCommands(1);
+  expect(decree!.status).toBe("error");
+  expect(store.inbound({ limit: 1 })).toMatchObject([{ handled_as: "decree", command_id: decree!.id }]);
 });
 
 test("an order a courtier saved is held to courtier limits even when the monarch casts it", async () => {

@@ -98,6 +98,26 @@ test("an order is owned by whoever saved its code last; seeded orders are the mo
   expect(store.getOrder("joke")).toMatchObject({ code: "b", owner_id: null, uses: 1 });
 });
 
+test("inbound messages are listed newest first by any mix of filters, and pruned by age", () => {
+  const store = new Store(openDb(":memory:"));
+  const message = { userName: "n", guildId: null, channelId: "c", isDm: true, text: "hi", handledAs: "ignored" as const, commandId: null };
+  store.logInbound({ ...message, at: 100, userId: "x" });
+  store.logInbound({ ...message, at: 200, userId: "x", isDm: false, guildId: "g1", handledAs: "decree", commandId: 7 });
+  store.logInbound({ ...message, at: 300, userId: "y" });
+  const ats = (q: Parameters<Store["inbound"]>[0]) => store.inbound(q).map((m) => m.at);
+
+  expect(ats({ limit: 10 })).toEqual([300, 200, 100]);
+  expect(ats({ limit: 2 })).toEqual([300, 200]);
+  expect(ats({ userId: "x", limit: 10 })).toEqual([200, 100]);
+  expect(ats({ isDm: true, limit: 10 })).toEqual([300, 100]);
+  expect(ats({ isDm: false, handledAs: "decree", limit: 10 })).toEqual([200]);
+  expect(ats({ before: 300, limit: 10 })).toEqual([200, 100]);
+  expect(store.inbound({ handledAs: "decree", limit: 1 })[0]).toMatchObject({ guild_id: "g1", command_id: 7, is_dm: 0 });
+
+  expect(store.pruneInbound(250)).toBe(2);
+  expect(ats({ limit: 10 })).toEqual([300]);
+});
+
 test("recorded usage is announced on the event bus", () => {
   const store = new Store(openDb(":memory:"));
   const seen: unknown[] = [];

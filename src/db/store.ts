@@ -7,6 +7,9 @@ import type {
   CommandRow,
   CommandStatus,
   CourtierRow,
+  InboundInput,
+  InboundQuery,
+  InboundRow,
   OrderRow,
   TaskRow,
   TaskStatus,
@@ -15,6 +18,15 @@ import type {
 } from "./schema.ts";
 
 type Params = SQLQueryBindings[];
+
+type InboundFilter = Exclude<keyof InboundQuery, "limit">;
+/** The condition each inbound filter adds. Each is a plain comparison, so the (at) and (user_id, at) indexes apply. */
+const INBOUND_FILTERS: Record<InboundFilter, string> = {
+  userId: "user_id = ?",
+  isDm: "is_dm = ?",
+  handledAs: "handled_as = ?",
+  before: "at < ?",
+};
 
 /** Typed access to Herald's own tables. Generated code gets the raw `db` (and `kv`) instead. */
 export class Store {
@@ -306,6 +318,38 @@ export class Store {
        GROUP BY t.id ORDER BY cost DESC LIMIT ?`,
       limit,
     );
+  }
+
+  // --- inbound messages ---
+  /** Logs a message addressed to Herald; returns its row id. */
+  logInbound(m: InboundInput): number {
+    return this.one<{ id: number }>(
+      `INSERT INTO inbound_messages (at, user_id, user_name, guild_id, channel_id, is_dm, text, handled_as, command_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      m.at,
+      m.userId,
+      m.userName,
+      m.guildId,
+      m.channelId,
+      m.isDm ? 1 : 0,
+      m.text,
+      m.handledAs,
+      m.commandId,
+    )!.id;
+  }
+  /** Logged messages matching every filter given, newest first. */
+  inbound(q: InboundQuery): InboundRow[] {
+    const filters = (Object.keys(INBOUND_FILTERS) as InboundFilter[]).filter((key) => q[key] !== undefined);
+    const where = filters.length ? `WHERE ${filters.map((key) => INBOUND_FILTERS[key]).join(" AND ")}` : "";
+    return this.all<InboundRow>(
+      `SELECT * FROM inbound_messages ${where} ORDER BY at DESC, id DESC LIMIT ?`,
+      ...filters.map((key) => q[key]!),
+      q.limit,
+    );
+  }
+  /** Forgets messages logged before `beforeMs`; returns how many. */
+  pruneInbound(beforeMs: number): number {
+    return this.run("DELETE FROM inbound_messages WHERE at < ?", beforeMs).changes;
   }
 
   /** Names of tables created by generated code (the `x_` namespace). */

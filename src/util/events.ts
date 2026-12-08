@@ -5,8 +5,9 @@ import type { LogLevel } from "./log.ts";
  * ids, strings and numbers so they can be streamed as JSON as they are.
  */
 export interface HeraldEvents {
-  /** A DM or @mention addressed to Herald, and what it was handled as. */
+  /** A DM or @mention addressed to Herald, and what it was handled as; `id` is its inbound log row. */
   message: {
+    id: number;
     at: number;
     userId: string;
     userName: string;

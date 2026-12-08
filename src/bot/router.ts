@@ -1,7 +1,9 @@
 import { AttachmentBuilder, type Message } from "discord.js";
 import { type BuiltinReply, handleBuiltin } from "../builtins/index.ts";
 import type { Requester } from "../court/index.ts";
+import type { HandledAs, InboundInput } from "../db/index.ts";
 import { matchOrder } from "../orders/index.ts";
+import { bus } from "../util/events.ts";
 import { castOrder, handleDecree } from "./decrees.ts";
 import type { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
@@ -23,9 +25,14 @@ async function answerBuiltin(message: Message, requester: Requester, reply: Buil
   if (message.inGuild()) await message.react(sent ? "📬" : "❌").catch(() => {});
 }
 
+/** Logs what Herald made of the message being routed (with the decree's or order cast's command, if any). */
+type Recorder = (as: HandledAs, commandId?: number) => void;
+
 /**
  * Routes a message: only the monarch and courtiers are heard. A command is tried as a built-in
  * (an empty one gets the help text), then as a saved order, and otherwise is a decree for Claude.
+ * Every message addressed to Herald (a DM or @mention) is logged once, as soon as it's known what
+ * it will be handled as (ignored ones included); other server chatter never is.
  */
 export async function onMessage(herald: Herald, message: Message): Promise<void> {
   if (message.author.bot) return;
@@ -34,9 +41,15 @@ export async function onMessage(herald: Herald, message: Message): Promise<void>
   if (!me) return;
   const command = extractCommand(message, me.id);
   if (command === null) return;
-  const requester = herald.requesterFor(message.author.id, message.member?.displayName ?? message.author.username);
-  if (!requester) return;
+  const name = message.member?.displayName ?? message.author.username;
+  const record: Recorder = (as, commandId) => recordInbound(herald, message, name, as, commandId ?? null);
+  const requester = herald.requesterFor(message.author.id, name);
+  if (!requester) return record("ignored");
+  return obey(herald, message, command, requester, record);
+}
 
+/** Carries out a command from the monarch or a courtier, recording what it's handled as before any slow work. */
+async function obey(herald: Herald, message: Message, command: string, requester: Requester, record: Recorder): Promise<void> {
   const { store, tasks } = herald;
   const builtin = await handleBuiltin(command || "help", {
     store,
@@ -46,10 +59,29 @@ export async function onMessage(herald: Herald, message: Message): Promise<void>
     findChannel: herald.channelFinderFor(message),
     guildId: herald.guildFor(message)?.id,
   });
-  if (builtin) return answerBuiltin(message, requester, builtin);
+  if (builtin) {
+    record("builtin");
+    return answerBuiltin(message, requester, builtin);
+  }
 
   const cast = matchOrder(command, (name) => store.getOrder(name));
-  if (cast) return castOrder(herald, message, command, cast.order, cast.args, requester);
+  if (cast) return castOrder(herald, message, command, cast.order, cast.args, requester, (id) => record("order", id));
 
-  return handleDecree(herald, message, command, requester);
+  return handleDecree(herald, message, command, requester, (id) => record("decree", id));
+}
+
+/** Logs a message addressed to Herald and announces it. */
+function recordInbound(herald: Herald, message: Message, userName: string, handledAs: HandledAs, commandId: number | null): void {
+  const entry: InboundInput = {
+    at: message.createdTimestamp,
+    userId: message.author.id,
+    userName,
+    guildId: message.guildId,
+    channelId: message.channelId,
+    isDm: message.channel.isDMBased(),
+    text: message.content,
+    handledAs,
+    commandId,
+  };
+  bus.emit("message", { id: herald.store.logInbound(entry), ...entry });
 }

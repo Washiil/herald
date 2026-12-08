@@ -4,7 +4,17 @@ export type TaskStatus = "active" | "done" | "cancelled" | "error";
 export type CommandStatus = "running" | "ok" | "error";
 
 /** Herald's own tables, which courtiers' code may never touch. */
-export const CORE_TABLES = ["tasks", "commands", "kv", "usage", "courtiers", "orders", "blocked_channels", "herald_state"] as const;
+export const CORE_TABLES = [
+  "tasks",
+  "commands",
+  "kv",
+  "usage",
+  "courtiers",
+  "orders",
+  "blocked_channels",
+  "herald_state",
+  "inbound_messages",
+] as const;
 
 export interface TaskRow {
   id: string;
@@ -71,6 +81,48 @@ export interface BlockedChannelRow {
   /** The channel's name when it was blocked, for display (null for the defaults). */
   name: string | null;
   added_at: number;
+}
+
+/** What Herald made of a message addressed to it: nothing (not from the court), a built-in, an order cast or a decree. */
+export type HandledAs = "ignored" | "builtin" | "order" | "decree";
+
+/** A DM or @mention addressed to Herald, as logged. */
+export interface InboundInput {
+  at: number;
+  userId: string;
+  userName: string;
+  guildId: string | null;
+  channelId: string;
+  isDm: boolean;
+  text: string;
+  handledAs: HandledAs;
+  /** The command row of the decree or order cast it gave. */
+  commandId: number | null;
+}
+
+export interface InboundRow {
+  id: number;
+  at: number;
+  user_id: string;
+  /** Their display name when they sent it. */
+  user_name: string;
+  guild_id: string | null;
+  channel_id: string;
+  /** 1 for a DM, 0 for an @mention in a server. */
+  is_dm: number;
+  text: string;
+  handled_as: HandledAs;
+  command_id: number | null;
+}
+
+/** Which logged messages to list, newest first. */
+export interface InboundQuery {
+  userId?: string;
+  isDm?: boolean;
+  handledAs?: HandledAs;
+  /** Only messages from before this time, for paging back. */
+  before?: number;
+  limit: number;
 }
 
 export interface UsageInput {

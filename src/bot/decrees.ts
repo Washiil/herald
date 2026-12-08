@@ -16,6 +16,9 @@ import { failureReport } from "./reports.ts";
 
 const REACT = { pending: "⏳", ok: "✅", failed: "❌" } as const;
 
+/** Told the id of a decree's or order cast's command row as soon as it exists, before any slow work. */
+export type OnCommand = (commandId: number) => void;
+
 interface Work {
   /** Bookkeeping right after the command row is created, before the ⏳ reaction. */
   prepare?(commandId: number): void;
@@ -29,7 +32,14 @@ interface Work {
  * Anything the work is meant to say is posted by the generated code itself. The whole run happens
  * "as" the requester, so courtier limits apply.
  */
-async function carryOut(herald: Herald, message: Message, command: string, requester: Requester, work: Work): Promise<void> {
+async function carryOut(
+  herald: Herald,
+  message: Message,
+  command: string,
+  requester: Requester,
+  work: Work,
+  onCommand?: OnCommand,
+): Promise<void> {
   const { store } = herald;
   const started = performance.now();
   const row = {
@@ -40,6 +50,7 @@ async function carryOut(herald: Herald, message: Message, command: string, reque
     guildId: herald.guildFor(message)?.id ?? null,
   };
   const commandId = store.insertCommand(row);
+  onCommand?.(commandId);
   bus.emit("command.start", { id: commandId, ...row });
   work.prepare?.(commandId);
   const pending = await message.react(REACT.pending).catch(() => null);
@@ -60,8 +71,14 @@ async function carryOut(herald: Herald, message: Message, command: string, reque
 }
 
 /** Runs a decree through Claude. */
-export function handleDecree(herald: Herald, message: Message, command: string, requester: Requester): Promise<void> {
-  return carryOut(herald, message, command, requester, {
+export function handleDecree(
+  herald: Herald,
+  message: Message,
+  command: string,
+  requester: Requester,
+  onCommand?: OnCommand,
+): Promise<void> {
+  const work: Work = {
     run: async (commandId) => {
       const ctx = await herald.ctxForMessage(message, requester, commandId);
       const attachments = await collectAttachments(message);
@@ -85,7 +102,8 @@ export function handleDecree(herald: Herald, message: Message, command: string, 
         attachments.blocks,
       );
     },
-  });
+  };
+  return carryOut(herald, message, command, requester, work, onCommand);
 }
 
 /**
@@ -100,9 +118,10 @@ export function castOrder(
   order: OrderRow,
   args: string,
   caster: Requester,
+  onCommand?: OnCommand,
 ): Promise<void> {
   const requester = orderRunner(caster, order.owner_id);
-  return carryOut(herald, message, command, requester, {
+  const work: Work = {
     prepare: (commandId) => {
       recordCode(herald.store, commandId, {
         tool: "order",
@@ -117,5 +136,6 @@ export function castOrder(
       if (run.ok) return { ok: true, text: `Order "${order.name}" cast.` };
       return { ok: false, text: `Order "${order.name}" failed: ${errorLine(run.error!)}` };
     },
-  });
+  };
+  return carryOut(herald, message, command, requester, work, onCommand);
 }

@@ -114,6 +114,23 @@ const MIGRATIONS: Migration[] = [
   ALTER TABLE tasks ADD COLUMN last_run_at INTEGER;
   ALTER TABLE tasks ADD COLUMN ended_at INTEGER;
   `,
+  // Every DM and @mention addressed to Herald, heard or ignored, for the admin panel's inbox. Pruned after a while.
+  `
+  CREATE TABLE inbound_messages (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    at         INTEGER NOT NULL,
+    user_id    TEXT NOT NULL,
+    user_name  TEXT NOT NULL,
+    guild_id   TEXT,
+    channel_id TEXT NOT NULL,
+    is_dm      INTEGER NOT NULL,
+    text       TEXT NOT NULL,
+    handled_as TEXT NOT NULL,
+    command_id INTEGER
+  );
+  CREATE INDEX inbound_at ON inbound_messages (at);
+  CREATE INDEX inbound_user ON inbound_messages (user_id, at);
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */
