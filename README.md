@@ -33,7 +33,7 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 |---|---|
 | `src/index.ts` | Entry point: loads the config, opens the database, wires Herald, the guards and the handlers together, then logs in |
 | `src/config/` | `herald.toml` settings validated with zod (`schema.ts`), `.env` secrets (`env.ts`), and `loadConfig` (`index.ts`) |
-| `src/util/` | Shared helpers: text, errors, time constants (`time.ts`), Discord ids (`snowflake.ts`), the logger (`log.ts`), the event bus watchers such as the admin panel subscribe to (`events.ts`) and the `Outcome` type |
+| `src/util/` | Shared helpers: text, errors, time constants (`time.ts`), a fixed-size buffer of recent items (`ring-buffer.ts`), Discord ids (`snowflake.ts`), the logger (`log.ts`), the event bus watchers such as the admin panel subscribe to (`events.ts`) and the `Outcome` type |
 | `src/db/` | Row types (`schema.ts`), migrations (`migrations.ts`), first-run seeds (`seeds.ts`), decree code (`code-log.ts`) and the typed `Store` (`store.ts`) |
 | `src/ai/` | The Claude connection and tool-less calls (`claude.ts`), usage recording (`usage.ts`) and per-model token prices (`pricing.ts`) |
 | `src/discord/` | Discord helpers: client setup and gateway intents (`client.ts`), member and channel lookup (`members.ts`, `channels.ts`), message paging and chunked sends (`messages.ts`), and attachments Claude can see (`attachments.ts`, one reader per kind) |
@@ -43,8 +43,9 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 | `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` (the help text and reserved order names come from that list) |
 | `src/orders/` | Order names and casting (`names.ts`), who may change or delete one (`access.ts`), plus the built-in `summary` order (`summary.ts`) |
 | `src/bot/` | The Discord side: shared state and lookups (`herald.ts`), message routing and the log of messages addressed to Herald (`router.ts`), the decree and order lifecycle (`decrees.ts`), which decree a reply follows up on (`follow-up.ts`), failure reports (`reports.ts`), DMs (`notify.ts`), boot-time task restore and inbound log pruning (`boot.ts`) and clean shutdown (`shutdown.ts`) |
+| `src/admin/` | The admin panel's server (`server.ts`, only started when `admin.enabled`): sessions (`auth.ts`), the route registry (`registry.ts`) and one module of API routes per topic (`routes/`), the live event stream (`events.ts`), and the API types the panel imports (`api.ts`) |
 
-Each layer only imports the ones before it: `util` → `config` → `db` → `ai` → `discord`, `court` → `runtime` → `agent`, `orders`, `builtins` → `bot` → `index.ts`. Configuration is loaded once in `index.ts` and passed down; no module reads settings or files when it's imported.
+Each layer only imports the ones before it: `util` → `config` → `db` → `ai` → `discord`, `court` → `runtime` → `agent`, `orders`, `builtins` → `bot` → `admin` → `index.ts`. Configuration is loaded once in `index.ts` and passed down; no module reads settings or files when it's imported.
 
 ### Where to add things
 

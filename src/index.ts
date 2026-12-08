@@ -1,11 +1,13 @@
+import { resolve } from "node:path";
 import { Events } from "discord.js";
+import { startAdmin } from "./admin/server.ts";
 import { readMonarchPrompt, systemPrompt } from "./agent/index.ts";
 import { Claude } from "./ai/index.ts";
 import { keepInboxPruned, onReady } from "./bot/boot.ts";
 import { Herald } from "./bot/herald.ts";
 import { onMessage } from "./bot/router.ts";
 import { exitOnSignals, type Stopper, shutdown } from "./bot/shutdown.ts";
-import { ConfigError, loadConfig } from "./config/index.ts";
+import { ConfigError, loadConfig, ROOT } from "./config/index.ts";
 import { installChannelBlockGuard, installListenerGuard, installRestGuard } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
 import { createClient, explainDisallowedIntents } from "./discord/client.ts";
@@ -63,6 +65,19 @@ client.on(Events.Error, (err) => log.error("Discord client error", err));
 explainDisallowedIntents(client);
 // Run first at shutdown, before tasks pause and the database closes.
 const stoppers: Stopper[] = [keepInboxPruned(store, config.admin.inboxRetentionDays)];
+if (config.admin.enabled) {
+  try {
+    const admin = startAdmin(herald, {
+      host: config.admin.host,
+      port: config.admin.port,
+      token: config.admin.token,
+      staticDir: resolve(ROOT, "admin/build"),
+    });
+    stoppers.push(admin.stop);
+  } catch (err) {
+    log.error(`The admin panel could not start (is port ${config.admin.port} free?): ${errorMessage(err)}`);
+  }
+}
 // Ctrl-C or a service stop pauses tasks (they resume on the next start) and closes the database.
 exitOnSignals(herald, stoppers);
 

@@ -1,0 +1,249 @@
+import { afterAll, afterEach, expect, setSystemTime, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Collection } from "discord.js";
+import { bus } from "../util/events.ts";
+import type { AdminEvent } from "./api.ts";
+import { createAuth } from "./auth.ts";
+import { createEventHub, type EventHub } from "./events.ts";
+import { type AdminServer, startAdmin } from "./server.ts";
+
+const TOKEN = "a-long-enough-admin-token-for-tests";
+const JSON_HEADERS = { "content-type": "application/json" };
+
+// A built panel, with a secret beside it that must never be served.
+const dir = mkdtempSync(join(tmpdir(), "herald-admin-"));
+const build = join(dir, "build");
+mkdirSync(join(build, "_app"), { recursive: true });
+writeFileSync(join(build, "index.html"), "<!doctype html>panel");
+writeFileSync(join(build, "_app", "app.js"), "console.log('app')");
+writeFileSync(join(dir, "secret.txt"), "do not serve");
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const herald = {
+  client: { isReady: () => true, ws: { ping: 42 }, guilds: { cache: new Collection([["g1", {}]]) } },
+} as any;
+
+const running: (AdminServer | EventHub)[] = [];
+afterEach(async () => {
+  for (const r of running.splice(0)) await r.stop();
+});
+
+function start(staticDir = build) {
+  const admin = startAdmin(herald, { host: "127.0.0.1", port: 0, token: TOKEN, staticDir });
+  running.push(admin);
+  const call = (path: string, init: RequestInit = {}) => fetch(admin.url + path, init);
+  const post = (path: string, body: unknown, cookie = "") =>
+    call(path, { method: "POST", headers: { ...JSON_HEADERS, cookie }, body: JSON.stringify(body) });
+  const login = async () => (await post("/api/login", { token: TOKEN })).headers.get("set-cookie")!.split(";")[0]!;
+  return { admin, call, post, login };
+}
+
+test("the API needs a session: log in with the token, use the cookie, log out", async () => {
+  const { call, post } = start();
+  expect((await call("/api/health")).status).toBe(401);
+  expect((await post("/api/login", { token: "wrong" })).status).toBe(401);
+
+  const res = await post("/api/login", { token: TOKEN });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ authenticated: true });
+  const setCookie = res.headers.get("set-cookie")!;
+  expect(setCookie).toMatch(/^herald_admin=[\w-]{43}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=604800$/); // no Secure over http
+  const cookie = setCookie.split(";")[0]!;
+
+  const health = await call("/api/health", { headers: { cookie } });
+  expect(health.status).toBe(200);
+  expect(await health.json()).toMatchObject({ ready: true, pingMs: 42, guilds: 1, memoryBytes: expect.any(Number) });
+  expect((await call("/api/session", { headers: { cookie } })).status).toBe(200);
+
+  const out = await post("/api/logout", {}, cookie);
+  expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
+  expect((await call("/api/session", { headers: { cookie } })).status).toBe(401);
+});
+
+test("repeated failed logins from one address are refused for a while, even with the right token", async () => {
+  const { post } = start();
+  for (let i = 0; i < 5; i++) expect((await post("/api/login", { token: "guess" })).status).toBe(401);
+  const locked = await post("/api/login", { token: TOKEN });
+  expect(locked.status).toBe(429);
+  expect(Number(locked.headers.get("retry-after"))).toBeGreaterThan(0);
+});
+
+test("a lockout ends, and an address's failures are forgotten once it stays quiet for as long again", () => {
+  const auth = createAuth(TOKEN);
+  const req = new Request("http://admin/api/login");
+  const t0 = Date.now();
+  const at = (ms: number) => setSystemTime(new Date(t0 + ms));
+  try {
+    at(0);
+    for (let i = 0; i < 5; i++) expect(auth.login("guess", req, "ip")).toEqual({ ok: false });
+    expect(auth.login(TOKEN, req, "ip")).toEqual({ ok: false, retryAfterSeconds: 30 });
+    expect(auth.login(TOKEN, req, "other ip").ok).toBe(true);
+
+    at(31_000); // the wait is over, but the failures still count: one more doubles the next wait
+    expect(auth.login("guess", req, "ip")).toEqual({ ok: false });
+    expect(auth.login(TOKEN, req, "ip")).toEqual({ ok: false, retryAfterSeconds: 60 });
+
+    at(31_000 + 2 * 60_000 + 1); // that wait, then as long again with no failures: forgotten
+    expect(auth.login("guess", req, "ip")).toEqual({ ok: false });
+    expect(auth.login(TOKEN, req, "ip").ok).toBe(true);
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("a port that's taken makes starting throw, and leaves nothing listening to the bus", () => {
+  const blocker = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+  try {
+    expect(() => startAdmin(herald, { host: "127.0.0.1", port: blocker.port!, token: TOKEN, staticDir: build })).toThrow();
+    expect(bus.listening("task.run")).toBe(false);
+  } finally {
+    blocker.stop(true);
+  }
+});
+
+test("changes must be sent as JSON with a valid body; errors are JSON", async () => {
+  const { call, post, login } = start();
+  const cookie = await login();
+  const form = await call("/api/logout", {
+    method: "POST",
+    headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+    body: "a=1",
+  });
+  expect(form.status).toBe(415);
+
+  const notJson = await call("/api/login", { method: "POST", headers: JSON_HEADERS, body: "{" });
+  expect([notJson.status, await notJson.json()]).toEqual([400, { error: "The body isn't valid JSON." }]);
+  const invalid = await post("/api/login", { token: 7 });
+  expect(invalid.status).toBe(400);
+  expect(await invalid.json()).toMatchObject({ error: "The body isn't valid.", issues: [{ path: ["token"] }] });
+
+  const missing = await call("/api/x", { headers: { cookie } });
+  expect([missing.status, await missing.json()]).toEqual([404, { error: "No such API route." }]);
+});
+
+test("the built panel is served, other paths get index.html, and nothing outside the build is reachable", async () => {
+  const { call } = start();
+  const app = await call("/_app/app.js");
+  expect([app.status, await app.text()]).toEqual([200, "console.log('app')"]);
+  expect(app.headers.get("content-type")).toContain("javascript");
+  expect(await (await call("/tasks/t123")).text()).toBe("<!doctype html>panel");
+  expect(await (await call("/")).text()).toBe("<!doctype html>panel");
+  for (const path of ["/../secret.txt", "/..%2fsecret.txt", "/%2e%2e%2fsecret.txt", "/_app/..%2f..%2fsecret.txt", "/%E0%A4%A"]) {
+    expect(await (await call(path)).text()).toBe("<!doctype html>panel");
+  }
+});
+
+test("without a build, the panel's pages say how to build it, until it's built", async () => {
+  const later = join(dir, "later");
+  const { call } = start(later);
+  const res = await call("/");
+  expect(res.status).toBe(503);
+  expect(await res.text()).toContain("bun run admin:build");
+  mkdirSync(later);
+  writeFileSync(join(later, "index.html"), "built at last");
+  expect(await (await call("/")).text()).toBe("built at last");
+});
+
+const decoder = new TextDecoder();
+
+/** Reads a stream until it holds an event matching `wanted`; returns every event read. */
+async function readUntil(body: ReadableStream<Uint8Array>, wanted: (e: AdminEvent) => boolean): Promise<AdminEvent[]> {
+  const reader = body.getReader();
+  let text = "";
+  const parse = () =>
+    text
+      .split("\n\n")
+      .filter((frame) => frame.startsWith("id: "))
+      .map((frame) => {
+        const [id, data] = frame.split("\n");
+        const e = JSON.parse(data!.slice("data: ".length)) as AdminEvent;
+        expect(id).toBe(`id: ${e.seq}`);
+        return e;
+      });
+  while (!parse().some(wanted)) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value);
+  }
+  reader.releaseLock();
+  return parse();
+}
+
+const isStatus = (id: string) => (e: AdminEvent) => e.type === "task.status" && e.data.id === id;
+
+test("the event stream sends bus events live over HTTP", async () => {
+  const { call, login } = start();
+  const cookie = await login();
+  const controller = new AbortController();
+  const res = await call("/api/events", { headers: { cookie }, signal: controller.signal });
+  expect(res.headers.get("content-type")).toBe("text/event-stream");
+  setTimeout(() => bus.emit("task.status", { id: "live", status: "done", error: null }), 10);
+  const events = await readUntil(res.body!, isStatus("live"));
+  expect(events.at(-1)).toEqual({
+    seq: expect.any(Number),
+    at: expect.any(Number),
+    type: "task.status",
+    data: { id: "live", status: "done", error: null },
+  });
+  controller.abort();
+});
+
+test("an event stream sends its headers at once, even with nothing to replay", async () => {
+  const { call, login } = start();
+  const cookie = await login();
+  const controllers = [new AbortController(), new AbortController()];
+  const first = await call("/api/events", { headers: { cookie }, signal: controllers[0]!.signal });
+  const lastSeen = (await readUntil(first.body!, (e) => e.type === "log")).at(-1)!.seq; // the startup line
+  const quiet = await Promise.race([
+    call(`/api/events?since=${lastSeen}`, { headers: { cookie }, signal: controllers[1]!.signal }),
+    Bun.sleep(1000).then(() => null),
+  ]);
+  expect(quiet?.status).toBe(200);
+  const { value } = await quiet!.body!.getReader().read();
+  expect(decoder.decode(value)).toBe("retry: 3000\n\n");
+  for (const c of controllers) c.abort();
+});
+
+test("a client still holding an id from before a restart gets everything", async () => {
+  const before = String(Date.now() - 1); // ids start at the time the hub was made
+  const hub = createEventHub();
+  running.push(hub);
+  bus.emit("task.status", { id: "fresh", status: "done", error: null });
+  const stream = hub.stream(new Request("http://admin/api/events", { headers: { "last-event-id": before } }));
+  expect((await readUntil(stream.body!, isStatus("fresh"))).some(isStatus("fresh"))).toBe(true);
+});
+
+test("a client that stops reading is dropped once about a megabyte is waiting for it", () => {
+  const hub = createEventHub();
+  running.push(hub);
+  for (let i = 0; i < 12; i++) bus.emit("task.status", { id: "replayed", status: "error", error: "x".repeat(100_000) });
+  hub.stream(new Request("http://admin/api/events")); // never read, and opens with over a megabyte of replay
+  const error = "x".repeat(100_000);
+  for (let i = 0; i < 9; i++) bus.emit("task.status", { id: "big", status: "error", error });
+  expect(hub.clients()).toBe(1);
+  for (let i = 0; i < 3; i++) bus.emit("task.status", { id: "big", status: "error", error });
+  expect(hub.clients()).toBe(0);
+});
+
+test("the hub replays what a reconnecting client missed, and forgets clients that go away", async () => {
+  const hub = createEventHub();
+  running.push(hub);
+  const first = new AbortController();
+  const stream = hub.stream(new Request("http://admin/api/events", { signal: first.signal }));
+  expect(hub.clients()).toBe(1);
+  bus.emit("task.status", { id: "one", status: "done", error: null });
+  const seen = await readUntil(stream.body!, isStatus("one"));
+  first.abort();
+  expect(hub.clients()).toBe(0);
+
+  bus.emit("task.status", { id: "two", status: "cancelled", error: null });
+  const lastSeen = seen.at(-1)!.seq;
+  const again = hub.stream(new Request(`http://admin/api/events?since=${lastSeen}`));
+  const missed = await readUntil(again.body!, isStatus("two"));
+  expect(missed.every((e) => e.seq > lastSeen)).toBe(true);
+  expect(missed.some(isStatus("one"))).toBe(false);
+  const viaHeader = hub.stream(new Request("http://admin/api/events", { headers: { "last-event-id": String(lastSeen) } }));
+  expect((await readUntil(viaHeader.body!, isStatus("two"))).some(isStatus("one"))).toBe(false);
+});
