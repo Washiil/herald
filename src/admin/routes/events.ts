@@ -5,9 +5,7 @@ export const eventRoutes = [
   route({
     method: "GET",
     path: "/api/events",
-    run: ({ hub, req, server }) => {
-      server.timeout(req, 0); // a stream stays open far longer than Bun's idle timeout
-      return hub.stream(req);
-    },
+    timeout: 0, // a stream stays open far longer than Bun's idle timeout
+    run: ({ hub, req }) => hub.stream(req),
   }),
 ];

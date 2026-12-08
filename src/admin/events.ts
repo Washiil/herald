@@ -29,6 +29,8 @@ export interface EventHub {
   stream(req: Request): Response;
   /** The buffered log lines, oldest first. */
   recentLogs(): AdminEvent[];
+  /** The buffered events other than log lines, oldest first. */
+  recentEvents(): AdminEvent[];
   /** How many streams are open. */
   clients(): number;
   /** Unsubscribes from the bus and ends every stream. */
@@ -73,6 +75,7 @@ export function createEventHub(): EventHub {
   return {
     stream,
     recentLogs: () => logs.toArray(),
+    recentEvents: () => events.toArray(),
     clients: () => clients.size,
     stop() {
       for (const off of offs) off();

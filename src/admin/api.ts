@@ -41,7 +41,7 @@ export interface Health {
 /** One message of GET /api/events (a server-sent event stream): a bus event, numbered and stamped when the panel saw it. */
 export type AdminEvent = { [K in EventType]: { seq: number; at: number; type: K; data: HeraldEvents[K] } }[EventType];
 
-/** Spend on one local day (YYYY-MM-DD) from one source ("decree", "ai", ...). */
+/** Spend on one local day (YYYY-MM-DD) from one source: "decree", "ai" (ctx.ai) or "admin" (this panel's AI features). */
 export interface DaySpend {
   day: string;
   source: string;
@@ -230,4 +230,61 @@ export interface TaskEditResponse {
 export interface OrderEditRequest {
   code: string;
   description?: string;
+}
+
+/** What one AI request spent, recorded in usage with source "admin". */
+export interface AiSpend {
+  cost: number;
+  calls: number;
+}
+
+/** A chart Claude suggests for an answer's table. */
+export interface Chart {
+  type: "bar" | "line";
+  /** Columns of the table. */
+  x: string;
+  y: string[];
+}
+
+/** POST /api/ai/ask {question} */
+export interface AskResponse extends AiSpend {
+  /** Markdown. */
+  answer: string;
+  /** The last successful query's result. */
+  table?: { columns: string[]; rows: unknown[][] };
+  chart?: Chart;
+  /** Every query Claude ran, in order. */
+  queries: string[];
+}
+
+/** POST /api/ai/code: the editor's current code (`code`, saved or not) by default the stored one. */
+export interface CopilotRequest {
+  kind: "task" | "order";
+  /** A task id or an order name. */
+  id: string;
+  instruction: string;
+  mode: "change" | "explain";
+  code?: string;
+}
+
+/** POST /api/ai/code in "change" mode: proposed code, never applied (saving it goes through the PUT routes). */
+export interface CopilotChange extends AiSpend {
+  code: string;
+  /** Markdown: what changed. */
+  summary: string;
+  /** What would stop the proposed code from running; it's returned anyway, to show in the diff. */
+  problems: CodeProblem[];
+}
+
+/** POST /api/ai/code in "explain" mode */
+export interface CopilotExplanation extends AiSpend {
+  explanation: string;
+}
+
+/** POST /api/ai/triage {commandId} or {taskId} */
+export interface TriageResponse extends AiSpend {
+  /** Markdown: the likely cause and fix. */
+  diagnosis: string;
+  /** An instruction for the copilot's change mode, when a code change would fix it. */
+  suggestedInstruction?: string;
 }

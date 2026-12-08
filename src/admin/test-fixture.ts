@@ -1,6 +1,8 @@
 /** A Herald with a real in-memory database and a fake Discord client, behind a real admin server: for the admin tests. */
 import { EventEmitter } from "node:events";
+import Anthropic from "@anthropic-ai/sdk";
 import { Collection } from "discord.js";
+import { Claude } from "../ai/index.ts";
 import { Herald } from "../bot/herald.ts";
 import { openDb, Store } from "../db/index.ts";
 import { bus, type EventType, type HeraldEvents } from "../util/events.ts";
@@ -25,8 +27,10 @@ export interface Fixture {
   stop(): Promise<void>;
 }
 
-export async function startFixture(): Promise<Fixture> {
-  const store = new Store(openDb(":memory:"));
+/** `dbPath` for a file database (the AI's SQL process needs one); `claude` for a fake Claude. */
+export async function startFixture(opts: { dbPath?: string; claude?: Claude } = {}): Promise<Fixture> {
+  const dbPath = opts.dbPath ?? ":memory:";
+  const store = new Store(openDb(dbPath));
   const guild = {
     id: "g1",
     channels: { cache: new Collection([[GENERAL.id, GENERAL]]) },
@@ -40,8 +44,8 @@ export async function startFixture(): Promise<Fixture> {
     channels: { cache: new Collection(), fetch: async () => null },
     users: { cache: new Collection([[MONARCH, { username: "queen" }]]) },
   }) as any;
-  const herald = new Herald({ client, store, monarchId: MONARCH, agent: {} as any });
-  const admin = startAdmin(herald, { host: "127.0.0.1", port: 0, token: TOKEN, staticDir: "/nonexistent" });
+  const herald = new Herald({ client, store, monarchId: MONARCH, agent: { claude: opts.claude ?? ({} as Claude), systemPrompt: "" } });
+  const admin = startAdmin(herald, { host: "127.0.0.1", port: 0, token: TOKEN, staticDir: "/nonexistent", dbPath });
   const login = await fetch(`${admin.url}/api/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -82,3 +86,38 @@ export function nextEvent<K extends EventType>(type: K, match: (e: HeraldEvents[
     });
   });
 }
+
+/** A reply from the fake Claude: content blocks and why it stopped. */
+export interface FakeReply {
+  content: unknown[];
+  stop_reason?: string;
+}
+
+/**
+ * A real Claude connection whose API calls never leave the process: each request body is kept, and
+ * `reply` answers it (`n` counts from 0). Goes through the real SDK, tool runner included.
+ */
+export function fakeClaude(reply: (body: any, n: number) => FakeReply): { claude: Claude; bodies: any[] } {
+  const bodies: any[] = [];
+  const fetch = async (_url: unknown, init: { body: string }) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    const { content, stop_reason = "end_turn" } = reply(body, bodies.length - 1);
+    const message = {
+      id: `msg_${bodies.length}`,
+      type: "message",
+      role: "assistant",
+      model: body.model,
+      content,
+      stop_reason,
+      stop_sequence: null,
+      usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+    };
+    return new Response(JSON.stringify(message), { headers: { "content-type": "application/json" } });
+  };
+  const api = new Anthropic({ apiKey: "test", maxRetries: 0, fetch: fetch as any });
+  return { claude: new Claude("claude-opus-5-5", "medium", api), bodies };
+}
+
+export const text = (t: string) => ({ type: "text", text: t });
+export const toolUse = (id: string, name: string, input: unknown) => ({ type: "tool_use", id, name, input });

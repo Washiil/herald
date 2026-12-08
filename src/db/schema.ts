@@ -127,7 +127,8 @@ export interface InboundQuery {
 }
 
 export interface UsageInput {
-  source: "decree" | "ai";
+  /** A decree's own turns, a ctx.ai call, or the admin panel's AI features. */
+  source: "decree" | "ai" | "admin";
   commandId?: number | null;
   taskId?: string | null;
   model: string;

@@ -1,0 +1,49 @@
+import { z } from "zod";
+import { askData } from "../ai/ask.ts";
+import { codeFor, copilot } from "../ai/copilot.ts";
+import { AI_TIMEOUT_SECONDS, answering } from "../ai/shared.ts";
+import { decreeEvidence, taskEvidence, triage } from "../ai/triage.ts";
+import { codeSchema } from "../code.ts";
+import { apiError, route } from "../registry.ts";
+
+const instruction = z.string().trim().max(4000);
+
+/** The AI features. They only answer or propose: anything they suggest is applied through the editing routes, by the monarch. */
+export const aiRoutes = [
+  route({
+    method: "POST",
+    path: "/api/ai/ask",
+    timeout: AI_TIMEOUT_SECONDS,
+    body: z.object({ question: instruction.min(1) }),
+    run: (services) => answering(() => askData(services, services.body.question)),
+  }),
+  route({
+    method: "POST",
+    path: "/api/ai/code",
+    timeout: AI_TIMEOUT_SECONDS,
+    body: z.object({
+      kind: z.enum(["task", "order"]),
+      id: z.string().min(1),
+      instruction,
+      mode: z.enum(["change", "explain"]),
+      code: codeSchema.optional(),
+    }),
+    run: ({ herald, body }) => {
+      if (body.mode === "change" && !body.instruction) return apiError("Say what to change.", 400);
+      const code = codeFor(herald, body);
+      if (code === null) return apiError(`No such ${body.kind}.`, 404);
+      return answering(() => copilot(herald, body, code));
+    },
+  }),
+  route({
+    method: "POST",
+    path: "/api/ai/triage",
+    timeout: AI_TIMEOUT_SECONDS,
+    body: z.union([z.object({ commandId: z.number().int().positive() }), z.object({ taskId: z.string().min(1) })]),
+    run: ({ herald, hub, body }) => {
+      const gathered = "commandId" in body ? decreeEvidence(herald, body.commandId) : taskEvidence(herald, hub, body.taskId);
+      if (gathered === null) return apiError("commandId" in body ? "No such decree." : "No such task.", 404);
+      return answering(() => triage(herald, gathered));
+    },
+  }),
+];

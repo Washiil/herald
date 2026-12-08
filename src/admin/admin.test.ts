@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 function start(staticDir = build) {
-  const admin = startAdmin(herald, { host: "127.0.0.1", port: 0, token: TOKEN, staticDir });
+  const admin = startAdmin(herald, { host: "127.0.0.1", port: 0, token: TOKEN, staticDir, dbPath: ":memory:" });
   running.push(admin);
   const call = (path: string, init: RequestInit = {}) => fetch(admin.url + path, init);
   const post = (path: string, body: unknown, cookie = "") =>
@@ -92,7 +92,9 @@ test("a lockout ends, and an address's failures are forgotten once it stays quie
 test("a port that's taken makes starting throw, and leaves nothing listening to the bus", () => {
   const blocker = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   try {
-    expect(() => startAdmin(herald, { host: "127.0.0.1", port: blocker.port!, token: TOKEN, staticDir: build })).toThrow();
+    expect(() =>
+      startAdmin(herald, { host: "127.0.0.1", port: blocker.port!, token: TOKEN, staticDir: build, dbPath: ":memory:" }),
+    ).toThrow();
     expect(bus.listening("task.run")).toBe(false);
   } finally {
     blocker.stop(true);

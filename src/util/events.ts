@@ -24,7 +24,7 @@ export interface HeraldEvents {
   "command.end": { id: number; ok: boolean; outcome: string; ms: number };
   /** One Claude call was paid for: a decree turn, or ctx.ai. */
   usage: {
-    source: string;
+    source: "decree" | "ai" | "admin";
     commandId?: number | null;
     taskId?: string | null;
     model: string;

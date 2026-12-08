@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Herald } from "../bot/herald.ts";
 import { errorMessage } from "../util/errors.ts";
 import { logger } from "../util/log.ts";
+import type { SqlRunner } from "./ai/sql.ts";
 import type { ApiError } from "./api.ts";
 import type { Auth } from "./auth.ts";
 import type { EventHub } from "./events.ts";
@@ -16,6 +17,8 @@ export interface AdminServices {
   herald: Herald;
   auth: Auth;
   hub: EventHub;
+  /** Read-only SQL for the AI, in a child process. */
+  sql: SqlRunner;
 }
 
 /** What a route's `run` gets: the services, the request, its path params, and its validated body and query. */
@@ -38,6 +41,8 @@ export interface ApiRoute<Body = undefined, Query = undefined> {
   query?: z.ZodType<Query>;
   /** Reachable without a session. Only login is. */
   public?: boolean;
+  /** Seconds the request may sit idle before Bun drops it (its default is 10): longer for slow work, 0 for never (a stream). */
+  timeout?: number;
   /** Returns a Response, sent as is, or anything else, sent as JSON. Throwing sends a 500 with the error's message. */
   run(ctx: RouteContext<Body, Query>): unknown;
 }
@@ -99,6 +104,7 @@ function handler(r: ApiRoute<any, any>, services: AdminServices): Handler {
   return async (req, server) => {
     const refusal = services.auth.check(req, r);
     if (refusal) return apiError(refusal.error, refusal.status);
+    if (r.timeout !== undefined) server.timeout(req, r.timeout);
     try {
       const inputs = await readInputs(r, req);
       if (!inputs.ok) return inputs.response;

@@ -140,3 +140,16 @@ export function tasksStartedBy(db: Database, commandId: number): TaskRow[] {
 export function messageOf(db: Database, commandId: number): InboundRow | null {
   return db.query("SELECT * FROM inbound_messages WHERE command_id = ?").get(commandId) as InboundRow | null;
 }
+
+/** Every table and its columns, one line each ("tasks: id TEXT, description TEXT, ..."). */
+export function schemaOf(db: Database): string {
+  const columns = db
+    .query(
+      `SELECT m.name AS tbl, p.name AS col, p.type AS type FROM sqlite_master m JOIN pragma_table_info(m.name) p
+       WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' ORDER BY m.name, p.cid`,
+    )
+    .all() as { tbl: string; col: string; type: string }[];
+  const tables = new Map<string, string[]>();
+  for (const c of columns) tables.set(c.tbl, [...(tables.get(c.tbl) ?? []), `${c.col} ${c.type}`.trim()]);
+  return [...tables].map(([table, cols]) => `${table}: ${cols.join(", ")}`).join("\n");
+}

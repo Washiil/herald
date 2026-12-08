@@ -3,6 +3,7 @@ import { stat } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import type { Herald } from "../bot/herald.ts";
 import { logger } from "../util/log.ts";
+import { SqlRunner } from "./ai/sql.ts";
 import { createAuth } from "./auth.ts";
 import { createEventHub } from "./events.ts";
 import { apiError, buildRoutes } from "./registry.ts";
@@ -18,6 +19,8 @@ export interface AdminOptions {
   token: string;
   /** The built panel (admin/build). */
   staticDir: string;
+  /** Herald's database file, which the AI's SQL reads through its own read-only connection. */
+  dbPath: string;
 }
 
 export interface AdminServer {
@@ -27,19 +30,20 @@ export interface AdminServer {
 }
 
 /** Serves the admin API, and the built panel for every other path. */
-export function startAdmin(herald: Herald, { host, port, token, staticDir }: AdminOptions): AdminServer {
+export function startAdmin(herald: Herald, { host, port, token, staticDir, dbPath }: AdminOptions): AdminServer {
   const root = resolve(staticDir);
   const index = join(root, "index.html");
   if (!existsSync(index)) log.warn("Admin UI not built: run `bun run admin:build`");
 
   const hub = createEventHub();
+  const sql = new SqlRunner(dbPath);
   let server: Bun.Server<undefined>;
   try {
     server = Bun.serve({
       hostname: host,
       port,
       maxRequestBodySize: 1_000_000, // the largest body the panel sends is code, capped at 100 KB
-      routes: buildRoutes(ROUTES, { herald, auth: createAuth(token), hub }),
+      routes: buildRoutes(ROUTES, { herald, auth: createAuth(token), hub, sql }),
       fetch: (req) => {
         const { pathname } = new URL(req.url);
         if (pathname === "/api" || pathname.startsWith("/api/")) return apiError("No such API route.", 404);
@@ -58,6 +62,7 @@ export function startAdmin(herald: Herald, { host, port, token, staticDir }: Adm
     url,
     stop: async () => {
       hub.stop();
+      await sql.stop();
       await server.stop(true);
     },
   };

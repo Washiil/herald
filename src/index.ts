@@ -43,7 +43,7 @@ const herald = new Herald({
   store,
   monarchId: config.monarchId,
   guildId: config.guildId,
-  agent: { claude: new Claude(config.model, config.effort), systemPrompt: systemPrompt(monarchPrompt) },
+  agent: { claude: new Claude(config.model, config.effort), systemPrompt: systemPrompt(monarchPrompt), monarchPrompt },
 });
 
 const isBlockedChannel = (id: string) => herald.isBlockedChannel(id);
@@ -72,6 +72,7 @@ if (config.admin.enabled) {
       port: config.admin.port,
       token: config.admin.token,
       staticDir: resolve(ROOT, "admin/build"),
+      dbPath: config.dbPath,
     });
     stoppers.push(admin.stop);
   } catch (err) {

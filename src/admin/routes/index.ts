@@ -1,4 +1,5 @@
 import type { ApiRoute } from "../registry.ts";
+import { aiRoutes } from "./ai.ts";
 import { channelRoutes } from "./channels.ts";
 import { codeRoutes } from "./code.ts";
 import { decreeRoutes } from "./decrees.ts";
@@ -26,4 +27,5 @@ export const ROUTES: ApiRoute<any, any>[] = [
   ...channelRoutes,
   ...logRoutes,
   ...codeRoutes,
+  ...aiRoutes,
 ];
