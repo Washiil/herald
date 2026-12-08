@@ -25,3 +25,14 @@ log_level = "info"
 # Channels Herald stays out of from the start (ids). Seeded once into a fresh database;
 # after that, use `@herald block #channel` and `@herald unblock #channel`.
 blocked_by_default = []
+
+[admin]
+# The admin panel: a web page for usage, users, messages to Herald, and task and order code.
+# Turning it on needs HERALD_ADMIN_TOKEN in .env (its login password, at least 24 characters).
+enabled = false
+# Where it listens. `0.0.0.0` listens on every interface (Tailscale, LAN, and the internet if the
+# machine is exposed); set it to the machine's Tailscale IP or `127.0.0.1` to narrow it.
+host = "0.0.0.0"
+port = 8787
+# Days to keep the log of DMs and @mentions sent to Herald. Applies even with the panel off.
+inbox_retention_days = 30

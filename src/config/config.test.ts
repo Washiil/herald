@@ -16,6 +16,7 @@ test("a minimal herald.toml gets the defaults, with paths resolved from the root
     safeMode: false,
     logLevel: "info",
     blockedByDefault: [],
+    admin: { enabled: false, host: "0.0.0.0", port: 8787, inboxRetentionDays: 30 },
   });
 });
 
@@ -42,19 +43,53 @@ blocked_by_default = ["323456789012345678"]
   });
 });
 
+/** The ConfigError message parsing `toml` gives, or null if it parses. */
+function problems(toml: string, env: Record<string, string> = ENV): string | null {
+  try {
+    parseConfig(toml, env, "/srv/herald");
+    return null;
+  } catch (err) {
+    expect(err).toBeInstanceOf(ConfigError);
+    return (err as Error).message;
+  }
+}
+
 test("every problem is reported at once", () => {
   const toml = `monarch_id = "me"\neffort = "huge"\nunknown = 1\n[channels]\nblocked_by_default = ["general"]\n`;
-  let error: unknown;
-  try {
-    parseConfig(toml, {}, "/srv/herald");
-  } catch (err) {
-    error = err;
-  }
-  expect(error).toBeInstanceOf(ConfigError);
-  const message = (error as Error).message;
+  const message = problems(toml, {})!;
   for (const field of ["monarch_id", "effort", "unknown", "channels.blocked_by_default.0", "DISCORD_TOKEN"]) {
     expect(message).toContain(`- ${field}`);
   }
+});
+
+/** A herald.toml with an [admin] section holding `lines`. */
+const withAdmin = (...lines: string[]) => [MONARCH, "[admin]", ...lines].join("\n");
+
+test("an enabled admin panel needs a HERALD_ADMIN_TOKEN of at least 24 characters", () => {
+  const enabled = withAdmin("enabled = true");
+  expect(problems(enabled)).toContain("- HERALD_ADMIN_TOKEN: missing, but admin.enabled is on; make one with `openssl rand -hex 32`");
+  expect(problems(enabled, { ...ENV, HERALD_ADMIN_TOKEN: "short" })).toContain(
+    "- HERALD_ADMIN_TOKEN: too short (5 characters, at least 24 needed)",
+  );
+  expect(problems(withAdmin("enabled = true", "port = 0"))).toContain("- HERALD_ADMIN_TOKEN: missing"); // listed with the other problems
+  expect(problems(withAdmin("enabled = false"))).toBeNull(); // no token needed while it's off
+
+  const token = "a".repeat(24);
+  const toml = withAdmin("enabled = true", 'host = "127.0.0.1"', "port = 9000", "inbox_retention_days = 7");
+  expect(parseConfig(toml, { ...ENV, HERALD_ADMIN_TOKEN: token }).admin).toEqual({
+    enabled: true,
+    host: "127.0.0.1",
+    port: 9000,
+    inboxRetentionDays: 7,
+    token,
+  });
+});
+
+test("admin settings are checked: unknown keys, ports out of range and retention that isn't a positive whole number", () => {
+  const message = problems(withAdmin("port = 70000", "inbox_retention_days = 0", 'password = "x"'))!;
+  for (const field of ["admin.port", "admin.inbox_retention_days", "admin.password"]) expect(message).toContain(`- ${field}`);
+  expect(problems(withAdmin("port = 0"))).toContain("- admin.port");
+  expect(problems(withAdmin("inbox_retention_days = 1.5"))).toContain("- admin.inbox_retention_days");
 });
 
 test("invalid TOML is a ConfigError", () => {

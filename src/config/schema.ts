@@ -29,6 +29,21 @@ export const settingsSchema = z
       })
       .strict()
       .prefault({}),
+    admin: z
+      .object({
+        /** Serve the admin panel; it needs HERALD_ADMIN_TOKEN in .env. */
+        enabled: z.boolean().default(false),
+        /**
+         * Where the panel listens. `0.0.0.0` listens on every interface (Tailscale, LAN, and the internet if the
+         * machine is exposed); set it to the machine's Tailscale IP or `127.0.0.1` to narrow it.
+         */
+        host: z.string().min(1).default("0.0.0.0"),
+        port: z.number().int().min(1).max(65535).default(8787),
+        /** Days to keep messages addressed to Herald in the inbound log, whether or not the panel is on. */
+        inbox_retention_days: z.number().int().positive().default(30),
+      })
+      .strict()
+      .prefault({}),
   })
   .strict();
 

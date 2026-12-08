@@ -54,7 +54,9 @@ installChannelBlockGuard(client, isBlockedChannel);
 installListenerGuard();
 
 client.on(Events.MessageCreate, (message) => onMessage(herald, message));
-client.once(Events.ClientReady, (c) => onReady(herald, c, { safeMode: config.safeMode }));
+client.once(Events.ClientReady, (c) =>
+  onReady(herald, c, { safeMode: config.safeMode, inboxRetentionDays: config.admin.inboxRetentionDays }),
+);
 
 // Generated code can leave stray promises or throw from callbacks; log it instead of dying.
 process.on("unhandledRejection", (reason) => log.error("Unhandled rejection", reason));

@@ -25,6 +25,7 @@ test("the obvious routes to secrets and the host are blocked", () => {
     'new Function("return 1")()',
     '(async () => {}).constructor("return 1")',
     'const k = "DISCORD_TOKEN"',
+    'const t = "HERALD_ADMIN_TOKEN"',
     "return `${ctx.client.token}`",
   ];
   for (const code of blocked) expect([code, blockedCode(code) !== null]).toEqual([code, true]);

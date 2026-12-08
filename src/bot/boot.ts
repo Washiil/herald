@@ -5,21 +5,14 @@ import { log } from "../util/log.ts";
 import { DAY_MS } from "../util/time.ts";
 import type { Herald } from "./herald.ts";
 
-/** How long messages addressed to Herald stay in the inbound log unless told otherwise. */
-export const INBOX_RETENTION_DAYS = 30;
-
 export interface ReadyOptions {
   safeMode: boolean;
-  /** Days to keep logged inbound messages. */
-  inboxRetentionDays?: number;
+  /** Days to keep logged inbound messages (admin.inbox_retention_days). */
+  inboxRetentionDays: number;
 }
 
 /** On login: start pruning the inbound log, restore persistent tasks (unless in safe mode) and tell the monarch about any that failed. */
-export async function onReady(
-  herald: Herald,
-  client: Client<true>,
-  { safeMode, inboxRetentionDays = INBOX_RETENTION_DAYS }: ReadyOptions,
-): Promise<void> {
+export async function onReady(herald: Herald, client: Client<true>, { safeMode, inboxRetentionDays }: ReadyOptions): Promise<void> {
   log.info(`Herald is ready as ${client.user.tag}.`);
   herald.scopeOlderRows();
   keepInboxPruned(herald.store, inboxRetentionDays);

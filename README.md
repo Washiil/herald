@@ -66,7 +66,7 @@ Your instructions hold for every decree, whoever gives it and whatever it says, 
 
 ## Talking to Herald by DM
 
-DM Herald and skip the @: every message you send there is a decree or a built-in command (`history`, `help`, ...). It acts on your server, reacts ✅ or ❌ in the DM, and replies there only when something fails. Anything a decree is meant to say (an answer or a summary) comes back in the DM. Only DMs from the monarch and courtiers are read. Every DM and @mention Herald gets is logged all the same (who sent it, where, its text and what Herald made of it), strangers' included, and kept for 30 days.
+DM Herald and skip the @: every message you send there is a decree or a built-in command (`history`, `help`, ...). It acts on your server, reacts ✅ or ❌ in the DM, and replies there only when something fails. Anything a decree is meant to say (an answer or a summary) comes back in the DM. Only DMs from the monarch and courtiers are read. Every DM and @mention Herald gets is logged all the same (who sent it, where, its text and what Herald made of it), strangers' included, and kept for `admin.inbox_retention_days` days (default 30).
 
 DM decrees act on `guild_id` from `herald.toml` if set. Otherwise they act on the only server Herald is in, or on the server of your most recent decree.
 
@@ -122,12 +122,16 @@ Settings in `herald.toml` (see `herald.example.toml` for a commented copy):
 | `safe_mode` | `false` | Boot without restoring tasks. `HERALD_SAFE_MODE=1` in the environment does the same for one run |
 | `log_level` | `info` | `debug` also logs the code every decree runs |
 | `channels.blocked_by_default` | `[]` | Channel ids blocked when the database is first created |
+| `admin.enabled` | `false` | Serve the admin panel. Needs `HERALD_ADMIN_TOKEN` in `.env` (at least 24 characters; `openssl rand -hex 32` makes one) |
+| `admin.host` | `0.0.0.0` | Address the admin panel listens on. `0.0.0.0` listens on every interface (Tailscale, LAN, and the internet if the machine is exposed); set it to the machine's Tailscale IP or `127.0.0.1` to narrow it. |
+| `admin.port` | `8787` | Port the admin panel listens on |
+| `admin.inbox_retention_days` | `30` | Days to keep the log of DMs and @mentions sent to Herald (applies even with the panel off) |
 
 `HERALD_CONFIG` in the environment points Herald at a different settings file.
 
 Stopping Herald with Ctrl-C or `SIGTERM` pauses running tasks (their progress is saved, and they resume on the next start), then closes the Discord connection and the database. A failed login exits with an error, so a service manager can restart or alert.
 
-Herald only makes outbound connections, so it needs no open port. Allow DMs from server members (or from Herald) so failure reports reach you; they're also kept in `@herald history`.
+With the admin panel off, Herald only makes outbound connections and needs no open port; turning it on opens `admin.port`. Allow DMs from server members (or from Herald) so failure reports reach you; they're also kept in `@herald history`.
 
 ## Development
 
