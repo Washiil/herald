@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { describeError, errorMessage, formatError } from "./errors.ts";
+import { EventBus } from "./events.ts";
 import { channelIdFrom, userIdFrom } from "./snowflake.ts";
 import { chunk, clip, listOr, show, truncate } from "./text.ts";
 
@@ -43,4 +44,33 @@ test("ids come from mentions of the right kind or bare snowflakes", () => {
   expect(channelIdFrom("<#123456789012345678>")).toBe("123456789012345678");
   expect(channelIdFrom("<@123456789012345678>")).toBeNull();
   expect(channelIdFrom("12345")).toBeNull();
+});
+
+test("the event bus delivers to listeners until they unsubscribe, and a failing listener spoils nothing", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const bus = new EventBus();
+  const seen: string[] = [];
+  expect(bus.listening("task.run")).toBe(false);
+  bus.on("task.run", () => {
+    throw new Error("listener broke");
+  });
+  bus.on("task.run", async () => Promise.reject(new Error("async listener broke")));
+  const off = bus.on("task.run", (e) => void seen.push(e.id));
+  bus.on("task.status", (e) => void seen.push(`status ${e.id}`));
+  expect(bus.listening("task.run")).toBe(true);
+
+  bus.emit("task.run", { id: "t1", ms: 1, ok: true, error: null });
+  off();
+  bus.emit("task.run", { id: "t2", ms: 1, ok: true, error: null });
+  bus.emit("task.status", { id: "t3", status: "done", error: null });
+  bus.emit("usage", { source: "ai", model: "m", inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 });
+  await new Promise((r) => setTimeout(r, 0));
+  expect(seen).toEqual(["t1", "status t3"]);
+  expect(quiet.mock.calls.map((c) => String(c[1]))).toEqual([
+    "Error: listener broke",
+    "Error: listener broke",
+    "Error: async listener broke",
+    "Error: async listener broke",
+  ]);
+  quiet.mockRestore();
 });

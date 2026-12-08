@@ -33,7 +33,7 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 |---|---|
 | `src/index.ts` | Entry point: loads the config, opens the database, wires Herald, the guards and the handlers together, then logs in |
 | `src/config/` | `herald.toml` settings validated with zod (`schema.ts`), `.env` secrets (`env.ts`), and `loadConfig` (`index.ts`) |
-| `src/util/` | Shared helpers: text, errors, Discord ids (`snowflake.ts`), the logger (`log.ts`) and the `Outcome` type |
+| `src/util/` | Shared helpers: text, errors, Discord ids (`snowflake.ts`), the logger (`log.ts`), the event bus watchers such as the admin panel subscribe to (`events.ts`) and the `Outcome` type |
 | `src/db/` | Row types (`schema.ts`), migrations (`migrations.ts`), first-run seeds (`seeds.ts`), decree code (`code-log.ts`) and the typed `Store` (`store.ts`) |
 | `src/ai/` | The Claude connection and tool-less calls (`claude.ts`), usage recording (`usage.ts`) and per-model token prices (`pricing.ts`) |
 | `src/discord/` | Discord helpers: client setup and gateway intents (`client.ts`), member and channel lookup (`members.ts`, `channels.ts`), message paging and chunked sends (`messages.ts`), and attachments Claude can see (`attachments.ts`, one reader per kind) |

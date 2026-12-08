@@ -1,0 +1,90 @@
+import type { LogLevel } from "./log.ts";
+
+/**
+ * What Herald announces as it works, for watchers such as the admin panel. Payloads hold only plain
+ * ids, strings and numbers so they can be streamed as JSON as they are.
+ */
+export interface HeraldEvents {
+  /** A DM or @mention addressed to Herald, and what it was handled as. */
+  message: {
+    at: number;
+    userId: string;
+    userName: string;
+    guildId: string | null;
+    channelId: string;
+    isDm: boolean;
+    text: string;
+    handledAs: "ignored" | "builtin" | "order" | "decree";
+    commandId: number | null;
+  };
+  /** A decree or order cast began; `id` is its command row. */
+  "command.start": { id: number; channelId: string; text: string; userId: string; messageId: string; guildId: string | null };
+  /** A decree or order cast ended, with what it reported and how long it took. */
+  "command.end": { id: number; ok: boolean; outcome: string; ms: number };
+  /** One Claude call was paid for: a decree turn, or ctx.ai. */
+  usage: {
+    source: string;
+    commandId?: number | null;
+    taskId?: string | null;
+    model: string;
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+    costUsd: number;
+  };
+  /** One run of a task's listener or timer. */
+  "task.run": { id: string; ms: number; ok: boolean; error: string | null };
+  /** A task started, was updated, or ended (`error` says why it errored, if it did). */
+  "task.status": { id: string; status: "active" | "done" | "cancelled" | "error"; error: string | null };
+  /** A line Herald logged. */
+  log: { level: LogLevel; scope: string | null; text: string; at: number };
+}
+
+export type EventType = keyof HeraldEvents;
+export type Listener<K extends EventType> = (event: HeraldEvents[K]) => unknown;
+
+/**
+ * A typed publish/subscribe hub. Emitting is a loop over the type's listeners (nothing when none),
+ * so emit points cost the bot next to nothing. Listeners run synchronously and must not throw into
+ * the code that emitted: their errors (and rejected promises) are reported straight to the console,
+ * not through util/log, whose own `log` events would otherwise loop back here.
+ */
+export class EventBus {
+  private listeners = new Map<EventType, Set<Listener<any>>>();
+
+  /**
+   * Subscribes to one event type; returns the function that unsubscribes. A listener added during an
+   * emit of its type is called in that same emit, since Set iteration visits new entries.
+   */
+  on<K extends EventType>(type: K, fn: Listener<K>): () => void {
+    const set = this.listeners.get(type) ?? new Set();
+    this.listeners.set(type, set.add(fn));
+    return () => void set.delete(fn);
+  }
+
+  /** Whether anyone listens for `type`, so emitters can skip building costly payloads. */
+  listening(type: EventType): boolean {
+    return !!this.listeners.get(type)?.size;
+  }
+
+  emit<K extends EventType>(type: K, event: HeraldEvents[K]): void {
+    const set = this.listeners.get(type);
+    if (!set) return;
+    for (const fn of set) {
+      try {
+        const result = fn(event);
+        if (result instanceof Promise) result.catch((err) => listenerFailed(type, err));
+      } catch (err) {
+        listenerFailed(type, err);
+      }
+    }
+  }
+}
+
+function listenerFailed(type: EventType, err: unknown): void {
+  console.error(`${new Date().toISOString()} ERROR [events] a "${type}" listener failed:`, err);
+}
+
+/** Herald's one event bus. */
+export const bus = new EventBus();
