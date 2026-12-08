@@ -22,6 +22,11 @@ export function textOf(message: { content: Anthropic.Beta.BetaContentBlock[] }):
     .trim();
 }
 
+/** What Claude.create takes: a message request, with the model left to the connection. */
+export type CreateParams = Omit<Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, "model">;
+/** What Claude.runTools takes: a tool-runner request, with the model left to the connection. */
+export type ToolRunParams = Omit<Parameters<Anthropic["beta"]["messages"]["toolRunner"]>[0], "model" | "stream">;
+
 /** Herald's Claude connection: the API client, and the model and effort decrees use. */
 export class Claude {
   constructor(
@@ -33,18 +38,44 @@ export class Claude {
 
   /** One plain-text Claude call with no tools. Used by generated code for heckles, summaries, etc. */
   async ask(prompt: string, opts: AskOptions = {}, onUsage?: UsageCallback): Promise<string> {
+    const response = await this.create(
+      {
+        max_tokens: opts.maxTokens ?? 4000,
+        output_config: { effort: opts.effort ?? "low" },
+        ...(opts.system ? { system: opts.system } : {}),
+        messages: [{ role: "user", content: prompt }],
+      },
+      onUsage,
+    );
+    return textOf(response);
+  }
+
+  /** One call to this model (at this effort, unless `params` says otherwise), reporting its usage. Throws if Claude declines. */
+  async create(params: CreateParams, onUsage?: UsageCallback): Promise<Anthropic.Beta.BetaMessage> {
     const response = await this.api.beta.messages.create({
       ...FALLBACK,
       model: this.model,
-      max_tokens: opts.maxTokens ?? 4000,
-      output_config: { effort: opts.effort ?? "low" },
-      ...(opts.system ? { system: opts.system } : {}),
-      messages: [{ role: "user", content: prompt }],
+      output_config: { effort: this.effort },
+      ...params,
     });
     onUsage?.(response.model, response.usage);
     if (response.stop_reason === "refusal") {
       throw new Error(`Claude declined (${response.stop_details?.category ?? "unknown"})`);
     }
-    return textOf(response);
+    return response;
+  }
+
+  /**
+   * Lets Claude call `params.tools` until it's done or out of rounds, reporting every turn's usage (which is
+   * why it iterates rather than calling runUntilDone()). Returns the last message, if any.
+   */
+  async runTools(params: ToolRunParams, onUsage: UsageCallback): Promise<Anthropic.Beta.BetaMessage | undefined> {
+    const runner = this.api.beta.messages.toolRunner({ ...FALLBACK, model: this.model, output_config: { effort: this.effort }, ...params });
+    let final: Anthropic.Beta.BetaMessage | undefined;
+    for await (const message of runner) {
+      onUsage(message.model, message.usage);
+      final = message;
+    }
+    return final;
   }
 }

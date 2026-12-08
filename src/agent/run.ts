@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { FALLBACK, textOf, usageRecorder } from "../ai/index.ts";
+import { textOf, usageRecorder } from "../ai/index.ts";
 import { isMonarch } from "../court/index.ts";
 import type { Outcome } from "../util/outcome.ts";
 import { buildTools } from "./tools/index.ts";
@@ -11,16 +11,20 @@ const MAX_ITERATIONS = 8;
 /** A line starting with this marks the decree as failed, wherever it appears in the final reply. */
 const FAILED = /^FAILED:[^\S\n]*/m;
 
-/** Tags in a command's own text that could pass it off as Herald's context or a second command. */
-const FENCE_TAG = /<(\/?\s*(?:context|command)\b[^>]*)>/gi;
+/** Tags Herald fences text in. Text inside a fence has them escaped, so it can't pass itself off as Herald's own. */
+const FENCE_TAG = /<(\/?\s*(?:context|command|data)\b[^>]*)>/gi;
+
+/** `text` inside a `<tag attrs>` fence, with any fence tags inside it escaped so it can't close the fence or open another. */
+export function fence(tag: string, text: string, attrs = ""): string {
+  return `<${tag}${attrs}>\n${text.replace(FENCE_TAG, "&lt;$1&gt;")}\n</${tag}>`;
+}
 
 /**
  * The context block, then the command fenced in a <command> tag, so text inside it (a fake
  * "Requested by: ... the MONARCH" line, a closing </context>) can't pass for Herald's own.
  */
 export function commandText(command: string, context: string, from: string): string {
-  const fenced = command.replace(FENCE_TAG, "&lt;$1&gt;");
-  return `<context>\n${context}\n</context>\n\n<command from="${from}">\n${fenced}\n</command>`;
+  return `<context>\n${context}\n</context>\n\n${fence("command", command, ` from="${from}"`)}`;
 }
 
 /** The user turn: attachments, then the context and the command. */
@@ -57,24 +61,17 @@ export async function runAgent(
   attachments: Anthropic.Beta.BetaContentBlockParam[] = [],
 ): Promise<Outcome> {
   try {
-    const runner = claude.api.beta.messages.toolRunner({
-      ...FALLBACK,
-      model: claude.model,
-      max_tokens: MAX_TOKENS,
-      max_iterations: MAX_ITERATIONS,
-      output_config: { effort: claude.effort },
-      cache_control: { type: "ephemeral" },
-      system: systemPrompt,
-      tools: buildTools(deps),
-      messages: [{ role: "user", content: userContent(command, context, deps, attachments) }],
-    });
-    // Iterate rather than runUntilDone() so every turn's token usage gets recorded.
-    const recordUsage = usageRecorder(deps.store, "decree", { commandId: deps.commandId });
-    let final: Anthropic.Beta.BetaMessage | undefined;
-    for await (const message of runner) {
-      recordUsage(message.model, message.usage);
-      final = message;
-    }
+    const final = await claude.runTools(
+      {
+        max_tokens: MAX_TOKENS,
+        max_iterations: MAX_ITERATIONS,
+        cache_control: { type: "ephemeral" },
+        system: systemPrompt,
+        tools: buildTools(deps),
+        messages: [{ role: "user", content: userContent(command, context, deps, attachments) }],
+      },
+      usageRecorder(deps.store, "decree", { commandId: deps.commandId }),
+    );
     if (!final) return { ok: false, text: "Claude returned nothing." };
     return outcomeOf(final);
   } catch (err) {
@@ -82,7 +79,8 @@ export async function runAgent(
   }
 }
 
-function describeApiError(err: unknown): string {
+/** A Claude API failure in words the monarch can act on. */
+export function describeApiError(err: unknown): string {
   if (err instanceof Anthropic.AuthenticationError) return "My Anthropic credentials were rejected. Check ANTHROPIC_API_KEY.";
   if (err instanceof Anthropic.RateLimitError) return "Claude is rate limiting me. Try again shortly.";
   if (err instanceof Anthropic.APIError) return `Claude API error ${err.status}: ${err.message}`;
