@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createQuery } from "@tanstack/svelte-query";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
@@ -6,18 +7,24 @@
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
+	import { Separator } from "#lib/components/ui/separator/index.js";
 	import { api, ApiError } from "#lib/api.ts";
+	import { discordLoginPath, loginErrorMessage, nextPage } from "#lib/login.ts";
 	import { BRAND } from "#lib/nav.ts";
+	import { queries } from "#lib/queries.ts";
 
 	let token = $state("");
 	let error = $state("");
 	let busy = $state(false);
 
+	const providers = createQuery(() => queries.providers());
+	const discord = $derived(providers.data?.discord === true);
+	/** Why signing in with Discord sent them back here, if it did. */
+	const sentBack = $derived(loginErrorMessage(page.url.searchParams.get("error")));
+	/** Discord sends the browser back to Herald's https address, and the sign-in's cookie is https only: elsewhere the button can't work. */
+	const secure = $derived(page.url.protocol === "https:");
 	/** Only pages of the panel: a crafted ?next= ("//evil.com", "/\\evil.com") can't send the browser to another site. */
-	const next = $derived.by(() => {
-		const target = new URL(page.url.searchParams.get("next") ?? "/", page.url.origin);
-		return target.origin === page.url.origin ? target.pathname + target.search + target.hash : "/";
-	});
+	const next = $derived(nextPage(page.url.searchParams.get("next"), page.url.origin));
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -38,12 +45,28 @@
 	<Card.Root class="w-full max-w-sm">
 		<Card.Header>
 			<Card.Title class="flex items-center gap-2"><BRAND class="size-5" /> Herald</Card.Title>
-			<Card.Description>Enter the admin token (HERALD_ADMIN_TOKEN in Herald's .env).</Card.Description>
+			<Card.Description>
+				{discord ? "Sign in with Discord, or with the monarch's token." : "Enter the admin token (HERALD_ADMIN_TOKEN in Herald's .env)."}
+			</Card.Description>
 		</Card.Header>
-		<Card.Content>
+		<Card.Content class="grid gap-4">
+			{#if sentBack}
+				<Alert variant="destructive"><AlertDescription>{sentBack}</AlertDescription></Alert>
+			{/if}
+			{#if discord}
+				<div class="grid gap-2">
+					<Button variant="outline" class="w-full" href={secure ? discordLoginPath(next) : undefined} disabled={!secure}>Sign in with Discord</Button>
+					{#if !secure}
+						<p class="text-xs text-muted-foreground">Discord works only at the panel's https address.</p>
+					{/if}
+				</div>
+				<div class="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
+					<Separator class="flex-1" /> or <Separator class="flex-1" />
+				</div>
+			{/if}
 			<form class="grid gap-4" onsubmit={submit}>
 				<div class="grid gap-2">
-					<Label for="token">Token</Label>
+					<Label for="token">Monarch token</Label>
 					<Input id="token" type="password" autocomplete="current-password" required bind:value={token} />
 				</div>
 				{#if error}

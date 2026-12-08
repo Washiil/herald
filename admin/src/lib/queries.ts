@@ -14,6 +14,7 @@ import type {
 	LogsResponse,
 	OrdersResponse,
 	OverviewResponse,
+	ProvidersResponse,
 	TasksResponse,
 	UsageResponse,
 	UserDetail,
@@ -62,6 +63,13 @@ function paged<Row>(key: readonly unknown[], path: string, params: Record<string
 }
 
 export const queries = {
+	/** The ways to sign in besides the token. The login page asks, with no session, and the answer only changes when Herald restarts. */
+	providers: () =>
+		queryOptions({
+			queryKey: ["providers"],
+			queryFn: ({ signal }) => api.get<ProvidersResponse>("/api/auth/providers", { signal }),
+			staleTime: Number.POSITIVE_INFINITY,
+		}),
 	overview: () => queryOptions({ queryKey: keys.overview, queryFn: ({ signal }) => api.get<OverviewResponse>("/api/overview", { signal }) }),
 	usage: (range: UsageRange) =>
 		queryOptions({
