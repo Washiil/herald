@@ -1,10 +1,10 @@
 import { Events } from "discord.js";
 import { readMonarchPrompt, systemPrompt } from "./agent/index.ts";
 import { Claude } from "./ai/index.ts";
-import { onReady } from "./bot/boot.ts";
+import { keepInboxPruned, onReady } from "./bot/boot.ts";
 import { Herald } from "./bot/herald.ts";
 import { onMessage } from "./bot/router.ts";
-import { exitOnSignals } from "./bot/shutdown.ts";
+import { exitOnSignals, type Stopper, shutdown } from "./bot/shutdown.ts";
 import { ConfigError, loadConfig } from "./config/index.ts";
 import { installChannelBlockGuard, installListenerGuard, installRestGuard } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
@@ -54,22 +54,22 @@ installChannelBlockGuard(client, isBlockedChannel);
 installListenerGuard();
 
 client.on(Events.MessageCreate, (message) => onMessage(herald, message));
-client.once(Events.ClientReady, (c) =>
-  onReady(herald, c, { safeMode: config.safeMode, inboxRetentionDays: config.admin.inboxRetentionDays }),
-);
+client.once(Events.ClientReady, (c) => onReady(herald, c, { safeMode: config.safeMode }));
 
 // Generated code can leave stray promises or throw from callbacks; log it instead of dying.
 process.on("unhandledRejection", (reason) => log.error("Unhandled rejection", reason));
 process.on("uncaughtException", (err) => log.error("Uncaught exception", err));
 client.on(Events.Error, (err) => log.error("Discord client error", err));
 explainDisallowedIntents(client);
+// Run first at shutdown, before tasks pause and the database closes.
+const stoppers: Stopper[] = [keepInboxPruned(store, config.admin.inboxRetentionDays)];
 // Ctrl-C or a service stop pauses tasks (they resume on the next start) and closes the database.
-exitOnSignals(herald);
+exitOnSignals(herald, stoppers);
 
 try {
   await client.login(config.discordToken);
 } catch (err) {
   log.error(`Could not log in to Discord (check DISCORD_TOKEN in .env): ${errorMessage(err)}`);
-  store.db.close();
+  await shutdown(herald, stoppers);
   process.exit(1);
 }

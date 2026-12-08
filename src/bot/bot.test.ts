@@ -289,7 +289,7 @@ test("tellPrivately reports a DM reply that couldn't be sent", async () => {
   error.mockRestore();
 });
 
-test("shutdown pauses tasks without ending them, logs out and closes the database", async () => {
+test("shutdown runs the stoppers first, then pauses tasks without ending them, logs out and closes the database", async () => {
   const { store, client, herald } = setup();
   const calls: string[] = [];
   client.destroy = async () => void calls.push("destroy");
@@ -299,8 +299,17 @@ test("shutdown pauses tasks without ending them, logs out and closes the databas
     commandId: null,
     ctx: {} as any,
   });
-  expect(await shutdown(herald)).toBe(1);
-  expect(calls).toEqual(["destroy"]);
+  const stoppers = [
+    async () => void calls.push(`admin, db open: ${store.getTask(id)?.status}`),
+    () => {
+      throw new Error("a broken stopper");
+    },
+    () => void calls.push("timer"),
+  ];
+  const error = spyOn(console, "error").mockImplementation(() => {});
+  expect(await shutdown(herald, stoppers)).toBe(1);
+  error.mockRestore();
+  expect(calls).toEqual(["admin, db open: active", "timer", "destroy"]);
   expect(herald.tasks.list()).toEqual([]);
   expect(() => store.getTask(id)).toThrow(); // closed
 });
