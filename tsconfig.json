@@ -11,5 +11,7 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // The editor's declarations of ctx, task and discord are globals for the panel's code editor, not for the bot.
+  "exclude": ["src/admin/editor"]
 }

@@ -38,6 +38,7 @@ export function startAdmin(herald: Herald, { host, port, token, staticDir }: Adm
     server = Bun.serve({
       hostname: host,
       port,
+      maxRequestBodySize: 1_000_000, // the largest body the panel sends is code, capped at 100 KB
       routes: buildRoutes(ROUTES, { herald, auth: createAuth(token), hub }),
       fetch: (req) => {
         const { pathname } = new URL(req.url);

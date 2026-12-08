@@ -43,7 +43,7 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 | `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` (the help text and reserved order names come from that list) |
 | `src/orders/` | Order names and casting (`names.ts`), who may change or delete one (`access.ts`), plus the built-in `summary` order (`summary.ts`) |
 | `src/bot/` | The Discord side: shared state and lookups (`herald.ts`), message routing and the log of messages addressed to Herald (`router.ts`), the decree and order lifecycle (`decrees.ts`), which decree a reply follows up on (`follow-up.ts`), failure reports (`reports.ts`), DMs (`notify.ts`), boot-time task restore and inbound log pruning (`boot.ts`) and clean shutdown (`shutdown.ts`) |
-| `src/admin/` | The admin panel's server (`server.ts`, only started when `admin.enabled`): sessions (`auth.ts`), the route registry (`registry.ts`) and one module of API routes per topic (`routes/`), the panel's own SQL (`queries.ts`) and the shapes rows are sent in (`views.ts`), the live event stream (`events.ts`), and the API types the panel imports (`api.ts`) |
+| `src/admin/` | The admin panel's server (`server.ts`, only started when `admin.enabled`): sessions (`auth.ts`), the route registry (`registry.ts`) and one module of API routes per topic (`routes/`), the panel's own SQL (`queries.ts`) and the shapes rows are sent in (`views.ts`), checking code before it's saved (`code.ts`), the code editor's declarations of `ctx` and `task` (`editor/`), the live event stream (`events.ts`), and the API types the panel imports (`api.ts`) |
 
 Each layer only imports the ones before it: `util` → `config` → `db` → `ai` → `discord`, `court` → `runtime` → `agent`, `orders`, `builtins` → `bot` → `admin` → `index.ts`. Configuration is loaded once in `index.ts` and passed down; no module reads settings or files when it's imported.
 
@@ -51,7 +51,7 @@ Each layer only imports the ones before it: `util` → `config` → `db` → `ai
 
 - **A built-in command**: add a `Builtin` (its `words`, a `usage` line, a `pattern`, optional `monarchOnly`, and `run`) to the topic module in `src/builtins/`, or a new module listed in `src/builtins/index.ts`. The help text and the names orders may not take follow from it.
 - **A tool for Claude**: add a `ToolDef` in `src/agent/tools/`, list it in `src/agent/tools/index.ts` (set `monarchOnly` if courtiers mustn't have it), and describe it in `src/agent/prompt.ts`.
-- **Something generated code can use**: add it to `HeraldCtx` in `src/runtime/ctx.ts` (and restrict it in `restrictForCourtier` if needed), then document it in the system prompt.
+- **Something generated code can use**: add it to `HeraldCtx` in `src/runtime/ctx.ts` (and restrict it in `restrictForCourtier` if needed), then document it in the system prompt and in the admin panel's editor types (`src/admin/editor/herald-env.d.ts`; a test checks they cover every key).
 - **A kind of Discord event or cache generated code can see**: add its gateway intent to `INTENTS` in `src/discord/client.ts` (mark it `privileged` if the developer portal has to switch it on), and mention the event in the system prompt.
 - **A blocked code pattern**: add a rule to `BLOCKED_CODE` in `src/court/code-guard.ts` (it applies to every decree, task and order).
 - **A courtier power**: add the Discord route to `COURTIER_ALLOWED` (or the member field to `COURTIER_MEMBER_FIELDS`) in `src/court/rest-guard.ts`.

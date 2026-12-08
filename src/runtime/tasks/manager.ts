@@ -14,6 +14,7 @@ const FROZE_AT_BOOT = "Herald froze while starting this task last time, so it wa
 /** Persistent tasks: creates, restores, updates and stops them, keeping the database in step. */
 export class TaskManager<Ctx = unknown> implements TaskApi {
   private running = new Map<string, TaskRun>();
+  private restoreInProgress = false;
 
   constructor(private deps: TaskManagerDeps<Ctx>) {}
 
@@ -55,6 +56,23 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
    * boot, that task is the one that froze Herald, and it's marked errored instead of restored.
    */
   async restoreAll(): Promise<{ restored: number; failed: { row: TaskRow; error: string }[] }> {
+    this.restoreInProgress = true;
+    try {
+      return await this.restoreRows();
+    } finally {
+      this.restoreInProgress = false;
+    }
+  }
+
+  /**
+   * Whether restoreAll is running right now (unlike the database's restore record, which outlives a boot
+   * that froze). It has read the active rows already, so changing a dormant one meanwhile would be lost.
+   */
+  get restoring(): boolean {
+    return this.restoreInProgress;
+  }
+
+  private async restoreRows(): Promise<{ restored: number; failed: { row: TaskRow; error: string }[] }> {
     const failed: { row: TaskRow; error: string }[] = [];
     let restored = 0;
     const froze = this.deps.store.restoringTask();

@@ -1,9 +1,4 @@
 import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
-import { EventEmitter } from "node:events";
-import { Collection } from "discord.js";
-import { Herald } from "../bot/herald.ts";
-import { openDb, Store } from "../db/index.ts";
-import { bus, type EventType, type HeraldEvents } from "../util/events.ts";
 import type {
   CourtChange,
   DecreeDetail,
@@ -19,25 +14,13 @@ import type {
   UserSummary,
 } from "./api.ts";
 import { lastDays } from "./queries.ts";
-import { type AdminServer, startAdmin } from "./server.ts";
+import { type Fixture, GENERAL as general, MONARCH, nextEvent, startFixture } from "./test-fixture.ts";
 
-const TOKEN = "a-long-enough-admin-token-for-tests";
-const MONARCH = "100000000000000001";
 const COURTIER = "200000000000000002";
 const STRANGER = "300000000000000003";
 
-const store = new Store(openDb(":memory:"));
-const general = { id: "400000000000000004", name: "general" };
-const guild = { id: "g1", channels: { cache: new Collection([[general.id, general]]) } };
-const client = Object.assign(new EventEmitter(), {
-  user: { id: "999" },
-  isReady: () => true,
-  ws: { ping: 42 },
-  guilds: { cache: new Collection([["g1", guild]]) },
-  channels: { cache: new Collection() },
-  users: { cache: new Collection([[MONARCH, { username: "queen" }]]) },
-}) as any;
-const herald = new Herald({ client, store, monarchId: MONARCH, agent: {} as any });
+const fixture: Fixture = await startFixture();
+const { store, herald, client, call, get } = fixture;
 
 const usage = { model: "m", inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 };
 const inbound = {
@@ -55,9 +38,6 @@ const ids = {} as { monarchDecree: number; courtierDecree: number; oldDecree: nu
 /** Local times on two days, an hour apart across midnight, so bucketing by local day can be checked. */
 const LATE = new Date(2026, 10, 30, 23, 30);
 const EARLY = new Date(2026, 11, 1, 0, 30);
-
-let admin: AdminServer;
-let cookie: string;
 
 beforeAll(async () => {
   store.addCourtier(COURTIER, "Colden");
@@ -97,41 +77,9 @@ beforeAll(async () => {
     handledAs: "decree",
     commandId: ids.courtierDecree,
   });
-
-  admin = startAdmin(herald, { host: "127.0.0.1", port: 0, token: TOKEN, staticDir: "/nonexistent" });
-  const res = await fetch(`${admin.url}/api/login`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ token: TOKEN }),
-  });
-  cookie = res.headers.get("set-cookie")!.split(";")[0]!;
 });
 
-afterAll(async () => {
-  herald.tasks.pauseAll();
-  await admin.stop();
-});
-
-async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<{ status: number; data: T }> {
-  const res = await fetch(admin.url + path, {
-    method: init.method ?? "GET",
-    headers: { cookie, "content-type": "application/json" },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-  });
-  return { status: res.status, data: (await res.json()) as T };
-}
-const get = async <T>(path: string) => (await call<T>(path)).data;
-
-/** The next `type` event on the bus that `match` accepts. */
-function nextEvent<K extends EventType>(type: K, match: (e: HeraldEvents[K]) => boolean): Promise<HeraldEvents[K]> {
-  return new Promise((resolve) => {
-    const off = bus.on(type, (e) => {
-      if (!match(e)) return;
-      off();
-      resolve(e);
-    });
-  });
-}
+afterAll(() => fixture.stop());
 
 test("spend is charged to whoever gave the decree, else the task's owner, else the monarch", async () => {
   const { byUser } = await get<UsageResponse>(`/api/usage?from=0&to=${Date.now() + 1}`);

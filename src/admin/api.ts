@@ -6,10 +6,14 @@
 import type { BlockedChannelRow, CodeEntry, CommandRow, InboundRow, OrderRow, TaskRow, UsageTotals } from "../db/schema.ts";
 import type { EventType, HeraldEvents } from "../util/events.ts";
 
-/** Every error response's body. `issues` lists what was wrong with a request body that failed validation. */
+/**
+ * Every error response's body. `issues` lists what was wrong with a request body or query that failed
+ * validation; `problems`, what's wrong with code sent to be saved.
+ */
 export interface ApiError {
   error: string;
   issues?: { path: (string | number)[]; message: string }[];
+  problems?: CodeProblem[];
 }
 
 /** POST /api/login */
@@ -184,3 +188,46 @@ export interface BlockChange {
 
 /** GET /api/logs: the latest log lines, oldest first. */
 export type LogsResponse = AdminEvent[];
+
+/** Something that stops code from running: a pattern Herald refuses, or a syntax error. Lines and columns are 1-based. */
+export interface CodeProblem {
+  kind: "blocked" | "syntax";
+  message: string;
+  line?: number;
+  column?: number;
+}
+
+/** POST /api/code/validate {code}: nothing is run. */
+export interface ValidateResponse {
+  ok: boolean;
+  problems: CodeProblem[];
+}
+
+/** PUT /api/tasks/:id */
+export interface TaskEditRequest {
+  code: string;
+  description?: string;
+  /** task.state keys to set before the new setup runs; the others keep their values. */
+  state?: Record<string, unknown>;
+}
+
+/** PUT /api/tasks/:id and POST /api/tasks/:id/restart */
+export interface TaskEditResponse {
+  /** "live": the new setup ran now. "saved": the task isn't running (e.g. safe mode), so it takes effect on the next start. */
+  applied: "live" | "saved";
+  /** The new setup failed, so the task went back to its previous code and state (see `running` for whether it runs). */
+  rolledBack: boolean;
+  /** The setup run's outcome and console output, as text (live only). */
+  result: string | null;
+  /** Whether the task is running afterwards (a setup may finish it). */
+  running: boolean;
+}
+
+/**
+ * PUT /api/orders/:name: answers with the saved order. The order keeps its owner, so a courtier's keeps
+ * courtier limits, and that courtier may still change or delete it afterwards, monarch's edits included.
+ */
+export interface OrderEditRequest {
+  code: string;
+  description?: string;
+}
