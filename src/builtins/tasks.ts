@@ -1,4 +1,4 @@
-import { taskRefusal } from "../court/index.ts";
+import { cancelTaskFor } from "../court/index.ts";
 import type { TaskRow } from "../db/index.ts";
 import { isFailing, type TaskSummary } from "../runtime/tasks/index.ts";
 import { clip } from "../util/text.ts";
@@ -59,10 +59,7 @@ export const taskBuiltins: Builtin[] = [
     pattern: /^stop\s+(t[a-z0-9]{4})$/i,
     run: (m, { tasks, requester }) => {
       const target = m[1]!.toLowerCase();
-      const refused = taskRefusal(tasks, target, requester);
-      if (refused) return refused;
-      tasks.cancel(target);
-      return `Task \`${target}\` cancelled.`;
+      return cancelTaskFor(tasks, target, requester) ?? `Task \`${target}\` cancelled.`;
     },
   },
   {

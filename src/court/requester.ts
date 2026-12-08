@@ -64,6 +64,17 @@ export function taskRefusal(tasks: TaskOwners, id: string, requester: Requester)
 }
 
 /**
+ * Cancels task `id` on `requester`'s behalf, as `stop <id>` does. Returns why it can't (no such active task,
+ * or a courtier's who isn't its owner), or null once it's cancelled.
+ */
+export function cancelTaskFor(tasks: TaskOwners & { cancel(id: string): boolean }, id: string, requester: Requester): string | null {
+  const refused = taskRefusal(tasks, id, requester);
+  if (refused) return refused;
+  tasks.cancel(id);
+  return null;
+}
+
+/**
  * Who a cast order runs as: its caster, but held to courtier limits if a courtier saved it (`ownerId`),
  * so a courtier can't write code the monarch then runs with full powers. ctx.requester still names the caster.
  */

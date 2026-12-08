@@ -1,6 +1,6 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { ownerIdOf, taskRefusal } from "../../court/index.ts";
+import { cancelTaskFor, ownerIdOf, taskRefusal } from "../../court/index.ts";
 import { formatResult, type RunResult } from "../../runtime/sandbox.ts";
 import { errorMessage } from "../../util/errors.ts";
 import { ownerNote } from "../context.ts";
@@ -91,11 +91,6 @@ export const cancelTaskTool: ToolDef = {
       name: "cancel_task",
       description: "Stop an active task by id and remove its listeners and timers.",
       inputSchema: z.object({ id: z.string() }),
-      run: async ({ id }) => {
-        const refused = taskRefusal(tasks, id, requester);
-        if (refused) return refused;
-        tasks.cancel(id);
-        return `Task ${id} cancelled.`;
-      },
+      run: async ({ id }) => cancelTaskFor(tasks, id, requester) ?? `Task ${id} cancelled.`,
     }),
 };
