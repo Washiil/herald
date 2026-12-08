@@ -120,11 +120,15 @@ export class Store {
   recordTaskRun(id: string, at = Date.now()): void {
     this.run("UPDATE tasks SET runs = runs + 1, last_run_at = ? WHERE id = ?", at, id);
   }
-  /** Tasks that finished or errored since `since`, newest first, in server `guildId` (and any with none) if given. */
-  endedTasks(since: number, guildId?: string | null, limit = 5): TaskRow[] {
+  /**
+   * Tasks that ended since `since` with one of `statuses` (by default, finished or errored), newest first,
+   * in server `guildId` (and any with none) if given.
+   */
+  endedTasks(since: number, guildId?: string | null, limit = 5, statuses: TaskStatus[] = ["done", "error"]): TaskRow[] {
     return this.all<TaskRow>(
-      `SELECT * FROM tasks WHERE status IN ('done', 'error') AND ended_at >= ?
+      `SELECT * FROM tasks WHERE status IN (${statuses.map(() => "?").join(", ")}) AND ended_at >= ?
        AND (? IS NULL OR guild_id IS NULL OR guild_id = ?) ORDER BY ended_at DESC LIMIT ?`,
+      ...statuses,
       since,
       guildId ?? null,
       guildId ?? null,

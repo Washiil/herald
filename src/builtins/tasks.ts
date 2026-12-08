@@ -1,6 +1,6 @@
 import { taskRefusal } from "../court/index.ts";
 import type { TaskRow } from "../db/index.ts";
-import type { TaskSummary } from "../runtime/tasks/index.ts";
+import { isFailing, type TaskSummary } from "../runtime/tasks/index.ts";
 import { clip } from "../util/text.ts";
 import { DAY_MS } from "../util/time.ts";
 import type { Builtin } from "./types.ts";
@@ -21,7 +21,7 @@ function taskName(t: { id: string; description: string; ownerId: string | null }
 function activeLine(t: TaskSummary, row: TaskRow | null, note = ""): string {
   const parts = [taskName(t) + note];
   if (row) parts.push(`made ${ago(row.created_at)}`, row.last_run_at ? `ran ${row.runs}×, last ${ago(row.last_run_at)}` : "hasn't run yet");
-  if (t.failures && row?.last_error) parts.push(`⚠️ failed ${t.failures}× in a row: ${clip(row.last_error, ERROR_LENGTH)}`);
+  if (isFailing(t) && row?.last_error) parts.push(`⚠️ failed ${t.failures}× in a row: ${clip(row.last_error, ERROR_LENGTH)}`);
   return parts.join(" · ");
 }
 

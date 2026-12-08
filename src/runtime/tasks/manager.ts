@@ -276,6 +276,14 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 }
 
+/**
+ * Whether a running task is failing: its latest run threw. (The count resets when a run succeeds;
+ * the row's last_error doesn't, so it can't tell on its own.)
+ */
+export function isFailing(t: Pick<TaskSummary, "failures">): boolean {
+  return !!t.failures;
+}
+
 function summarize(row: TaskRow): TaskSummary {
   return { id: row.id, description: row.description, ownerId: row.owner_id, guildId: row.guild_id };
 }

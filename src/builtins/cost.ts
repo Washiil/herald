@@ -1,20 +1,18 @@
 import { formatUsd } from "../ai/index.ts";
 import type { Store } from "../db/index.ts";
-import { DAY_MS } from "../util/time.ts";
+import { DAY_MS, startOfDay } from "../util/time.ts";
 import type { Builtin } from "./types.ts";
 
 const TOP_ITEMS = 5;
 
 function costReport(store: Store, now = new Date()): string {
-  const midnight = new Date(now);
-  midnight.setHours(0, 0, 0, 0);
   const line = (label: string, since: number) => {
     const t = store.usageSince(since);
     return `${label}: **${formatUsd(t.cost)}** (${t.calls} calls, ${Math.round(t.input / 1000)}k in / ${Math.round(t.output / 1000)}k out)`;
   };
   const lines = [
     "**Claude spend** (estimated from token counts)",
-    line("Today", +midnight),
+    line("Today", startOfDay(now)),
     line("Last 7 days", +now - 7 * DAY_MS),
     line("All time", 0),
   ];

@@ -10,6 +10,28 @@ async function findCourtier(query: string, env: BuiltinEnv): Promise<{ id: strin
   return { id: target.id, name: target.displayName };
 }
 
+/**
+ * Appoints a courtier (or renames one already in the court): bots and the monarch can't be. Returns why
+ * not, or whether they're new to the court.
+ */
+export function appointCourtier(
+  store: BuiltinEnv["store"],
+  monarchId: string,
+  user: { id: string; name: string; bot: boolean },
+): { changed: boolean } | string {
+  if (user.bot) return "Bots cannot join the court.";
+  if (user.id === monarchId) return "You are the monarch; the court serves you.";
+  const already = store.isCourtier(user.id);
+  store.addCourtier(user.id, user.name);
+  return { changed: !already };
+}
+
+/** Dismisses a courtier and cancels their tasks. Returns how many tasks were cancelled, or null if they weren't in the court. */
+export function dismissCourtier({ store, tasks }: Pick<BuiltinEnv, "store" | "tasks">, userId: string): number | null {
+  if (!store.removeCourtier(userId)) return null;
+  return tasks.cancelOwnedBy(userId);
+}
+
 export const courtBuiltins: Builtin[] = [
   {
     words: ["court", "the"],
@@ -30,11 +52,12 @@ export const courtBuiltins: Builtin[] = [
     run: async (m, env) => {
       const target = await resolveMember(m[1]!, env.findMember);
       if (typeof target === "string") return target;
-      if (target.user.bot) return "Bots cannot join the court.";
-      if (target.id === env.requester.id) return "You are the monarch; the court serves you.";
-      const already = env.store.isCourtier(target.id);
-      env.store.addCourtier(target.id, target.displayName);
-      return already ? `${target.displayName} is already in the court.` : `${target.displayName} (<@${target.id}>) joins the court.`;
+      // Only the monarch may run this, so the requester is the monarch.
+      const appointed = appointCourtier(env.store, env.requester.id, { id: target.id, name: target.displayName, bot: target.user.bot });
+      if (typeof appointed === "string") return appointed;
+      return appointed.changed
+        ? `${target.displayName} (<@${target.id}>) joins the court.`
+        : `${target.displayName} is already in the court.`;
     },
   },
   {
@@ -46,8 +69,8 @@ export const courtBuiltins: Builtin[] = [
     run: async (m, env) => {
       const courtier = await findCourtier(m[1]!.trim().replace(/^@/, ""), env);
       if (typeof courtier === "string") return courtier;
-      if (!env.store.removeCourtier(courtier.id)) return `${courtier.name} isn't in the court.`;
-      const cancelled = env.tasks.cancelOwnedBy(courtier.id);
+      const cancelled = dismissCourtier(env, courtier.id);
+      if (cancelled === null) return `${courtier.name} isn't in the court.`;
       return `${courtier.name} has been removed from the court.${cancelled ? ` Cancelled ${cancelled} of their task(s).` : ""}`;
     },
   },

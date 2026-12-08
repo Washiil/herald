@@ -84,7 +84,8 @@ export interface BlockedChannelRow {
 }
 
 /** What Herald made of a message addressed to it: nothing (not from the court), a built-in, an order cast or a decree. */
-export type HandledAs = "ignored" | "builtin" | "order" | "decree";
+export const HANDLED_AS = ["ignored", "builtin", "order", "decree"] as const;
+export type HandledAs = (typeof HANDLED_AS)[number];
 
 /** A DM or @mention addressed to Herald, as logged. */
 export interface InboundInput {

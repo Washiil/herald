@@ -4,6 +4,7 @@ import { EventBus } from "./events.ts";
 import { RingBuffer } from "./ring-buffer.ts";
 import { channelIdFrom, userIdFrom } from "./snowflake.ts";
 import { chunk, clip, listOr, show, truncate } from "./text.ts";
+import { startOfDay } from "./time.ts";
 
 test("chunk splits text and always returns at least one piece", () => {
   expect(chunk("")).toEqual([""]);
@@ -83,4 +84,8 @@ test("a ring buffer keeps only the newest items, oldest first", () => {
   expect(ring.toArray()).toEqual([1, 2]);
   for (const n of [3, 4, 5, 6, 7]) ring.push(n);
   expect(ring.toArray()).toEqual([5, 6, 7]);
+});
+
+test("startOfDay is local midnight", () => {
+  expect(startOfDay(new Date(2026, 0, 2, 15, 30))).toBe(+new Date(2026, 0, 2));
 });
