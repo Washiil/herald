@@ -6,8 +6,8 @@ import type { AdminEvent } from "./api.ts";
 const STREAMED: EventType[] = ["message", "dm", "command.start", "command.end", "usage", "task.run", "task.status", "log"];
 const EVENT_HISTORY = 500;
 const LOG_HISTORY = 1000;
-/** A comment line this often keeps proxies and browsers from dropping a quiet stream. */
-const HEARTBEAT_MS = 15_000;
+/** A comment line this often keeps proxies and browsers from dropping a quiet stream, and is when a stream checks it may stay open. */
+export const HEARTBEAT_MS = 15_000;
 /** A stream whose client has fallen this far behind (bytes queued) is closed rather than buffered without end. */
 const MAX_QUEUED_BYTES = 1_000_000;
 /** Opens every stream: sends the headers at once (Bun holds them until the first byte) and sets the browser's reconnect delay. */
@@ -25,8 +25,11 @@ interface Client {
 
 /** Collects bus events for the panel: the recent ones for replay, and live ones for every open stream. */
 export interface EventHub {
-  /** GET /api/events: replays buffered events after the client's last seen one (Last-Event-ID or ?since=), then streams live ones. */
-  stream(req: Request): Response;
+  /**
+   * GET /api/events: replays buffered events after the client's last seen one (Last-Event-ID or ?since=), then streams live
+   * ones. At each heartbeat it asks `alive` (whether the session the stream was opened with still stands) and ends if not.
+   */
+  stream(req: Request, alive?: () => boolean): Response;
   /** The buffered log lines, oldest first. */
   recentLogs(): AdminEvent[];
   /** The buffered events other than log lines, oldest first. */
@@ -54,13 +57,13 @@ export function createEventHub(): EventHub {
   /** Buffered events and log lines after `since`, in order. */
   const replay = (since: number) => [...events.toArray(), ...logs.toArray()].filter((e) => e.seq > since).sort((a, b) => a.seq - b.seq);
 
-  function stream(req: Request): Response {
+  function stream(req: Request, alive: () => boolean = () => true): Response {
     const since = Number(req.headers.get("last-event-id") ?? new URL(req.url).searchParams.get("since")) || 0;
     let client: Client | undefined;
     const body = new ReadableStream<Uint8Array>(
       {
         start(controller) {
-          const opened = connect(controller, replay(since), () => clients.delete(opened));
+          const opened = connect(controller, replay(since), alive, () => clients.delete(opened));
           client = opened;
           clients.add(opened);
           req.signal.addEventListener("abort", () => opened.close());
@@ -86,10 +89,15 @@ export function createEventHub(): EventHub {
 
 /**
  * A stream's sending end: opens with the replayed events, then frames live ones and sends a heartbeat, until it's
- * closed or the client goes away (then `onClose` runs, once). Only what's queued after the replay counts towards
- * MAX_QUEUED_BYTES, so a long replay doesn't close its own stream.
+ * closed, the client goes away or `alive` says no at a heartbeat (then `onClose` runs, once). Only what's queued after
+ * the replay counts towards MAX_QUEUED_BYTES, so a long replay doesn't close its own stream.
  */
-function connect(controller: ReadableStreamDefaultController<Uint8Array>, replayed: AdminEvent[], onClose: () => void): Client {
+function connect(
+  controller: ReadableStreamDefaultController<Uint8Array>,
+  replayed: AdminEvent[],
+  alive: () => boolean,
+  onClose: () => void,
+): Client {
   let open = true;
   let floor = Number.NEGATIVE_INFINITY;
   const write = (text: string) => {
@@ -101,7 +109,7 @@ function connect(controller: ReadableStreamDefaultController<Uint8Array>, replay
       close();
     }
   };
-  const heartbeat = setInterval(() => write(": heartbeat\n\n"), HEARTBEAT_MS);
+  const heartbeat = setInterval(() => (alive() ? write(": heartbeat\n\n") : close()), HEARTBEAT_MS);
   write(OPENING + replayed.map(frame).join(""));
   floor = (controller.desiredSize ?? 0) - MAX_QUEUED_BYTES;
   function close() {

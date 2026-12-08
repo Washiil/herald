@@ -1,4 +1,4 @@
-import { afterAll, afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, expect, jest, setSystemTime, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { bus } from "../util/events.ts";
 import { DAY_MS } from "../util/time.ts";
 import type { AdminEvent, SessionResponse } from "./api.ts";
 import { clientAddress, createAuth } from "./auth.ts";
-import { createEventHub } from "./events.ts";
+import { createEventHub, HEARTBEAT_MS } from "./events.ts";
 import type { ApiRoute } from "./registry.ts";
 import { ROUTES } from "./routes/index.ts";
 import { startAdmin } from "./server.ts";
@@ -376,6 +376,40 @@ test("an event stream sends its headers at once, even with nothing to replay", a
   const { value } = await quiet!.body!.getReader().read();
   expect(decoder.decode(value)).toBe("retry: 3000\n\n");
   for (const c of controllers) c.abort();
+});
+
+/** Reads a stream until its text so far holds `until` (if given) or it ends. */
+async function readText(
+  reader: Pick<ReadableStreamDefaultReader<Uint8Array>, "read">,
+  until?: string,
+): Promise<{ text: string; ended: boolean }> {
+  let text = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return { text, ended: true };
+    text += decoder.decode(value);
+    if (until && text.includes(until)) return { text, ended: false };
+  }
+}
+
+test("an event stream ends at its next heartbeat once its session has: a dismissed courtier stops receiving", async () => {
+  const f = await startFixture();
+  running.push(f);
+  jest.useFakeTimers(); // from here on, a new stream's heartbeat is the fake one
+  try {
+    const res = await fetch(`${f.admin.url}/api/events`, { headers: { cookie: f.cookieFor(COURTIER) } });
+    const reader = res.body!.getReader();
+    await readText(reader, "retry: 3000"); // opened
+
+    jest.advanceTimersByTime(HEARTBEAT_MS); // still in the court: kept open
+    expect((await readText(reader, ": heartbeat")).ended).toBe(false);
+
+    expect((await f.call(`/api/users/${COURTIER}/court`, { method: "DELETE" })).status).toBe(200);
+    jest.advanceTimersByTime(HEARTBEAT_MS); // dismissed: the next heartbeat ends it (the dismissal's own events may come first)
+    expect((await readText(reader)).ended).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("a client still holding an id from before a restart gets everything", async () => {
