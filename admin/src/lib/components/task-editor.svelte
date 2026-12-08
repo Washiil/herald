@@ -8,6 +8,7 @@
 	import CodeWorkbench from "#lib/components/code-workbench.svelte";
 	import CopilotPanel from "#lib/components/copilot-panel.svelte";
 	import EntityLink from "#lib/components/entity-link.svelte";
+	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
 	import TaskActions from "#lib/components/task-actions.svelte";
@@ -133,8 +134,10 @@
 				<Tabs.List>
 					<Tabs.Trigger value="details">Details</Tabs.Trigger>
 					<Tabs.Trigger value="state">State</Tabs.Trigger>
-					<Tabs.Trigger value="copilot">Copilot</Tabs.Trigger>
-					<Tabs.Trigger value="triage">Triage</Tabs.Trigger>
+					<MonarchOnly>
+						<Tabs.Trigger value="copilot">Copilot</Tabs.Trigger>
+						<Tabs.Trigger value="triage">Triage</Tabs.Trigger>
+					</MonarchOnly>
 				</Tabs.List>
 				<Tabs.Content value="details" class="pt-3">
 					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -155,9 +158,11 @@
 					</dl>
 				</Tabs.Content>
 				<Tabs.Content value="state" class="grid gap-2 pt-3">
-					<p class="text-xs text-muted-foreground">
-						Saving sets the keys you changed and reruns the setup; the task's other keys keep their values. Keys can't be removed from here.
-					</p>
+					<MonarchOnly>
+						<p class="text-xs text-muted-foreground">
+							Saving sets the keys you changed and reruns the setup; the task's other keys keep their values. Keys can't be removed from here.
+						</p>
+					</MonarchOnly>
 					{#if stateMoved}
 						<Alert>
 							<AlertDescription class="flex flex-wrap items-center gap-2">
@@ -166,16 +171,20 @@
 							</AlertDescription>
 						</Alert>
 					{/if}
-					<CodeEditor bind:value={stateDraft} language="json" height="20rem" label="task.state as JSON" />
+					<CodeEditor bind:value={stateDraft} language="json" readonly={editing.readOnly} height="20rem" label="task.state as JSON" />
 					{#if stateError}<p class="text-sm text-destructive" role="alert">{stateError}</p>{/if}
-					<Button class="justify-self-start" disabled={save.isPending || t.status !== "active"} onclick={saveState}>Save state</Button>
+					<MonarchOnly>
+						<Button class="justify-self-start" disabled={save.isPending || t.status !== "active"} onclick={saveState}>Save state</Button>
+					</MonarchOnly>
 				</Tabs.Content>
-				<Tabs.Content value="copilot" class="pt-3">
-					<CopilotPanel kind="task" id={t.id} code={editing.draft} bind:instruction onuse={(code) => (editing.draft = code)} />
-				</Tabs.Content>
-				<Tabs.Content value="triage" class="pt-3">
-					<TriagePanel subject={{ taskId: t.id }} oninstruction={handToCopilot} />
-				</Tabs.Content>
+				<MonarchOnly>
+					<Tabs.Content value="copilot" class="pt-3">
+						<CopilotPanel kind="task" id={t.id} code={editing.draft} bind:instruction onuse={(code) => (editing.draft = code)} />
+					</Tabs.Content>
+					<Tabs.Content value="triage" class="pt-3">
+						<TriagePanel subject={{ taskId: t.id }} oninstruction={handToCopilot} />
+					</Tabs.Content>
+				</MonarchOnly>
 			</Tabs.Root>
 		{/snippet}
 	</CodeWorkbench>

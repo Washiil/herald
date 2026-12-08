@@ -7,6 +7,7 @@ import { untrack } from "svelte";
 import { beforeNavigate } from "$app/navigation";
 import type { CodeProblem, ValidateResponse } from "$api";
 import { api, ApiError } from "./api.ts";
+import { session } from "./session.ts";
 import { onServerCode } from "./sync.ts";
 
 /** How long typing must pause before the code is checked. */
@@ -20,6 +21,8 @@ export class CodeEditing {
 	theirs = $state<string | null>(null);
 	problems = $state<CodeProblem[]>([]);
 	readonly dirty = $derived(this.base !== null && this.draft !== this.base);
+	/** Only the monarch may change code (Herald refuses a courtier's saves), so a courtier is shown it to read. */
+	readonly readOnly = $derived(!session.isMonarch);
 
 	constructor(server: () => string | undefined) {
 		$effect(() => {
@@ -28,7 +31,7 @@ export class CodeEditing {
 		});
 		$effect(() => {
 			const draft = this.draft;
-			if (untrack(() => this.base) === null) return;
+			if (this.readOnly || untrack(() => this.base) === null) return;
 			const controller = new AbortController();
 			const timer = setTimeout(() => void this.validate(draft, controller.signal), VALIDATE_MS);
 			return () => {

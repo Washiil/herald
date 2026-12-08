@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import CodeEditor from "#lib/components/code-editor.svelte";
+	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -18,12 +19,14 @@
 </script>
 
 <div class="grid gap-3">
-	<div class="flex flex-wrap items-center gap-2">
-		{@render toolbar()}
-		<Button variant="ghost" disabled={!editing.dirty} onclick={() => editing.revert()}>Revert</Button>
-		{#if editing.dirty}<Badge variant="secondary">Unsaved changes</Badge>{/if}
-		{#if editing.problems.length}<Badge variant="destructive">{editing.problems.length} problem{editing.problems.length === 1 ? "" : "s"}</Badge>{/if}
-	</div>
+	<MonarchOnly>
+		<div class="flex flex-wrap items-center gap-2">
+			{@render toolbar()}
+			<Button variant="ghost" disabled={!editing.dirty} onclick={() => editing.revert()}>Revert</Button>
+			{#if editing.dirty}<Badge variant="secondary">Unsaved changes</Badge>{/if}
+			{#if editing.problems.length}<Badge variant="destructive">{editing.problems.length} problem{editing.problems.length === 1 ? "" : "s"}</Badge>{/if}
+		</div>
+	</MonarchOnly>
 
 	{#if editing.theirs !== null}
 		<Alert>
@@ -37,7 +40,7 @@
 
 	<Resizable.PaneGroup direction="horizontal" class="min-h-[32rem] rounded-md">
 		<Resizable.Pane defaultSize={60} minSize={30}>
-			<CodeEditor bind:value={editing.draft} problems={editing.problems} onSave={onsave} height="calc(100svh - 12rem)" label={`The ${thing}'s code`} />
+			<CodeEditor bind:value={editing.draft} readonly={editing.readOnly} problems={editing.problems} onSave={onsave} height="calc(100svh - 12rem)" label={`The ${thing}'s code`} />
 		</Resizable.Pane>
 		<Resizable.Handle withHandle />
 		<Resizable.Pane defaultSize={40} minSize={25} class="pl-4">

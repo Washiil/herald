@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { AppointRequest, CourtChange, UserDetail } from "$api";
 	import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
+	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -37,37 +38,39 @@
 	}
 </script>
 
-{#if user.role === "stranger"}
-	<Button onclick={openNaming}>Add to the court</Button>
-{:else if user.role === "courtier"}
-	<Button variant="outline" onclick={openNaming}>Rename</Button>
-	<Button variant="destructive" disabled={dismiss.isPending} onclick={() => (dismissing = true)}>Remove from the court</Button>
-{/if}
+<MonarchOnly>
+	{#if user.role === "stranger"}
+		<Button onclick={openNaming}>Add to the court</Button>
+	{:else if user.role === "courtier"}
+		<Button variant="outline" onclick={openNaming}>Rename</Button>
+		<Button variant="destructive" disabled={dismiss.isPending} onclick={() => (dismissing = true)}>Remove from the court</Button>
+	{/if}
 
-<Dialog.Root bind:open={naming}>
-	<Dialog.Content>
-		<form class="grid gap-4" onsubmit={submit}>
-			<Dialog.Header>
-				<Dialog.Title>{user.role === "courtier" ? "Rename courtier" : "Add to the court"}</Dialog.Title>
-				<Dialog.Description>The name Herald calls them by in the court list.</Dialog.Description>
-			</Dialog.Header>
-			<div class="grid gap-2">
-				<Label for="court-name">Name</Label>
-				<Input id="court-name" required maxlength={100} bind:value={name} />
-			</div>
-			<Dialog.Footer>
-				<Button type="submit" disabled={appoint.isPending || !name.trim()}>{user.role === "courtier" ? "Rename" : "Appoint"}</Button>
-			</Dialog.Footer>
-		</form>
-	</Dialog.Content>
-</Dialog.Root>
+	<Dialog.Root bind:open={naming}>
+		<Dialog.Content>
+			<form class="grid gap-4" onsubmit={submit}>
+				<Dialog.Header>
+					<Dialog.Title>{user.role === "courtier" ? "Rename courtier" : "Add to the court"}</Dialog.Title>
+					<Dialog.Description>The name Herald calls them by in the court list.</Dialog.Description>
+				</Dialog.Header>
+				<div class="grid gap-2">
+					<Label for="court-name">Name</Label>
+					<Input id="court-name" required maxlength={100} bind:value={name} />
+				</div>
+				<Dialog.Footer>
+					<Button type="submit" disabled={appoint.isPending || !name.trim()}>{user.role === "courtier" ? "Rename" : "Appoint"}</Button>
+				</Dialog.Footer>
+			</form>
+		</Dialog.Content>
+	</Dialog.Root>
 
-<ConfirmDialog
-	bind:open={dismissing}
-	title={`Remove ${user.name ?? user.id} from the court?`}
-	description={user.activeTasks
-		? `Their ${user.activeTasks} active task(s) will be cancelled, and they lose a courtier's powers.`
-		: "They lose a courtier's powers. They have no active tasks."}
-	confirm="Remove"
-	onconfirm={() => dismiss.mutate(undefined)}
-/>
+	<ConfirmDialog
+		bind:open={dismissing}
+		title={`Remove ${user.name ?? user.id} from the court?`}
+		description={user.activeTasks
+			? `Their ${user.activeTasks} active task(s) will be cancelled, and they lose a courtier's powers.`
+			: "They lose a courtier's powers. They have no active tasks."}
+		confirm="Remove"
+		onconfirm={() => dismiss.mutate(undefined)}
+	/>
+</MonarchOnly>

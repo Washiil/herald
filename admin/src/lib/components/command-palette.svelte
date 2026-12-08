@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import * as Command from "#lib/components/ui/command/index.js";
-	import { PAGES } from "#lib/nav.ts";
+	import { pagesFor } from "#lib/nav.ts";
+	import { session } from "#lib/session.ts";
 
 	let open = $state(false);
 
@@ -24,7 +25,7 @@
 	<Command.List>
 		<Command.Empty>Nothing matches.</Command.Empty>
 		<Command.Group heading="Pages">
-			{#each PAGES as item (item.href)}
+			{#each pagesFor(session.isMonarch) as item (item.href)}
 				<Command.Item value={item.title} onSelect={() => go(item.href)}>
 					<item.icon />
 					<span>{item.title}</span>

@@ -3,6 +3,7 @@
 	import Square from "@lucide/svelte/icons/square";
 	import type { TaskEditResponse, TaskSummary } from "$api";
 	import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
+	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
@@ -23,20 +24,22 @@
 	});
 </script>
 
-{#if task.status === "active"}
-	<span class="flex gap-1">
-		<Button size="icon" variant="ghost" disabled={!task.running || restart.isPending} onclick={() => restart.mutate(undefined)} aria-label={`Restart task ${task.id}`} title={task.running ? "Restart" : "Not running (safe mode?)"}>
-			<RotateCw />
-		</Button>
-		<Button size="icon" variant="ghost" disabled={cancel.isPending} onclick={() => (cancelling = true)} aria-label={`Cancel task ${task.id}`} title="Cancel">
-			<Square />
-		</Button>
-	</span>
-	<ConfirmDialog
-		bind:open={cancelling}
-		title={`Cancel task ${task.id}?`}
-		description={`“${task.description}” stops for good: its listeners and timers are removed and it won't come back after a restart.`}
-		confirm="Cancel the task"
-		onconfirm={() => cancel.mutate(undefined)}
-	/>
-{/if}
+<MonarchOnly>
+	{#if task.status === "active"}
+		<span class="flex gap-1">
+			<Button size="icon" variant="ghost" disabled={!task.running || restart.isPending} onclick={() => restart.mutate(undefined)} aria-label={`Restart task ${task.id}`} title={task.running ? "Restart" : "Not running (safe mode?)"}>
+				<RotateCw />
+			</Button>
+			<Button size="icon" variant="ghost" disabled={cancel.isPending} onclick={() => (cancelling = true)} aria-label={`Cancel task ${task.id}`} title="Cancel">
+				<Square />
+			</Button>
+		</span>
+		<ConfirmDialog
+			bind:open={cancelling}
+			title={`Cancel task ${task.id}?`}
+			description={`“${task.description}” stops for good: its listeners and timers are removed and it won't come back after a restart.`}
+			confirm="Cancel the task"
+			onconfirm={() => cancel.mutate(undefined)}
+		/>
+	{/if}
+</MonarchOnly>

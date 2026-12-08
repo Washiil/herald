@@ -8,6 +8,7 @@
 	import { when } from "#lib/columns.ts";
 	import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
+	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { renderSnippet } from "#lib/components/ui/data-table/index.js";
@@ -49,14 +50,16 @@
 </script>
 
 {#snippet unblockButton(row: Blocked)}
-	<Button
-		size="sm"
-		variant="ghost"
-		onclick={() => {
-			unblocking = row;
-			confirming = true;
-		}}>Unblock</Button
-	>
+	<MonarchOnly>
+		<Button
+			size="sm"
+			variant="ghost"
+			onclick={() => {
+				unblocking = row;
+				confirming = true;
+			}}>Unblock</Button
+		>
+	</MonarchOnly>
 {/snippet}
 
 <div class="grid max-w-3xl gap-4">
@@ -66,13 +69,15 @@
 			<Card.Description>Herald stays out of these: it ignores commands there, and no task or call may read or act in them.</Card.Description>
 		</Card.Header>
 		<Card.Content class="grid gap-4">
-			<form class="flex items-end gap-2" onsubmit={submit}>
-				<div class="grid flex-1 gap-1">
-					<Label for="channel">Block a channel</Label>
-					<Input id="channel" placeholder="#general, a <#mention> or an id" bind:value={channel} />
-				</div>
-				<Button type="submit" disabled={block.isPending || !channel.trim()}>Block</Button>
-			</form>
+			<MonarchOnly>
+				<form class="flex items-end gap-2" onsubmit={submit}>
+					<div class="grid flex-1 gap-1">
+						<Label for="channel">Block a channel</Label>
+						<Input id="channel" placeholder="#general, a <#mention> or an id" bind:value={channel} />
+					</div>
+					<Button type="submit" disabled={block.isPending || !channel.trim()}>Block</Button>
+				</form>
+			</MonarchOnly>
 			<DataTable label="blocked channels" data={blocked.data} error={blocked.error} {columns} empty="No channels are blocked." />
 		</Card.Content>
 	</Card.Root>

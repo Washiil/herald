@@ -4,6 +4,7 @@
 	import { taskColumns } from "#lib/columns.ts";
 	import CodeEditor from "#lib/components/code-editor.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
+	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
 	import TriagePanel from "#lib/components/triage-panel.svelte";
@@ -33,18 +34,20 @@
 		</header>
 
 		{#if d.status === "error"}
-			<Card.Root>
-				<Card.Header><Card.Title>Why did this fail?</Card.Title></Card.Header>
-				<Card.Content class="grid gap-3">
-					<TriagePanel subject={{ commandId: d.id }} label="Ask Claude" />
-					{#if d.tasks.length}
-						<p class="text-sm">
-							Fix the tasks it started in the editor:
-							{#each d.tasks as task, i (task.id)}{i ? ", " : ""}<a class="underline" href={`/tasks/${task.id}`}>{task.id}</a>{/each}
-						</p>
-					{/if}
-				</Card.Content>
-			</Card.Root>
+			<MonarchOnly>
+				<Card.Root>
+					<Card.Header><Card.Title>Why did this fail?</Card.Title></Card.Header>
+					<Card.Content class="grid gap-3">
+						<TriagePanel subject={{ commandId: d.id }} label="Ask Claude" />
+						{#if d.tasks.length}
+							<p class="text-sm">
+								Fix the tasks it started in the editor:
+								{#each d.tasks as task, i (task.id)}{i ? ", " : ""}<a class="underline" href={`/tasks/${task.id}`}>{task.id}</a>{/each}
+							</p>
+						{/if}
+					</Card.Content>
+				</Card.Root>
+			</MonarchOnly>
 		{/if}
 
 		<Card.Root>

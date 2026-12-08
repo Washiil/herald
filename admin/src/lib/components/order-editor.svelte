@@ -5,6 +5,7 @@
 	import { api } from "#lib/api.ts";
 	import CodeWorkbench from "#lib/components/code-workbench.svelte";
 	import CopilotPanel from "#lib/components/copilot-panel.svelte";
+	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -62,7 +63,7 @@
 			<Tabs.Root value="details">
 				<Tabs.List>
 					<Tabs.Trigger value="details">Details</Tabs.Trigger>
-					<Tabs.Trigger value="copilot">Copilot</Tabs.Trigger>
+					<MonarchOnly><Tabs.Trigger value="copilot">Copilot</Tabs.Trigger></MonarchOnly>
 				</Tabs.List>
 				<Tabs.Content value="details" class="pt-3">
 					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -74,9 +75,11 @@
 						<dd><RelativeTime at={o.created_at} /></dd>
 					</dl>
 				</Tabs.Content>
-				<Tabs.Content value="copilot" class="pt-3">
-					<CopilotPanel kind="order" id={o.name} code={editing.draft} onuse={(code) => (editing.draft = code)} />
-				</Tabs.Content>
+				<MonarchOnly>
+					<Tabs.Content value="copilot" class="pt-3">
+						<CopilotPanel kind="order" id={o.name} code={editing.draft} onuse={(code) => (editing.draft = code)} />
+					</Tabs.Content>
+				</MonarchOnly>
 			</Tabs.Root>
 		{/snippet}
 	</CodeWorkbench>

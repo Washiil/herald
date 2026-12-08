@@ -5,7 +5,7 @@
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
 	import StatusBadge from "#lib/components/status-badge.svelte";
 	import UserAvatar from "#lib/components/user-avatar.svelte";
-	import { BRAND, pageOf, PAGES } from "#lib/nav.ts";
+	import { BRAND, pageOf, pagesFor } from "#lib/nav.ts";
 	import { logout, session } from "#lib/session.ts";
 
 	const client = useQueryClient();
@@ -31,7 +31,7 @@
 		<Sidebar.Group>
 			<Sidebar.GroupContent>
 				<Sidebar.Menu>
-					{#each PAGES as item (item.href)}
+					{#each pagesFor(session.isMonarch) as item (item.href)}
 						<Sidebar.MenuItem>
 							<Sidebar.MenuButton isActive={current === item} tooltipContent={item.title}>
 								{#snippet child({ props })}

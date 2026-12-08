@@ -16,6 +16,8 @@ export interface Page {
 	href: string;
 	title: string;
 	icon: Component;
+	/** Only the monarch may use it, as it makes requests Herald refuses a courtier: their panel leaves it out, and says so if they open it. */
+	monarchOnly?: true;
 }
 
 export const PAGES: Page[] = [
@@ -26,10 +28,13 @@ export const PAGES: Page[] = [
 	{ href: "/decrees", title: "Decrees", icon: Gavel },
 	{ href: "/tasks", title: "Tasks", icon: ListChecks },
 	{ href: "/orders", title: "Orders", icon: ScrollText },
-	{ href: "/ask", title: "Ask", icon: Sparkles },
+	{ href: "/ask", title: "Ask", icon: Sparkles, monarchOnly: true },
 	{ href: "/logs", title: "Logs", icon: Activity },
 	{ href: "/settings", title: "Settings", icon: Settings },
 ];
+
+/** The pages someone may use: every one for the monarch, those that change nothing for a courtier. */
+export const pagesFor = (monarch: boolean): Page[] => PAGES.filter((p) => monarch || !p.monarchOnly);
 
 /** The page `pathname` is on (its own or a parent's, like /tasks for /tasks/t1abc). */
 export function pageOf(pathname: string): Page | undefined {
