@@ -8,6 +8,8 @@ import type {
 	DecreeDetail,
 	DecreesResponse,
 	HandledAs,
+	OrderDetail,
+	TaskDetail,
 	InboxResponse,
 	LogsResponse,
 	OrdersResponse,
@@ -74,7 +76,11 @@ export const queries = {
 	decree: (id: number) =>
 		queryOptions({ queryKey: [...keys.decrees, id], queryFn: ({ signal }) => api.get<DecreeDetail>(`/api/decrees/${id}`, { signal }) }),
 	tasks: () => queryOptions({ queryKey: keys.tasks, queryFn: ({ signal }) => api.get<TasksResponse>("/api/tasks", { signal }) }),
+	task: (id: string) =>
+		queryOptions({ queryKey: [...keys.tasks, id], queryFn: ({ signal }) => api.get<TaskDetail>(`/api/tasks/${id}`, { signal }) }),
 	orders: () => queryOptions({ queryKey: keys.orders, queryFn: ({ signal }) => api.get<OrdersResponse>("/api/orders", { signal }) }),
+	order: (name: string) =>
+		queryOptions({ queryKey: [...keys.orders, name], queryFn: ({ signal }) => api.get<OrderDetail>(`/api/orders/${name}`, { signal }) }),
 	blockedChannels: () =>
 		queryOptions({
 			queryKey: [...keys.channels, "blocked"],

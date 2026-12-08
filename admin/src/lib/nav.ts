@@ -1,4 +1,4 @@
-/** Every page of the panel, for the sidebar and the ⌘K palette. `ready: false` pages show "coming soon" for now. */
+/** Every page of the panel, for the sidebar and the ⌘K palette. */
 import type { Component } from "svelte";
 import Activity from "@lucide/svelte/icons/activity";
 import Bot from "@lucide/svelte/icons/bot";
@@ -16,20 +16,19 @@ export interface Page {
 	href: string;
 	title: string;
 	icon: Component;
-	ready: boolean;
 }
 
 export const PAGES: Page[] = [
-	{ href: "/", title: "Overview", icon: LayoutDashboard, ready: true },
-	{ href: "/usage", title: "Usage", icon: CircleDollarSign, ready: true },
-	{ href: "/users", title: "Users", icon: Users, ready: true },
-	{ href: "/inbox", title: "Inbox", icon: Inbox, ready: true },
-	{ href: "/decrees", title: "Decrees", icon: Gavel, ready: true },
-	{ href: "/tasks", title: "Tasks", icon: ListChecks, ready: true },
-	{ href: "/orders", title: "Orders", icon: ScrollText, ready: true },
-	{ href: "/ask", title: "Ask", icon: Sparkles, ready: false },
-	{ href: "/logs", title: "Logs", icon: Activity, ready: true },
-	{ href: "/settings", title: "Settings", icon: Settings, ready: true },
+	{ href: "/", title: "Overview", icon: LayoutDashboard },
+	{ href: "/usage", title: "Usage", icon: CircleDollarSign },
+	{ href: "/users", title: "Users", icon: Users },
+	{ href: "/inbox", title: "Inbox", icon: Inbox },
+	{ href: "/decrees", title: "Decrees", icon: Gavel },
+	{ href: "/tasks", title: "Tasks", icon: ListChecks },
+	{ href: "/orders", title: "Orders", icon: ScrollText },
+	{ href: "/ask", title: "Ask", icon: Sparkles },
+	{ href: "/logs", title: "Logs", icon: Activity },
+	{ href: "/settings", title: "Settings", icon: Settings },
 ];
 
 /** The page `pathname` is on (its own or a parent's, like /tasks for /tasks/t1abc). */

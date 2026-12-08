@@ -51,7 +51,8 @@ async function request<T>(method: Method, path: string, body?: unknown, opts: Re
 
 export const api = {
 	get: <T>(path: string, opts: { signal?: AbortSignal } = {}) => request<T>("GET", path, undefined, opts),
-	send: <T>(method: Exclude<Method, "GET">, path: string, body?: unknown) => request<T>(method, path, body),
+	send: <T>(method: Exclude<Method, "GET">, path: string, body?: unknown, opts: { signal?: AbortSignal } = {}) =>
+		request<T>(method, path, body, opts),
 	/** Logging in: a wrong token is an error to show, not a reason to go to the login page. */
 	login: <T>(token: string) => request<T>("POST", "/api/login", { token }, { onUnauthorized: "throw" }),
 };

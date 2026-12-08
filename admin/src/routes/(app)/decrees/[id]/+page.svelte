@@ -2,9 +2,11 @@
 	import { createQuery } from "@tanstack/svelte-query";
 	import { page } from "$app/state";
 	import { taskColumns } from "#lib/columns.ts";
+	import CodeEditor from "#lib/components/code-editor.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
+	import TriagePanel from "#lib/components/triage-panel.svelte";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import UserCell from "#lib/components/user-cell.svelte";
@@ -28,8 +30,22 @@
 			</p>
 			<blockquote class="border-l-2 pl-3 text-base">{d.text}</blockquote>
 			{#if d.outcome}<p class={["text-sm", d.status === "error" && "text-destructive"]}>{d.outcome}</p>{/if}
-			<!-- 8c: the "Why did this fail?" button (POST /api/ai/triage {commandId}) goes here, for failed decrees. -->
 		</header>
+
+		{#if d.status === "error"}
+			<Card.Root>
+				<Card.Header><Card.Title>Why did this fail?</Card.Title></Card.Header>
+				<Card.Content class="grid gap-3">
+					<TriagePanel subject={{ commandId: d.id }} label="Ask Claude" />
+					{#if d.tasks.length}
+						<p class="text-sm">
+							Fix the tasks it started in the editor:
+							{#each d.tasks as task, i (task.id)}{i ? ", " : ""}<a class="underline" href={`/tasks/${task.id}`}>{task.id}</a>{/each}
+						</p>
+					{/if}
+				</Card.Content>
+			</Card.Root>
+		{/if}
 
 		<Card.Root>
 			<Card.Header><Card.Title>Code it ran</Card.Title></Card.Header>
@@ -37,8 +53,7 @@
 				{#each d.code as entry, i (i)}
 					<section class="grid gap-1">
 						<h3 class="text-sm font-medium">{i + 1}. {entry.tool}: {entry.description}</h3>
-						<!-- 8c: Monaco, read-only, replaces this. -->
-						<pre class="overflow-auto rounded-md border bg-muted/40 p-3 text-xs"><code>{entry.code}</code></pre>
+						<CodeEditor value={entry.code} readonly height={`${Math.min(entry.code.split("\n").length, 30) * 19 + 12}px`} label={`Snippet ${i + 1}: ${entry.description}`} />
 					</section>
 				{:else}
 					<p class="text-sm text-muted-foreground">It ran no code.</p>

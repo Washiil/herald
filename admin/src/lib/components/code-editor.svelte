@@ -1,0 +1,72 @@
+<script lang="ts">
+	import type { editor } from "monaco-editor";
+	import { mode } from "mode-watcher";
+	import { onMount } from "svelte";
+	import type { CodeProblem } from "$api";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import { loadMonaco, type Monaco, READ_ONLY_LANGUAGE } from "#lib/monaco/load.ts";
+	import { problemMarkers } from "#lib/monaco/markers.ts";
+
+	interface Props {
+		value: string;
+		language?: "javascript" | "json";
+		readonly?: boolean;
+		/** Herald's problems with the code, shown as markers. */
+		problems?: CodeProblem[];
+		/** Cmd/Ctrl+S. */
+		onSave?: () => void;
+		/** CSS height; the editor fills it. */
+		height?: string;
+		label: string;
+	}
+
+	let { value = $bindable(), language = "javascript", readonly = false, problems = [], onSave, height = "100%", label }: Props = $props();
+
+	let host: HTMLDivElement;
+	let monaco = $state<Monaco>();
+	let view = $state<editor.IStandaloneCodeEditor>();
+
+	onMount(() => {
+		let disposed = false;
+		void loadMonaco().then((m) => {
+			if (disposed) return;
+			monaco = m;
+			view = m.editor.create(host, {
+				value,
+				language: readonly && language === "javascript" ? READ_ONLY_LANGUAGE : language,
+				readOnly: readonly,
+				automaticLayout: true,
+				minimap: { enabled: false },
+				scrollBeyondLastLine: false,
+				fontSize: 13,
+				tabSize: 2,
+				ariaLabel: label,
+			});
+			view.onDidChangeModelContent(() => (value = view!.getValue()));
+			view.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyS, () => onSave?.());
+		});
+		return () => {
+			disposed = true;
+			view?.getModel()?.dispose();
+			view?.dispose();
+		};
+	});
+
+	// Code set from outside (a reload, "Use this") replaces what's shown.
+	$effect(() => {
+		if (view && value !== view.getValue()) view.setValue(value);
+	});
+	$effect(() => view?.updateOptions({ readOnly: readonly }));
+	$effect(() => monaco?.editor.setTheme(mode.current === "dark" ? "vs-dark" : "vs"));
+	$effect(() => {
+		const model = view?.getModel();
+		if (!monaco || !model) return;
+		void value; // markers follow the code's lines
+		monaco.editor.setModelMarkers(model, "herald", problemMarkers(problems, model.getLinesContent()));
+	});
+</script>
+
+<div class="relative overflow-hidden rounded-md border" style:height>
+	<div bind:this={host} class="absolute inset-0"></div>
+	{#if !view}<Skeleton class="absolute inset-0 rounded-none" aria-label="Loading the editor" />{/if}
+</div>

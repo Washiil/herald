@@ -1,5 +1,5 @@
 /** Table columns more than one page shows, and the pieces columns are made of. */
-import type { ColumnDef, HeaderContext } from "@tanstack/table-core";
+import type { HeaderContext } from "@tanstack/table-core";
 import type { DecreeSummary, TaskSummary } from "$api";
 import EntityLink from "./components/entity-link.svelte";
 import RelativeTime from "./components/relative-time.svelte";
@@ -9,13 +9,9 @@ import Truncated from "./components/truncated.svelte";
 import UserCell from "./components/user-cell.svelte";
 import { renderComponent } from "./components/ui/data-table/index.js";
 import { usd } from "./format.ts";
+import type { AnyColumn } from "./table.ts";
 
-/**
- * A column of any value type. Each column's value type differs (a status, a number, a time), and TanStack
- * types a list of them only with `any` there; this is the one place that says so.
- */
-// biome-ignore lint/suspicious/noExplicitAny: see above
-export type AnyColumn<T> = ColumnDef<T, any>;
+export type { AnyColumn } from "./table.ts";
 
 /** A header that sorts its column when clicked. */
 export const sortable =
