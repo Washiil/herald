@@ -1,0 +1,142 @@
+/**
+ * The admin panel's own SQL, kept out of Store so the bot's core stays small. Each takes the bot's
+ * database and runs only when the panel asks.
+ */
+import type { Database } from "bun:sqlite";
+import type { CommandRow, InboundRow, TaskRow } from "../db/index.ts";
+import { startOfDay } from "../util/time.ts";
+import type { DaySpend, ModelSpend, UserSpend } from "./api.ts";
+
+/** A time range in ms: from inclusive, to exclusive. */
+export interface Range {
+  from: number;
+  to: number;
+}
+
+const ALL_TIME: Range = { from: 0, to: Number.MAX_SAFE_INTEGER };
+
+/**
+ * Who a usage row is charged to: whoever gave the decree, else the task's owner, else (a decree from
+ * before givers were recorded, a monarch's task, or neither) the monarch.
+ */
+const CHARGED_TO = "COALESCE(c.user_id, t.owner_id, $monarch)";
+
+/** Usage in `$from`..`$to` with the user each row is charged to; just `$user`'s rows unless it's null. */
+const CHARGED = `SELECT u.*, ${CHARGED_TO} AS user_id
+  FROM usage u LEFT JOIN commands c ON c.id = u.command_id LEFT JOIN tasks t ON t.id = u.task_id
+  WHERE u.at >= $from AND u.at < $to AND ($user IS NULL OR ${CHARGED_TO} = $user)`;
+
+/** Rows of `column`'s user: `$user`, or no one recorded when `$user` is the monarch (their decrees from before givers were, and their tasks). */
+const belongsTo = (column: string) => `(${column} = $user OR (${column} IS NULL AND $user = $monarch))`;
+
+const range = ({ from, to }: Range) => ({ $from: from, $to: to });
+
+/** The last `days` local days, today included. Counted in calendar days, so a DST change doesn't shift the start. */
+export function lastDays(days: number, now = new Date()): Range {
+  const from = new Date(startOfDay(now));
+  from.setDate(from.getDate() - (days - 1));
+  return { from: +from, to: ALL_TIME.to };
+}
+
+/** Spend per local day and source, oldest first; just one user's if `userId` is given. */
+export function spendByDay(db: Database, monarchId: string, r: Range, userId: string | null = null): DaySpend[] {
+  return db
+    .query(
+      `SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, source, SUM(cost_usd) AS cost, COUNT(*) AS calls
+       FROM (${CHARGED}) GROUP BY day, source ORDER BY day, source`,
+    )
+    .all({ $monarch: monarchId, $user: userId, ...range(r) }) as DaySpend[];
+}
+
+export function spendByModel(db: Database, r: Range): ModelSpend[] {
+  return db
+    .query(
+      `SELECT model, SUM(cost_usd) AS cost, COUNT(*) AS calls, SUM(input_tokens + cache_read_tokens + cache_write_tokens) AS input,
+              SUM(output_tokens) AS output
+       FROM usage WHERE at >= $from AND at < $to GROUP BY model ORDER BY cost DESC`,
+    )
+    .all(range(r)) as ModelSpend[];
+}
+
+export function spendByUser(db: Database, monarchId: string, r: Range): UserSpend[] {
+  return db
+    .query(`SELECT user_id AS userId, SUM(cost_usd) AS cost, COUNT(*) AS calls FROM (${CHARGED}) GROUP BY user_id ORDER BY cost DESC`)
+    .all({ $monarch: monarchId, $user: null, ...range(r) }) as UserSpend[];
+}
+
+/** A user as the database knows them; the role and the name to show are worked out from this. */
+export interface UserFacts {
+  id: string;
+  /** Their name in the court list, if they're a courtier. */
+  courtier_name: string | null;
+  /** The display name on their latest message to Herald. */
+  seen_name: string | null;
+  decrees: number;
+  active_tasks: number;
+  spend: number;
+  last_seen: number | null;
+}
+
+/**
+ * Everyone Herald has heard from or about (in its messages, decrees or court) and the monarch, most
+ * recently seen first; just `userId` if given.
+ */
+export function userFacts(db: Database, monarchId: string, opts: { userId?: string; limit: number }): UserFacts[] {
+  return db
+    .query(
+      `WITH ids(id) AS (
+         SELECT user_id FROM inbound_messages UNION SELECT COALESCE(user_id, $monarch) FROM commands
+         UNION SELECT user_id FROM courtiers UNION SELECT $monarch
+       )
+       SELECT ids.id, c.name AS courtier_name,
+              (SELECT user_name FROM inbound_messages WHERE user_id = ids.id ORDER BY at DESC LIMIT 1) AS seen_name,
+              COALESCE(d.decrees, 0) AS decrees, COALESCE(t.active_tasks, 0) AS active_tasks, COALESCE(s.spend, 0) AS spend,
+              NULLIF(MAX(COALESCE(d.last_decree, 0), COALESCE(m.last_message, 0)), 0) AS last_seen
+       FROM ids
+       LEFT JOIN courtiers c ON c.user_id = ids.id
+       LEFT JOIN (SELECT COALESCE(user_id, $monarch) AS id, COUNT(*) AS decrees, MAX(at) AS last_decree FROM commands GROUP BY 1) d
+         ON d.id = ids.id
+       LEFT JOIN (SELECT user_id AS id, MAX(at) AS last_message FROM inbound_messages GROUP BY user_id) m ON m.id = ids.id
+       LEFT JOIN (SELECT COALESCE(owner_id, $monarch) AS id, COUNT(*) AS active_tasks FROM tasks WHERE status = 'active' GROUP BY 1) t
+         ON t.id = ids.id
+       LEFT JOIN (SELECT user_id AS id, SUM(cost_usd) AS spend FROM (${CHARGED}) GROUP BY user_id) s ON s.id = ids.id
+       WHERE $user IS NULL OR ids.id = $user
+       ORDER BY last_seen DESC NULLS LAST LIMIT $limit`,
+    )
+    .all({ $monarch: monarchId, $user: opts.userId ?? null, $limit: opts.limit, ...range(ALL_TIME) }) as UserFacts[];
+}
+
+/** A user's decrees, newest first. */
+export function decreesOf(db: Database, monarchId: string, userId: string, limit: number): CommandRow[] {
+  return db
+    .query(`SELECT * FROM commands WHERE ${belongsTo("user_id")} ORDER BY id DESC LIMIT $limit`)
+    .all({ $monarch: monarchId, $user: userId, $limit: limit }) as CommandRow[];
+}
+
+/** A user's tasks, whatever their status, newest first. */
+export function tasksOf(db: Database, monarchId: string, userId: string, limit: number): TaskRow[] {
+  return db
+    .query(`SELECT * FROM tasks WHERE ${belongsTo("owner_id")} ORDER BY created_at DESC LIMIT $limit`)
+    .all({ $monarch: monarchId, $user: userId, $limit: limit }) as TaskRow[];
+}
+
+/** Decrees and order casts, newest first, from before the id `before` if given. */
+export function decreesPage(db: Database, opts: { before?: number; limit: number }): CommandRow[] {
+  return db
+    .query("SELECT * FROM commands WHERE $before IS NULL OR id < $before ORDER BY id DESC LIMIT $limit")
+    .all({ $before: opts.before ?? null, $limit: opts.limit }) as CommandRow[];
+}
+
+export function decreesSince(db: Database, since: number): number {
+  return (db.query("SELECT COUNT(*) AS n FROM commands WHERE at >= ?").get(since) as { n: number }).n;
+}
+
+/** Every task a decree started, whatever became of it. */
+export function tasksStartedBy(db: Database, commandId: number): TaskRow[] {
+  return db.query("SELECT * FROM tasks WHERE command_id = ? ORDER BY created_at").all(commandId) as TaskRow[];
+}
+
+/** The logged message that gave a decree, if it was logged. */
+export function messageOf(db: Database, commandId: number): InboundRow | null {
+  return db.query("SELECT * FROM inbound_messages WHERE command_id = ?").get(commandId) as InboundRow | null;
+}

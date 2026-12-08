@@ -1,7 +1,9 @@
 /**
  * The admin API's request and response shapes, shared with the panel (the SvelteKit app in admin/).
- * Types only: importing this pulls no bot code into the panel's bundle.
+ * Types only: importing this pulls no bot code into the panel's bundle. Database rows are sent as
+ * they're stored (snake_case, typed in src/db/schema.ts); everything worked out here is camelCase.
  */
+import type { BlockedChannelRow, CodeEntry, CommandRow, InboundRow, OrderRow, TaskRow, UsageTotals } from "../db/schema.ts";
 import type { EventType, HeraldEvents } from "../util/events.ts";
 
 /** Every error response's body. `issues` lists what was wrong with a request body that failed validation. */
@@ -20,8 +22,8 @@ export interface SessionResponse {
   authenticated: true;
 }
 
-/** GET /api/health */
-export interface HealthResponse {
+/** Whether Herald is up and connected (part of the overview). */
+export interface Health {
   /** Whether Herald is logged in to Discord. */
   ready: boolean;
   /** The gateway's heartbeat round trip, in ms (-1 until the first heartbeat). */
@@ -34,3 +36,151 @@ export interface HealthResponse {
 
 /** One message of GET /api/events (a server-sent event stream): a bus event, numbered and stamped when the panel saw it. */
 export type AdminEvent = { [K in EventType]: { seq: number; at: number; type: K; data: HeraldEvents[K] } }[EventType];
+
+/** Spend on one local day (YYYY-MM-DD) from one source ("decree", "ai", ...). */
+export interface DaySpend {
+  day: string;
+  source: string;
+  cost: number;
+  calls: number;
+}
+
+export interface ModelSpend {
+  model: string;
+  cost: number;
+  calls: number;
+  input: number;
+  output: number;
+}
+
+/** Spend charged to a user: their decrees, their tasks' ctx.ai calls; anything unattributed is the monarch's. */
+export interface UserSpend {
+  userId: string;
+  cost: number;
+  calls: number;
+}
+
+/** GET /api/overview */
+export interface OverviewResponse {
+  health: Health;
+  spend: { today: UsageTotals; lastSevenDays: UsageTotals; allTime: UsageTotals };
+  decreesToday: number;
+  activeTasks: number;
+  /** Running tasks whose latest run failed. */
+  failingTasks: number;
+  /** The last 30 days. */
+  spendByDay: DaySpend[];
+}
+
+/** GET /api/usage?from&to (ms; the last 30 days by default) */
+export interface UsageResponse {
+  from: number;
+  to: number;
+  byDay: DaySpend[];
+  byModel: ModelSpend[];
+  byUser: (UserSpend & { name: string | null })[];
+  /** All time, not just the range. */
+  topCommands: { id: number; text: string; cost: number }[];
+  /** All time, not just the range. */
+  topTasks: { id: string; description: string; calls: number; cost: number }[];
+}
+
+export type Role = "monarch" | "courtier" | "stranger";
+
+/** GET /api/users lists these. */
+export interface UserSummary {
+  id: string;
+  /** Their court name, else the display name they last wrote to Herald with, else what Discord's cache knows. */
+  name: string | null;
+  role: Role;
+  decrees: number;
+  activeTasks: number;
+  spend: number;
+  /** Their latest message to Herald or decree. */
+  lastSeen: number | null;
+}
+
+/** A decree or order cast in a list: its row without the code. */
+export type DecreeSummary = Omit<CommandRow, "code"> & { cost: number };
+
+/** A task in a list: its row without code or state. */
+export type TaskSummary = Omit<TaskRow, "code" | "state"> & {
+  running: boolean;
+  /** Its failures in a row, while running. */
+  failures: number | null;
+};
+
+export type OrderSummary = Omit<OrderRow, "code">;
+
+/** GET /api/users/:id */
+export interface UserDetail extends UserSummary {
+  messages: InboundRow[];
+  recentDecrees: DecreeSummary[];
+  tasks: TaskSummary[];
+  orders: OrderSummary[];
+  /** The last 30 days. */
+  spendByDay: DaySpend[];
+}
+
+/** POST /api/users/:id/court */
+export interface AppointRequest {
+  name: string;
+}
+
+/** POST and DELETE /api/users/:id/court */
+export interface CourtChange {
+  inCourt: boolean;
+  /** False if they were already in the court (an appointment then just renames them). */
+  changed: boolean;
+  /** For a dismissal: how many of their tasks were cancelled. */
+  cancelledTasks?: number;
+}
+
+/** GET /api/inbox?userId&isDm&handledAs&before&limit */
+export type InboxResponse = InboundRow[];
+
+/** GET /api/decrees?before&limit (`before` is a decree id) */
+export type DecreesResponse = DecreeSummary[];
+
+/** GET /api/decrees/:id */
+export interface DecreeDetail extends DecreeSummary {
+  code: CodeEntry[];
+  /** Every task it started, whatever became of them. */
+  tasks: TaskSummary[];
+  /** The logged message that gave it, if any. */
+  message: InboundRow | null;
+}
+
+/**
+ * GET /api/tasks: running ones, dormant ones (active but not running, e.g. in safe mode), and ones that
+ * finished, errored or were cancelled in the last week.
+ */
+export type TasksResponse = TaskSummary[];
+
+/** GET /api/tasks/:id */
+export type TaskDetail = Omit<TaskRow, "state"> & { state: unknown; running: boolean; failures: number | null };
+
+/** GET /api/orders */
+export type OrdersResponse = OrderSummary[];
+
+/** GET /api/orders/:name */
+export type OrderDetail = OrderRow;
+
+/** GET /api/channels/blocked */
+export type BlockedChannelsResponse = BlockedChannelRow[];
+
+/** POST /api/channels/blocked: a channel id, <#mention> or name in the server Herald acts on. */
+export interface BlockRequest {
+  channel: string;
+}
+
+/** POST /api/channels/blocked and DELETE /api/channels/blocked/:id */
+export interface BlockChange {
+  id: string;
+  name: string | null;
+  /** False if it was already blocked (or, for an unblock, wasn't). */
+  changed: boolean;
+}
+
+/** GET /api/logs: the latest log lines, oldest first. */
+export type LogsResponse = AdminEvent[];

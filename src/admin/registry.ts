@@ -1,5 +1,5 @@
 import type { BunRequest, Server } from "bun";
-import type { z } from "zod";
+import { z } from "zod";
 import type { Herald } from "../bot/herald.ts";
 import { errorMessage } from "../util/errors.ts";
 import { logger } from "../util/log.ts";
@@ -18,31 +18,48 @@ export interface AdminServices {
   hub: EventHub;
 }
 
-/** What a route's `run` gets: the services, the request, its path params and its validated body. */
-export interface RouteContext<Body> extends AdminServices {
+/** What a route's `run` gets: the services, the request, its path params, and its validated body and query. */
+export interface RouteContext<Body, Query> extends AdminServices {
   req: BunRequest;
   server: Server<undefined>;
   params: Record<string, string>;
   body: Body;
+  query: Query;
 }
 
 /** One API endpoint. */
-export interface ApiRoute<Body = undefined> {
+export interface ApiRoute<Body = undefined, Query = undefined> {
   method: Method;
   /** A Bun route path, e.g. "/api/tasks/:id". */
   path: string;
   /** Validates the JSON body; `run` gets the parsed value. A body that fails gets a 400 listing the issues. */
   body?: z.ZodType<Body>;
+  /** Validates the query string (each parameter as a string, see `param`), likewise. */
+  query?: z.ZodType<Query>;
   /** Reachable without a session. Only login is. */
   public?: boolean;
   /** Returns a Response, sent as is, or anything else, sent as JSON. Throwing sends a 500 with the error's message. */
-  run(ctx: RouteContext<Body>): unknown;
+  run(ctx: RouteContext<Body, Query>): unknown;
 }
 
-/** Declares a route, typing `run`'s body from the schema. */
-export function route<Body = undefined>(r: ApiRoute<Body>): ApiRoute<any> {
+/** Declares a route, typing `run`'s body and query from their schemas. */
+export function route<Body = undefined, Query = undefined>(r: ApiRoute<Body, Query>): ApiRoute<any, any> {
   return r;
 }
+
+/** Query-string parameters routes share. */
+export const param = {
+  /** A page size: at most `max`, `fallback` when not given. */
+  limit: (max: number, fallback: number) => z.coerce.number().int().min(1).max(max).default(fallback),
+  /** A time in ms since the epoch. */
+  time: () => z.coerce.number().int().nonnegative().optional(),
+  /** `true` or `false`. */
+  flag: () =>
+    z
+      .enum(["true", "false"])
+      .transform((v) => v === "true")
+      .optional(),
+};
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return Response.json(data, { status, headers });
@@ -59,8 +76,16 @@ export function apiError(
 
 type Handler = (req: BunRequest, server: Server<undefined>) => Promise<Response>;
 
-/** Turns routes into Bun.serve's `routes`, each behind the session and content-type checks, body validation and error mapping. */
-export function buildRoutes(routes: ApiRoute<any>[], services: AdminServices): Record<string, Partial<Record<Method, Handler>>> {
+/** The inputs a route may validate, and how each is read from the request. */
+type Input = "body" | "query";
+const NOT_JSON = Symbol("not JSON");
+const INPUTS: Record<Input, (req: Request) => Promise<unknown>> = {
+  body: (req) => req.json().catch(() => NOT_JSON),
+  query: async (req) => Object.fromEntries(new URL(req.url).searchParams),
+};
+
+/** Turns routes into Bun.serve's `routes`, each behind the session and content-type checks, input validation and error mapping. */
+export function buildRoutes(routes: ApiRoute<any, any>[], services: AdminServices): Record<string, Partial<Record<Method, Handler>>> {
   const table: Record<string, Partial<Record<Method, Handler>>> = {};
   for (const r of routes) {
     const methods = table[r.path] ?? {};
@@ -70,14 +95,14 @@ export function buildRoutes(routes: ApiRoute<any>[], services: AdminServices): R
   return table;
 }
 
-function handler(r: ApiRoute<any>, services: AdminServices): Handler {
+function handler(r: ApiRoute<any, any>, services: AdminServices): Handler {
   return async (req, server) => {
     const refusal = services.auth.check(req, r);
     if (refusal) return apiError(refusal.error, refusal.status);
     try {
-      const body = r.body ? await parseBody(req, r.body) : { ok: true as const, value: undefined };
-      if (!body.ok) return body.response;
-      const result = await r.run({ ...services, req, server, params: req.params, body: body.value });
+      const inputs = await readInputs(r, req);
+      if (!inputs.ok) return inputs.response;
+      const result = await r.run({ ...services, req, server, params: req.params, body: inputs.value.body, query: inputs.value.query });
       return result instanceof Response ? result : json(result);
     } catch (err) {
       log.error(`${r.method} ${r.path} failed`, err);
@@ -86,14 +111,23 @@ function handler(r: ApiRoute<any>, services: AdminServices): Handler {
   };
 }
 
-type Parsed = { ok: true; value: unknown } | { ok: false; response: Response };
+type Inputs = { ok: true; value: Partial<Record<Input, unknown>> } | { ok: false; response: Response };
 
-/** The request's JSON body checked against `schema`, or the 400 response explaining why it isn't valid. */
-async function parseBody(req: Request, schema: z.ZodType): Promise<Parsed> {
-  const raw = await req.json().catch(() => undefined);
-  if (raw === undefined) return { ok: false, response: apiError("The body isn't valid JSON.", 400) };
-  const parsed = schema.safeParse(raw);
-  if (parsed.success) return { ok: true, value: parsed.data };
-  const issues = parsed.error.issues.map((i) => ({ path: i.path.map((p) => (typeof p === "symbol" ? String(p) : p)), message: i.message }));
-  return { ok: false, response: apiError("The body isn't valid.", 400, { issues }) };
+/** The inputs `r` declares schemas for, validated, or the 400 response explaining what's wrong. */
+async function readInputs(r: ApiRoute<any, any>, req: Request): Promise<Inputs> {
+  const value: Partial<Record<Input, unknown>> = {};
+  for (const input of Object.keys(INPUTS) as Input[]) {
+    const schema: z.ZodType | undefined = r[input];
+    if (!schema) continue;
+    const raw = await INPUTS[input](req);
+    if (raw === NOT_JSON) return { ok: false, response: apiError("The body isn't valid JSON.", 400) };
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) return { ok: false, response: apiError(`The ${input} isn't valid.`, 400, { issues: issuesOf(parsed.error) }) };
+    value[input] = parsed.data;
+  }
+  return { ok: true, value };
+}
+
+function issuesOf(error: z.ZodError): NonNullable<ApiError["issues"]> {
+  return error.issues.map((i) => ({ path: i.path.map((p) => (typeof p === "symbol" ? String(p) : p)), message: i.message }));
 }

@@ -1,7 +1,27 @@
 import type { ApiRoute } from "../registry.ts";
+import { channelRoutes } from "./channels.ts";
+import { decreeRoutes } from "./decrees.ts";
 import { eventRoutes } from "./events.ts";
-import { healthRoutes } from "./health.ts";
+import { inboxRoutes } from "./inbox.ts";
+import { logRoutes } from "./logs.ts";
+import { orderRoutes } from "./orders.ts";
+import { overviewRoutes } from "./overview.ts";
 import { sessionRoutes } from "./session.ts";
+import { taskRoutes } from "./tasks.ts";
+import { usageRoutes } from "./usage.ts";
+import { userRoutes } from "./users.ts";
 
 /** Every admin API route. A new topic is a module in this folder, spread in here. */
-export const ROUTES: ApiRoute<any>[] = [...sessionRoutes, ...healthRoutes, ...eventRoutes];
+export const ROUTES: ApiRoute<any, any>[] = [
+  ...sessionRoutes,
+  ...eventRoutes,
+  ...overviewRoutes,
+  ...usageRoutes,
+  ...userRoutes,
+  ...inboxRoutes,
+  ...decreeRoutes,
+  ...taskRoutes,
+  ...orderRoutes,
+  ...channelRoutes,
+  ...logRoutes,
+];

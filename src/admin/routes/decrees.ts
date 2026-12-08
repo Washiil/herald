@@ -1,0 +1,31 @@
+import { z } from "zod";
+import { commandCode } from "../../db/index.ts";
+import type { DecreeDetail, DecreesResponse } from "../api.ts";
+import { decreesPage, messageOf, tasksStartedBy } from "../queries.ts";
+import { apiError, param, route } from "../registry.ts";
+import { decreeSummaries, taskSummaries } from "../views.ts";
+
+/** Decrees and order casts: what was asked, what ran, what it cost. */
+export const decreeRoutes = [
+  route({
+    method: "GET",
+    path: "/api/decrees",
+    query: z.object({ before: z.coerce.number().int().positive().optional(), limit: param.limit(200, 50) }),
+    run: ({ herald, query }): DecreesResponse => decreeSummaries(herald, decreesPage(herald.store.db, query)),
+  }),
+  route({
+    method: "GET",
+    path: "/api/decrees/:id",
+    run: ({ herald, params }): DecreeDetail | Response => {
+      const row = herald.store.getCommand(Number(params.id));
+      if (!row) return apiError("No such decree.", 404);
+      const [summary] = decreeSummaries(herald, [row]);
+      return {
+        ...summary!,
+        code: commandCode(row),
+        tasks: taskSummaries(herald, tasksStartedBy(herald.store.db, row.id)),
+        message: messageOf(herald.store.db, row.id),
+      };
+    },
+  }),
+];

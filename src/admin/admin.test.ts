@@ -2,7 +2,6 @@ import { afterAll, afterEach, expect, setSystemTime, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Collection } from "discord.js";
 import { bus } from "../util/events.ts";
 import type { AdminEvent } from "./api.ts";
 import { createAuth } from "./auth.ts";
@@ -21,9 +20,8 @@ writeFileSync(join(build, "_app", "app.js"), "console.log('app')");
 writeFileSync(join(dir, "secret.txt"), "do not serve");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-const herald = {
-  client: { isReady: () => true, ws: { ping: 42 }, guilds: { cache: new Collection([["g1", {}]]) } },
-} as any;
+/** Enough of Herald for the routes these tests reach; the data routes are tested in routes.test.ts. */
+const herald = {} as any;
 
 const running: (AdminServer | EventHub)[] = [];
 afterEach(async () => {
@@ -42,7 +40,7 @@ function start(staticDir = build) {
 
 test("the API needs a session: log in with the token, use the cookie, log out", async () => {
   const { call, post } = start();
-  expect((await call("/api/health")).status).toBe(401);
+  expect((await call("/api/session")).status).toBe(401);
   expect((await post("/api/login", { token: "wrong" })).status).toBe(401);
 
   const res = await post("/api/login", { token: TOKEN });
@@ -52,10 +50,8 @@ test("the API needs a session: log in with the token, use the cookie, log out", 
   expect(setCookie).toMatch(/^herald_admin=[\w-]{43}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=604800$/); // no Secure over http
   const cookie = setCookie.split(";")[0]!;
 
-  const health = await call("/api/health", { headers: { cookie } });
-  expect(health.status).toBe(200);
-  expect(await health.json()).toMatchObject({ ready: true, pingMs: 42, guilds: 1, memoryBytes: expect.any(Number) });
-  expect((await call("/api/session", { headers: { cookie } })).status).toBe(200);
+  const session = await call("/api/session", { headers: { cookie } });
+  expect([session.status, await session.json()]).toEqual([200, { authenticated: true }]);
 
   const out = await post("/api/logout", {}, cookie);
   expect(out.headers.get("set-cookie")).toContain("Max-Age=0");

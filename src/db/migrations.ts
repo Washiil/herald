@@ -131,6 +131,11 @@ const MIGRATIONS: Migration[] = [
   CREATE INDEX inbound_at ON inbound_messages (at);
   CREATE INDEX inbound_user ON inbound_messages (user_id, at);
   `,
+  // For the admin panel: each user's decrees, and the message that gave a decree.
+  `
+  CREATE INDEX commands_user ON commands (user_id, id);
+  CREATE INDEX inbound_command ON inbound_messages (command_id);
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */
