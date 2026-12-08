@@ -10,7 +10,10 @@
 <div class="flex flex-col items-center gap-2 py-24 text-center text-muted-foreground">
 	<Construction class="size-8" />
 	{#if planned && planned.href !== "/"}
-		<p class="text-lg font-medium text-foreground">{planned.title} is coming soon</p>
+		<p class="text-lg font-medium text-foreground">
+			{planned.href === page.url.pathname ? `${planned.title} is coming soon` : `${planned.title} pages of their own are coming soon`}
+		</p>
+		{#if planned.ready && planned.href !== page.url.pathname}<a class="underline" href={planned.href}>Back to {planned.title}</a>{/if}
 	{:else}
 		<p class="text-lg font-medium text-foreground">No such page</p>
 		<a class="underline" href="/">Back to the overview</a>

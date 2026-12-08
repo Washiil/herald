@@ -21,15 +21,15 @@ export interface Page {
 
 export const PAGES: Page[] = [
 	{ href: "/", title: "Overview", icon: LayoutDashboard, ready: true },
-	{ href: "/usage", title: "Usage", icon: CircleDollarSign, ready: false },
-	{ href: "/users", title: "Users", icon: Users, ready: false },
-	{ href: "/inbox", title: "Inbox", icon: Inbox, ready: false },
-	{ href: "/decrees", title: "Decrees", icon: Gavel, ready: false },
-	{ href: "/tasks", title: "Tasks", icon: ListChecks, ready: false },
-	{ href: "/orders", title: "Orders", icon: ScrollText, ready: false },
+	{ href: "/usage", title: "Usage", icon: CircleDollarSign, ready: true },
+	{ href: "/users", title: "Users", icon: Users, ready: true },
+	{ href: "/inbox", title: "Inbox", icon: Inbox, ready: true },
+	{ href: "/decrees", title: "Decrees", icon: Gavel, ready: true },
+	{ href: "/tasks", title: "Tasks", icon: ListChecks, ready: true },
+	{ href: "/orders", title: "Orders", icon: ScrollText, ready: true },
 	{ href: "/ask", title: "Ask", icon: Sparkles, ready: false },
 	{ href: "/logs", title: "Logs", icon: Activity, ready: true },
-	{ href: "/settings", title: "Settings", icon: Settings, ready: false },
+	{ href: "/settings", title: "Settings", icon: Settings, ready: true },
 ];
 
 /** The page `pathname` is on (its own or a parent's, like /tasks for /tasks/t1abc). */

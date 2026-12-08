@@ -13,6 +13,14 @@ export class ApiError extends Error {
 	}
 }
 
+/** `path` with the given query parameters; undefined ones are left out. */
+export function withQuery(path: string, params: Record<string, string | number | boolean | undefined>): string {
+	const query = new URLSearchParams();
+	for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== "") query.set(key, String(value));
+	const text = query.toString();
+	return text ? `${path}?${text}` : path;
+}
+
 /** The login page, coming back to `next` afterwards. */
 export function loginPath(next: string): string {
 	return `/login?next=${encodeURIComponent(next)}`;

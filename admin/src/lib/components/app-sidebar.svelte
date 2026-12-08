@@ -1,22 +1,13 @@
 <script lang="ts">
 	import LogOut from "@lucide/svelte/icons/log-out";
 	import { useQueryClient } from "@tanstack/svelte-query";
-	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
-	import { api } from "#lib/api.ts";
-	import { live } from "#lib/live.svelte.ts";
 	import { BRAND, pageOf, PAGES } from "#lib/nav.ts";
+	import { logout } from "#lib/session.ts";
 
 	const client = useQueryClient();
 	const current = $derived(pageOf(page.url.pathname));
-
-	async function logout() {
-		await api.send("POST", "/api/logout").catch(() => {});
-		live.close();
-		client.clear();
-		await goto("/login");
-	}
 </script>
 
 <Sidebar.Root collapsible="icon">
@@ -57,7 +48,7 @@
 	<Sidebar.Footer>
 		<Sidebar.Menu>
 			<Sidebar.MenuItem>
-				<Sidebar.MenuButton onclick={logout} tooltipContent="Log out">
+				<Sidebar.MenuButton onclick={() => logout(client)} tooltipContent="Log out">
 					<LogOut />
 					<span>Log out</span>
 				</Sidebar.MenuButton>

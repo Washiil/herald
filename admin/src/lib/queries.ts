@@ -2,9 +2,22 @@
  * Every query the panel makes, keyed in one place, so pages and the live event stream (which marks
  * them stale) agree on keys. Add an endpoint here, then use it with createQuery(() => queries.x()).
  */
-import { queryOptions } from "@tanstack/svelte-query";
-import type { LogsResponse, OverviewResponse } from "$api";
-import { api } from "./api.ts";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/svelte-query";
+import type {
+	BlockedChannelsResponse,
+	DecreeDetail,
+	DecreesResponse,
+	HandledAs,
+	InboxResponse,
+	LogsResponse,
+	OrdersResponse,
+	OverviewResponse,
+	TasksResponse,
+	UsageResponse,
+	UserDetail,
+	UserSummary,
+} from "$api";
+import { api, withQuery } from "./api.ts";
 
 /** Query keys, by what they cover. A key prefixes every query about that topic. */
 export const keys = {
@@ -21,8 +34,57 @@ export const keys = {
 
 export type Topic = keyof typeof keys;
 
+/** How many rows a "Load more" page brings. */
+export const PAGE_SIZE = 50;
+
+/** A usage range as Herald takes it: the last N days, or two days (YYYY-MM-DD, both included), in Herald's own time zone. */
+export type UsageRange = { days: number } | { from: string; to: string };
+
+export interface InboxFilter {
+	userId?: string;
+	isDm?: boolean;
+	handledAs?: HandledAs;
+}
+
+/**
+ * A list Herald pages with a `before` cursor: each page asks for rows before the last one shown, and a
+ * short page means there's no more.
+ */
+function paged<Row>(key: readonly unknown[], path: string, params: Record<string, string | number | boolean | undefined>, cursor: (row: Row) => number) {
+	return infiniteQueryOptions({
+		queryKey: key,
+		queryFn: ({ pageParam, signal }) => api.get<Row[]>(withQuery(path, { ...params, before: pageParam, limit: PAGE_SIZE }), { signal }),
+		initialPageParam: undefined as number | undefined,
+		getNextPageParam: (last: Row[]) => (last.length < PAGE_SIZE ? undefined : cursor(last.at(-1)!)),
+	});
+}
+
 export const queries = {
 	overview: () => queryOptions({ queryKey: keys.overview, queryFn: ({ signal }) => api.get<OverviewResponse>("/api/overview", { signal }) }),
+	usage: (range: UsageRange) =>
+		queryOptions({
+			queryKey: [...keys.usage, range],
+			queryFn: ({ signal }) => api.get<UsageResponse>(withQuery("/api/usage", range), { signal }),
+		}),
+	users: () => queryOptions({ queryKey: keys.users, queryFn: ({ signal }) => api.get<UserSummary[]>("/api/users", { signal }) }),
+	user: (id: string) =>
+		queryOptions({ queryKey: [...keys.users, id], queryFn: ({ signal }) => api.get<UserDetail>(`/api/users/${id}`, { signal }) }),
+	inbox: (filter: InboxFilter) => paged<InboxResponse[number]>([...keys.inbox, filter], "/api/inbox", { ...filter }, (m) => m.id),
+	decrees: () => paged<DecreesResponse[number]>(keys.decrees, "/api/decrees", {}, (d) => d.id),
+	decree: (id: number) =>
+		queryOptions({ queryKey: [...keys.decrees, id], queryFn: ({ signal }) => api.get<DecreeDetail>(`/api/decrees/${id}`, { signal }) }),
+	tasks: () => queryOptions({ queryKey: keys.tasks, queryFn: ({ signal }) => api.get<TasksResponse>("/api/tasks", { signal }) }),
+	orders: () => queryOptions({ queryKey: keys.orders, queryFn: ({ signal }) => api.get<OrdersResponse>("/api/orders", { signal }) }),
+	blockedChannels: () =>
+		queryOptions({
+			queryKey: [...keys.channels, "blocked"],
+			queryFn: ({ signal }) => api.get<BlockedChannelsResponse>("/api/channels/blocked", { signal }),
+		}),
 	/** The log lines from before the page opened; newer ones arrive on the event stream. */
-	logs: () => queryOptions({ queryKey: keys.logs, queryFn: ({ signal }) => api.get<LogsResponse>("/api/logs", { signal }), staleTime: Number.POSITIVE_INFINITY }),
+	logs: () =>
+		queryOptions({
+			queryKey: keys.logs,
+			queryFn: ({ signal }) => api.get<LogsResponse>("/api/logs", { signal }),
+			staleTime: Number.POSITIVE_INFINITY,
+		}),
 };

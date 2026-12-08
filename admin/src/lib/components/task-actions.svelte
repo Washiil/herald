@@ -1,0 +1,42 @@
+<script lang="ts">
+	import RotateCw from "@lucide/svelte/icons/rotate-cw";
+	import Square from "@lucide/svelte/icons/square";
+	import type { TaskEditResponse, TaskSummary } from "$api";
+	import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { action } from "#lib/actions.svelte.ts";
+	import { api } from "#lib/api.ts";
+
+	/** Restart and cancel for an active task. */
+	let { task }: { task: TaskSummary } = $props();
+	let cancelling = $state(false);
+
+	const restart = action({
+		run: () => api.send<TaskEditResponse>("POST", `/api/tasks/${task.id}/restart`),
+		affects: ["tasks"],
+		done: (r) => (r.rolledBack ? `Task ${task.id}'s setup failed; its previous run goes on.` : `Task ${task.id} restarted.`),
+	});
+	const cancel = action({
+		run: () => api.send("POST", `/api/tasks/${task.id}/cancel`),
+		affects: ["tasks", "users"],
+		done: () => `Task ${task.id} cancelled.`,
+	});
+</script>
+
+{#if task.status === "active"}
+	<span class="flex gap-1">
+		<Button size="icon" variant="ghost" disabled={!task.running || restart.isPending} onclick={() => restart.mutate(undefined)} aria-label={`Restart task ${task.id}`} title={task.running ? "Restart" : "Not running (safe mode?)"}>
+			<RotateCw />
+		</Button>
+		<Button size="icon" variant="ghost" disabled={cancel.isPending} onclick={() => (cancelling = true)} aria-label={`Cancel task ${task.id}`} title="Cancel">
+			<Square />
+		</Button>
+	</span>
+	<ConfirmDialog
+		bind:open={cancelling}
+		title={`Cancel task ${task.id}?`}
+		description={`“${task.description}” stops for good: its listeners and timers are removed and it won't come back after a restart.`}
+		confirm="Cancel the task"
+		onconfirm={() => cancel.mutate(undefined)}
+	/>
+{/if}

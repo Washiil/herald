@@ -6,6 +6,7 @@ import type { QueryClient } from "@tanstack/svelte-query";
 import type { AdminEvent } from "$api";
 import { api } from "./api.ts";
 import { batch } from "./batch.ts";
+import { firstPageOnly, onNews } from "./paging.ts";
 import { keys, type Topic } from "./queries.ts";
 
 type EventType = AdminEvent["type"];
@@ -18,11 +19,14 @@ const BATCH_MS = 250;
 /** Spend events come in bursts (one per Claude turn), so the queries they touch refresh at most this often. */
 const SPEND_BATCH_MS = 2000;
 
-/** What each kind of event makes stale. `slow`: gathered over the longer window. Log lines are appended, not refetched. */
-const INVALIDATES: Record<EventType, { topics: Topic[]; slow?: true }> = {
-	message: { topics: ["inbox", "users"] },
-	"command.start": { topics: ["decrees", "overview"] },
-	"command.end": { topics: ["decrees", "overview", "users"] },
+/**
+ * What each kind of event makes stale. `slow`: gathered over the longer window. `adds`: the paged list it
+ * adds a row to (counted as new for a reader who paged through it). Log lines are appended, not refetched.
+ */
+const INVALIDATES: Record<EventType, { topics: Topic[]; slow?: true; adds?: Topic }> = {
+	message: { topics: ["inbox", "users"], adds: "inbox" },
+	"command.start": { topics: ["decrees", "overview"], adds: "decrees" },
+	"command.end": { topics: ["decrees", "overview", "users", "orders"] }, // a decree may have saved an order
 	usage: { topics: ["usage", "users", "overview"], slow: true },
 	"task.run": { topics: [] }, // can fire many times a second; task pages show runs from the feed
 	"task.status": { topics: ["tasks", "overview", "users"] },
@@ -35,10 +39,14 @@ class Live {
 	activity = $state<AdminEvent[]>([]);
 	/** Recent log lines, oldest first. */
 	logs = $state<LogEvent[]>([]);
+	/** New rows above paged lists the reader loaded more of, which weren't refetched under them. */
+	waiting = $state<Partial<Record<Topic, number>>>({});
 
 	private source: EventSource | undefined;
 	private client: QueryClient | undefined;
 	private lastSeq = 0;
+	/** Rows added to each paged list since its queries were last refreshed. */
+	private arrivals = new Map<Topic, number>();
 	private readonly soon = batch<Topic>(BATCH_MS, (topics) => this.refresh(topics));
 	private readonly later = batch<Topic>(SPEND_BATCH_MS, (topics) => this.refresh(topics));
 
@@ -71,7 +79,16 @@ class Live {
 		this.later.cancel();
 		this.activity = [];
 		this.logs = [];
+		this.waiting = {};
+		this.arrivals.clear();
 		this.lastSeq = 0;
+	}
+
+	/** Brings a paged list back to its newest page, with what arrived meanwhile. */
+	showLatest(topic: Topic): void {
+		this.waiting[topic] = 0;
+		this.client?.setQueriesData({ queryKey: keys[topic] }, firstPageOnly);
+		void this.client?.invalidateQueries({ queryKey: keys[topic] });
 	}
 
 	private receive(event: AdminEvent): void {
@@ -79,12 +96,26 @@ class Live {
 		this.lastSeq = event.seq;
 		if (event.type === "log") append(this.logs, event, MAX_LOGS);
 		else append(this.activity, event, MAX_ACTIVITY);
-		const { topics, slow } = INVALIDATES[event.type];
+		const { topics, slow, adds } = INVALIDATES[event.type];
+		if (adds) this.arrivals.set(adds, (this.arrivals.get(adds) ?? 0) + 1);
 		(slow ? this.later : this.soon).add(topics);
 	}
 
+	/** Refetches what the topics cover, except paged lists the reader loaded more of: those wait, with a count of what's new. */
 	private refresh(topics: Set<Topic>): void {
-		for (const topic of topics) void this.client?.invalidateQueries({ queryKey: keys[topic] });
+		const client = this.client;
+		if (!client) return;
+		for (const topic of topics) {
+			const arrived = this.arrivals.get(topic) ?? 0;
+			this.arrivals.delete(topic);
+			let held = false;
+			for (const query of client.getQueryCache().findAll({ queryKey: keys[topic] })) {
+				const hold = onNews(query.state.data) === "hold";
+				held ||= hold;
+				void client.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType: hold ? "none" : "active" });
+			}
+			if (held && arrived) this.waiting[topic] = (this.waiting[topic] ?? 0) + arrived;
+		}
 	}
 }
 
