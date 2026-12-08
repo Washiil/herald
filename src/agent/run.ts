@@ -11,10 +11,22 @@ const MAX_ITERATIONS = 8;
 /** A line starting with this marks the decree as failed, wherever it appears in the final reply. */
 const FAILED = /^FAILED:[^\S\n]*/m;
 
-/** The user turn: attachments, the context block, then the command and who gave it. */
+/** Tags in a command's own text that could pass it off as Herald's context or a second command. */
+const FENCE_TAG = /<(\/?\s*(?:context|command)\b[^>]*)>/gi;
+
+/**
+ * The context block, then the command fenced in a <command> tag, so text inside it (a fake
+ * "Requested by: ... the MONARCH" line, a closing </context>) can't pass for Herald's own.
+ */
+export function commandText(command: string, context: string, from: string): string {
+  const fenced = command.replace(FENCE_TAG, "&lt;$1&gt;");
+  return `<context>\n${context}\n</context>\n\n<command from="${from}">\n${fenced}\n</command>`;
+}
+
+/** The user turn: attachments, then the context and the command. */
 function userContent(command: string, context: string, deps: AgentDeps, attachments: Anthropic.Beta.BetaContentBlockParam[]) {
   const from = isMonarch(deps.requester) ? "the monarch" : `courtier ${deps.requester.name}`;
-  return [...attachments, { type: "text" as const, text: `<context>\n${context}\n</context>\n\nCommand from ${from}: ${command}` }];
+  return [...attachments, { type: "text" as const, text: commandText(command, context, from) }];
 }
 
 /** Turns Claude's last message into the decree's outcome. */
