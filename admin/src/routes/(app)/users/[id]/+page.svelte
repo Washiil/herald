@@ -52,7 +52,7 @@
 				<Tabs.Trigger value="orders">Orders ({u.orders.length})</Tabs.Trigger>
 				<Tabs.Trigger value="spend">Spend</Tabs.Trigger>
 			</Tabs.List>
-			<Tabs.Content value="timeline" class="pt-4"><TimelineList messages={u.messages} decrees={u.recentDecrees} /></Tabs.Content>
+			<Tabs.Content value="timeline" class="pt-4"><TimelineList history={{ messages: u.messages, decrees: u.recentDecrees, dms: u.dms }} /></Tabs.Content>
 			<Tabs.Content value="tasks" class="pt-4">
 				<DataTable label="their tasks" data={u.tasks} columns={taskColumns()} empty="No tasks." />
 			</Tabs.Content>

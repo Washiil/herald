@@ -3,10 +3,10 @@
  * Types only: importing this pulls no bot code into the panel's bundle. Database rows are sent as
  * they're stored (snake_case, typed in src/db/schema.ts); everything worked out here is camelCase.
  */
-import type { BlockedChannelRow, CodeEntry, CommandRow, InboundRow, OrderRow, TaskRow, UsageTotals } from "../db/schema.ts";
+import type { BlockedChannelRow, CodeEntry, CommandRow, InboundRow, OrderRow, OutboundDmRow, TaskRow, UsageTotals } from "../db/schema.ts";
 import type { EventType, HeraldEvents } from "../util/events.ts";
 
-export type { CommandStatus, HandledAs, InboundRow, TaskStatus } from "../db/schema.ts";
+export type { CommandStatus, HandledAs, InboundRow, OutboundDmRow, TaskStatus } from "../db/schema.ts";
 
 /**
  * Every error response's body. `issues` lists what was wrong with a request body or query that failed
@@ -125,6 +125,8 @@ export type OrderSummary = Omit<OrderRow, "code">;
 /** GET /api/users/:id */
 export interface UserDetail extends UserSummary {
   messages: InboundRow[];
+  /** The DMs Herald sent them. */
+  dms: OutboundDmRow[];
   recentDecrees: DecreeSummary[];
   tasks: TaskSummary[];
   orders: OrderSummary[];

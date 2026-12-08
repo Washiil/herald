@@ -29,6 +29,7 @@ export const userRoutes = [
       return {
         ...userSummary(herald, facts),
         messages: store.inbound({ userId: id, limit: RECENT }),
+        dms: store.outboundDms(id, RECENT),
         recentDecrees: decreeSummaries(herald, decreesOf(store.db, monarchId, id, RECENT)),
         tasks: taskSummaries(herald, tasksOf(store.db, monarchId, id, RECENT)),
         orders: store
