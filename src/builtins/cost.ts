@@ -1,8 +1,8 @@
 import { formatUsd } from "../ai/index.ts";
 import type { Store } from "../db/index.ts";
+import { DAY_MS } from "../util/time.ts";
 import type { Builtin } from "./types.ts";
 
-const DAY_MS = 86_400_000;
 const TOP_ITEMS = 5;
 
 function costReport(store: Store, now = new Date()): string {

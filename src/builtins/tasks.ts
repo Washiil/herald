@@ -2,10 +2,11 @@ import { taskRefusal } from "../court/index.ts";
 import type { TaskRow } from "../db/index.ts";
 import type { TaskSummary } from "../runtime/tasks/index.ts";
 import { clip } from "../util/text.ts";
+import { DAY_MS } from "../util/time.ts";
 import type { Builtin } from "./types.ts";
 
 /** Tasks that ended this recently are listed under the active ones. */
-const ENDED_WINDOW_MS = 24 * 60 * 60_000;
+const ENDED_WINDOW_MS = DAY_MS;
 const ERROR_LENGTH = 120;
 
 /** A Discord timestamp that reads "3 minutes ago". */
