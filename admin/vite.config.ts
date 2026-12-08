@@ -3,8 +3,11 @@ import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
-/** Where `bun run dev:admin` sends API calls: Herald's admin server, started with admin.enabled. */
-const HERALD = "http://127.0.0.1:8787";
+/**
+ * Where `bun run dev:admin` sends API calls: Herald's admin server, started with admin.enabled. Set
+ * HERALD_ADMIN_URL when it listens elsewhere (admin.host set to the Tailscale IP, or another port).
+ */
+const HERALD = process.env.HERALD_ADMIN_URL || "http://127.0.0.1:8787";
 
 export default defineConfig({
 	plugins: [
