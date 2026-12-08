@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import type { Herald } from "../bot/herald.ts";
 import { logger } from "../util/log.ts";
 import { SqlRunner } from "./ai/sql.ts";
-import { createAuth } from "./auth.ts";
+import { type Auth, createAuth } from "./auth.ts";
 import { createEventHub } from "./events.ts";
 import { apiError, buildRoutes } from "./registry.ts";
 import { ROUTES } from "./routes/index.ts";
@@ -25,6 +25,8 @@ export interface AdminOptions {
 
 export interface AdminServer {
   url: string;
+  /** The panel's sessions, as its routes check them. */
+  auth: Auth;
   /** Ends every event stream and closes the server. */
   stop(): Promise<void>;
 }
@@ -37,13 +39,15 @@ export function startAdmin(herald: Herald, { host, port, token, staticDir, dbPat
 
   const hub = createEventHub();
   const sql = new SqlRunner(dbPath);
+  // A user's role is asked on every request, so appointing or dismissing someone takes effect at once.
+  const auth = createAuth({ token, roleOf: (userId) => herald.requesterFor(userId, userId)?.role ?? null });
   let server: Bun.Server<undefined>;
   try {
     server = Bun.serve({
       hostname: host,
       port,
       maxRequestBodySize: 1_000_000, // the largest body the panel sends is code, capped at 100 KB
-      routes: buildRoutes(ROUTES, { herald, auth: createAuth(token), hub, sql }),
+      routes: buildRoutes(ROUTES, { herald, auth, hub, sql }),
       fetch: (req) => {
         const { pathname } = new URL(req.url);
         if (pathname === "/api" || pathname.startsWith("/api/")) return apiError("No such API route.", 404);
@@ -60,6 +64,7 @@ export function startAdmin(herald: Herald, { host, port, token, staticDir, dbPat
   log.info(`Admin panel on ${url}`);
   return {
     url,
+    auth,
     stop: async () => {
       hub.stop();
       await sql.stop();

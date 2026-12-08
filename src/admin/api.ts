@@ -23,9 +23,22 @@ export interface LoginRequest {
   token: string;
 }
 
-/** POST /api/login (which also sets the session cookie) and GET /api/session; without a session both answer 401. */
+/**
+ * Who the panel is signed in as. Their role is looked up on every request, so appointing or dismissing
+ * them changes their session at once.
+ */
+export interface SessionUser {
+  id: string;
+  name: string;
+  /** An image URL, or null for none (the token login has no Discord profile). */
+  avatar: string | null;
+  role: Exclude<Role, "stranger">;
+}
+
+/** POST /api/login (which also sets the session cookie) and GET /api/session; without a session (or with a wrong token) both answer 401. */
 export interface SessionResponse {
   authenticated: true;
+  user: SessionUser;
 }
 
 /** Whether Herald is up and connected (part of the overview). */

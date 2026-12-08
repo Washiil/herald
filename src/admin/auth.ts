@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { DAY_MS } from "../util/time.ts";
+import type { SessionUser } from "./api.ts";
 
 const COOKIE = "herald_admin";
 const COOKIE_PATTERN = new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`);
@@ -17,7 +18,10 @@ const MAX_TRACKED_ADDRESSES = 1000;
 /** Methods that change something: they must send JSON, which a cross-site form can't (CSRF protection on top of SameSite). */
 const MUTATIONS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-export type LoginResult = { ok: true; cookie: string } | { ok: false; retryAfterSeconds?: number };
+export type LoginResult = { ok: true } | { ok: false; retryAfterSeconds?: number };
+
+/** Who a session is for. Their role isn't part of it: it's looked up on every request. */
+export type Identity = Omit<SessionUser, "role">;
 
 /** Why a request may not reach a route. */
 export interface Refusal {
@@ -25,15 +29,32 @@ export interface Refusal {
   error: string;
 }
 
-/** The admin panel's sessions. The token they're checked against lives only in createAuth's closure. */
+export interface AuthOptions {
+  /** HERALD_ADMIN_TOKEN, the token login's password. It lives in createAuth's closure and nowhere else. */
+  token: string;
+  /** A user's role in the court right now, or null if they have none (never had one, or were dismissed). Asked on every request. */
+  roleOf(userId: string): SessionUser["role"] | null;
+}
+
+/** The admin panel's sessions. */
 export interface Auth {
-  /** Checks a login attempt from `address`; on success, the Set-Cookie value of a new session. */
-  login(token: string, req: Request, address: string): LoginResult;
+  /** Checks a token login attempt from `address`: ok, or how long that address must wait. It starts no session: `signIn` does. */
+  login(token: string, address: string): LoginResult;
+  /** Starts a session for `user`, which is how every way of logging in ends; returns the Set-Cookie value. */
+  signIn(user: Identity, req: Request): string;
   /** Ends the request's session; returns the Set-Cookie value that clears it. */
   logout(req: Request): string;
-  isSignedIn(req: Request): boolean;
+  /** Who the request's session is, with the role they have now; null without a live session, or once they have no role (which ends it). */
+  sessionUser(req: Request): SessionUser | null;
   /** Why `req` may not reach a route (public ones need no session), or null if it may. */
   check(req: Request, route: { public?: boolean }): Refusal | null;
+}
+
+interface Session {
+  expires: number;
+  userId: string;
+  name: string;
+  avatar: string | null;
 }
 
 interface Failures {
@@ -46,22 +67,25 @@ const lockout = (count: number) => (count < FREE_FAILURES ? 0 : Math.min(MAX_LOC
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
 
-export function createAuth(token: string): Auth {
+export function createAuth({ token, roleOf }: AuthOptions): Auth {
   const expected = digest(token); // comparing digests keeps timingSafeEqual's lengths equal
-  /** Session id → when it expires. Expired ones are dropped when looked up, and at each login. */
-  const sessions = new Map<string, number>();
+  /** Session id → who it's for and when it expires. Expired ones are dropped when looked up, and at each sign-in. */
+  const sessions = new Map<string, Session>();
   /** Address → its recent failed logins, oldest address first. */
   const failures = new Map<string, Failures>();
 
   const sessionOf = (req: Request) => req.headers.get("cookie")?.match(COOKIE_PATTERN)?.[1] ?? null;
 
-  function isSignedIn(req: Request): boolean {
+  function sessionUser(req: Request): SessionUser | null {
     const id = sessionOf(req);
-    const expires = id ? sessions.get(id) : undefined;
-    if (expires === undefined) return false;
-    if (expires > Date.now()) return true;
-    sessions.delete(id!);
-    return false;
+    const session = id ? sessions.get(id) : undefined;
+    if (!id || !session) return null;
+    const role = session.expires > Date.now() ? roleOf(session.userId) : null;
+    if (!role) {
+      sessions.delete(id);
+      return null;
+    }
+    return { id: session.userId, name: session.name, avatar: session.avatar, role };
   }
 
   /** An address's recent failures, forgetting them once it has stayed quiet long enough. */
@@ -81,15 +105,8 @@ export function createAuth(token: string): Auth {
     if (failures.size > MAX_TRACKED_ADDRESSES) failures.delete(failures.keys().next().value!);
   }
 
-  function startSession(now: number): string {
-    for (const [id, expires] of sessions) if (expires <= now) sessions.delete(id);
-    const id = randomBytes(32).toString("base64url");
-    sessions.set(id, now + SESSION_TTL_MS);
-    return id;
-  }
-
   return {
-    login(given, req, address) {
+    login(given, address) {
       const now = Date.now();
       const f = failuresOf(address, now);
       const lockedUntil = f ? f.lastAt + lockout(f.count) : 0;
@@ -99,16 +116,23 @@ export function createAuth(token: string): Auth {
         return { ok: false };
       }
       failures.delete(address);
-      return { ok: true, cookie: cookie(startSession(now), SESSION_TTL_MS / 1000, isHttps(req)) };
+      return { ok: true };
+    },
+    signIn(user, req) {
+      const now = Date.now();
+      for (const [id, session] of sessions) if (session.expires <= now) sessions.delete(id);
+      const id = randomBytes(32).toString("base64url");
+      sessions.set(id, { expires: now + SESSION_TTL_MS, userId: user.id, name: user.name, avatar: user.avatar });
+      return cookie(id, SESSION_TTL_MS / 1000, isHttps(req));
     },
     logout(req) {
       const id = sessionOf(req);
       if (id) sessions.delete(id);
       return cookie("", 0, isHttps(req));
     },
-    isSignedIn,
+    sessionUser,
     check(req, route) {
-      if (!route.public && !isSignedIn(req)) return { status: 401, error: "Not signed in." };
+      if (!route.public && !sessionUser(req)) return { status: 401, error: "Not signed in." };
       if (MUTATIONS.has(req.method) && !isJson(req)) return { status: 415, error: "Send JSON (content-type: application/json)." };
       return null;
     },
@@ -122,6 +146,20 @@ function cookie(value: string, maxAgeSeconds: number, secure: boolean): string {
 
 function isHttps(req: Request): boolean {
   return new URL(req.url).protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
+}
+
+/** Whether `address` is this machine's own: where a reverse proxy on it, like `tailscale serve`, connects from. */
+const isLoopback = (address: string) => address === "::1" || /^(::ffff:)?127\./i.test(address);
+
+/**
+ * The address a request came from, as the login lockout counts it. Behind a proxy on this machine every peer is
+ * loopback, so then it's the address the proxy put last in X-Forwarded-For (earlier entries are whatever the client
+ * sent, and a proxy that appends leaves them there). From any other peer the header is ignored, so nobody can name their own.
+ */
+export function clientAddress(req: Request, server: { requestIP(req: Request): { address: string } | null }): string {
+  const peer = server.requestIP(req)?.address ?? "unknown";
+  if (!isLoopback(peer)) return peer;
+  return req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || peer;
 }
 
 function isJson(req: Request): boolean {

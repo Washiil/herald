@@ -4,14 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { bus } from "../util/events.ts";
-import type { AdminEvent } from "./api.ts";
-import { createAuth } from "./auth.ts";
-import { createEventHub, type EventHub } from "./events.ts";
-import { type AdminServer, startAdmin } from "./server.ts";
+import { DAY_MS } from "../util/time.ts";
+import type { AdminEvent, SessionResponse } from "./api.ts";
+import { clientAddress, createAuth } from "./auth.ts";
+import { createEventHub } from "./events.ts";
+import { startAdmin } from "./server.ts";
 import { pickEncoding } from "./static.ts";
-import { fixtureHerald, TOKEN } from "./test-fixture.ts";
+import { COURTIER, fixtureHerald, MONARCH, startFixture, TOKEN } from "./test-fixture.ts";
 
 const JSON_HEADERS = { "content-type": "application/json" };
+/** What the token login says: the monarch, named as Herald's Discord cache knows them. */
+const MONARCH_SESSION: SessionResponse = { authenticated: true, user: { id: MONARCH, name: "queen", avatar: null, role: "monarch" } };
 
 // A built panel, with a secret beside it that must never be served.
 const dir = mkdtempSync(join(tmpdir(), "herald-admin-"));
@@ -31,7 +34,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 /** A Herald on an empty database: these tests reach who is in the court and the monarch, not the data routes (see routes.test.ts). */
 const { herald } = fixtureHerald();
 
-const running: (AdminServer | EventHub)[] = [];
+const running: { stop(): unknown }[] = [];
 afterEach(async () => {
   for (const r of running.splice(0)) await r.stop();
 });
@@ -53,13 +56,13 @@ test("the API needs a session: log in with the token, use the cookie, log out", 
 
   const res = await post("/api/login", { token: TOKEN });
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ authenticated: true });
+  expect(await res.json()).toEqual(MONARCH_SESSION);
   const setCookie = res.headers.get("set-cookie")!;
   expect(setCookie).toMatch(/^herald_admin=[\w-]{43}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=604800$/); // no Secure over http
   const cookie = setCookie.split(";")[0]!;
 
   const session = await call("/api/session", { headers: { cookie } });
-  expect([session.status, await session.json()]).toEqual([200, { authenticated: true }]);
+  expect([session.status, await session.json()]).toEqual([200, MONARCH_SESSION]);
 
   const out = await post("/api/logout", {}, cookie);
   expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
@@ -75,26 +78,104 @@ test("repeated failed logins from one address are refused for a while, even with
 });
 
 test("a lockout ends, and an address's failures are forgotten once it stays quiet for as long again", () => {
-  const auth = createAuth(TOKEN);
-  const req = new Request("http://admin/api/login");
+  const auth = createAuth({ token: TOKEN, roleOf: () => null });
   const t0 = Date.now();
   const at = (ms: number) => setSystemTime(new Date(t0 + ms));
   try {
     at(0);
-    for (let i = 0; i < 5; i++) expect(auth.login("guess", req, "ip")).toEqual({ ok: false });
-    expect(auth.login(TOKEN, req, "ip")).toEqual({ ok: false, retryAfterSeconds: 30 });
-    expect(auth.login(TOKEN, req, "other ip").ok).toBe(true);
+    for (let i = 0; i < 5; i++) expect(auth.login("guess", "ip")).toEqual({ ok: false });
+    expect(auth.login(TOKEN, "ip")).toEqual({ ok: false, retryAfterSeconds: 30 });
+    expect(auth.login(TOKEN, "other ip").ok).toBe(true);
 
     at(31_000); // the wait is over, but the failures still count: one more doubles the next wait
-    expect(auth.login("guess", req, "ip")).toEqual({ ok: false });
-    expect(auth.login(TOKEN, req, "ip")).toEqual({ ok: false, retryAfterSeconds: 60 });
+    expect(auth.login("guess", "ip")).toEqual({ ok: false });
+    expect(auth.login(TOKEN, "ip")).toEqual({ ok: false, retryAfterSeconds: 60 });
 
     at(31_000 + 2 * 60_000 + 1); // that wait, then as long again with no failures: forgotten
-    expect(auth.login("guess", req, "ip")).toEqual({ ok: false });
-    expect(auth.login(TOKEN, req, "ip").ok).toBe(true);
+    expect(auth.login("guess", "ip")).toEqual({ ok: false });
+    expect(auth.login(TOKEN, "ip").ok).toBe(true);
   } finally {
     setSystemTime();
   }
+});
+
+test("X-Forwarded-For names the client only when a proxy on this machine sent it, and its last entry is the proxy's", () => {
+  const from = (peer: string | null, forwarded?: string) =>
+    clientAddress(new Request("http://admin/api/login", { headers: forwarded ? { "x-forwarded-for": forwarded } : {} }), {
+      requestIP: () => (peer ? { address: peer } : null),
+    });
+  for (const loopback of ["127.0.0.1", "127.1.2.3", "::1", "::ffff:127.0.0.1"]) {
+    expect([loopback, from(loopback, "100.64.0.7")]).toEqual([loopback, "100.64.0.7"]); // tailscale serve
+  }
+  expect(from("127.0.0.1")).toBe("127.0.0.1"); // straight from this machine, with no proxy
+  expect(from("127.0.0.1", "1.2.3.4, 100.64.0.7")).toBe("100.64.0.7"); // the client's own entries come first, the proxy's last
+  for (const other of ["100.64.0.9", "192.168.1.5", "8.8.8.8", "fd7a:115c:a1e0::1"]) {
+    expect([other, from(other, "1.2.3.4")]).toEqual([other, other]); // nobody else can name their own address
+  }
+  expect(from(null, "1.2.3.4")).toBe("unknown");
+});
+
+test("behind a proxy on this machine, failed logins are counted per forwarded address, not for everyone", async () => {
+  const { call } = start();
+  const login = (token: string, forwardedFor: string) =>
+    call("/api/login", { method: "POST", headers: { ...JSON_HEADERS, "x-forwarded-for": forwardedFor }, body: JSON.stringify({ token }) });
+  for (let i = 0; i < 5; i++) expect((await login("guess", "100.64.0.1")).status).toBe(401);
+  expect((await login(TOKEN, "100.64.0.1")).status).toBe(429); // that client waits...
+  expect((await login(TOKEN, "100.64.0.2")).status).toBe(200); // ...and another doesn't
+});
+
+test("a session is for a user: it lasts a week, and their role is looked up on every request", () => {
+  let role: "monarch" | "courtier" | null = "courtier";
+  const auth = createAuth({ token: TOKEN, roleOf: () => role });
+  const sessionFor = (identity: { id: string; name: string; avatar: string | null }) => {
+    const base = new Request("http://admin/api/session");
+    const cookie = auth.signIn(identity, base).split(";")[0]!;
+    return new Request(base, { headers: { cookie } });
+  };
+  const una = { id: "u1", name: "Una", avatar: "https://cdn.example/u1.png" };
+  const req = sessionFor(una);
+  expect(auth.sessionUser(req)).toEqual({ ...una, role: "courtier" });
+  role = "monarch"; // appointed higher: no new login needed
+  expect(auth.sessionUser(req)?.role).toBe("monarch");
+  role = null; // dismissed
+  expect(auth.sessionUser(req)).toBeNull();
+  role = "courtier"; // appointed again: the dismissal ended the session for good
+  expect(auth.sessionUser(req)).toBeNull();
+  expect(auth.sessionUser(new Request("http://admin/api/session"))).toBeNull(); // no cookie, no session
+
+  const t0 = Date.now();
+  try {
+    const week = sessionFor(una);
+    setSystemTime(new Date(t0 + 7 * DAY_MS - 1000));
+    expect(auth.sessionUser(week)?.id).toBe("u1");
+    setSystemTime(new Date(t0 + 7 * DAY_MS + 1000));
+    expect(auth.sessionUser(week)).toBeNull();
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("the token logs in as the monarch", async () => {
+  const f = await startFixture();
+  running.push(f);
+  const session = await fetch(`${f.admin.url}/api/session`, { headers: { cookie: f.cookie } });
+  expect(await session.json()).toEqual(MONARCH_SESSION);
+});
+
+test("a courtier dismissed from the court is refused on their next request, and stays out when appointed again", async () => {
+  const f = await startFixture();
+  running.push(f);
+  const cookie = f.cookieFor(COURTIER);
+  const session = async () => {
+    const res = await fetch(`${f.admin.url}/api/session`, { headers: { cookie } });
+    return [res.status, await res.json()];
+  };
+  expect(await session()).toEqual([200, { authenticated: true, user: { id: COURTIER, name: COURTIER, avatar: null, role: "courtier" } }]);
+
+  expect((await f.call(`/api/users/${COURTIER}/court`, { method: "DELETE" })).status).toBe(200); // the monarch dismisses them
+  expect((await session())[0]).toBe(401);
+  f.store.addCourtier(COURTIER, "Colden"); // appointed again: their session was dropped, so it doesn't come back
+  expect((await session())[0]).toBe(401);
 });
 
 test("a port that's taken makes starting throw, and leaves nothing listening to the bus", () => {

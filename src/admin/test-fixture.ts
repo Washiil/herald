@@ -20,8 +20,10 @@ export interface Fixture {
   /** The fake client: emit Discord events on it. */
   client: any;
   admin: AdminServer;
-  /** The session cookie, for raw fetches. */
+  /** The monarch's session cookie (from logging in with the token), for raw fetches. */
   cookie: string;
+  /** A session cookie for `userId`, signed in as anyone is (what they may do is still looked up on every request). */
+  cookieFor(userId: string): string;
   /** Calls the API with the session cookie (and a JSON content-type). */
   call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<{ status: number; data: T }>;
   get<T>(path: string): Promise<T>;
@@ -61,6 +63,8 @@ export async function startFixture(opts: { dbPath?: string; claude?: Claude } = 
     body: JSON.stringify({ token: TOKEN }),
   });
   const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  const cookieFor = (userId: string) =>
+    admin.auth.signIn({ id: userId, name: userId, avatar: null }, new Request(admin.url)).split(";")[0]!;
 
   async function call<T>(path: string, init: { method?: string; body?: unknown } = {}) {
     const res = await fetch(admin.url + path, {
@@ -76,6 +80,7 @@ export async function startFixture(opts: { dbPath?: string; claude?: Claude } = 
     client,
     admin,
     cookie,
+    cookieFor,
     call,
     get: async <T>(path: string) => (await call<T>(path)).data,
     stop: async () => {
