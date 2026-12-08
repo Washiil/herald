@@ -1,0 +1,27 @@
+<script lang="ts">
+	import { describe } from "#lib/activity.ts";
+	import { ScrollArea } from "#lib/components/ui/scroll-area/index.js";
+	import { clock } from "#lib/format.ts";
+	import { live } from "#lib/live.svelte.ts";
+
+	/** Newest first. */
+	const events = $derived(live.activity.toReversed());
+</script>
+
+<ScrollArea class="h-96">
+	{#if events.length}
+		<ol class="space-y-1 pr-3 text-sm" aria-label="Recent activity">
+			{#each events as event (event.seq)}
+				{@const line = describe(event)}
+				<li class="flex gap-2">
+					<time class="shrink-0 text-xs text-muted-foreground tabular-nums" datetime={new Date(event.at).toISOString()}>{clock(event.at)}</time>
+					<a href={line.href} class={["truncate hover:underline", line.tone === "error" && "text-destructive", line.tone === "ok" && "text-emerald-600 dark:text-emerald-400"]}>
+						{line.text}
+					</a>
+				</li>
+			{/each}
+		</ol>
+	{:else}
+		<p class="py-16 text-center text-sm text-muted-foreground">Nothing yet. Activity shows up here as it happens.</p>
+	{/if}
+</ScrollArea>
