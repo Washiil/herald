@@ -90,6 +90,21 @@ test("a live update swaps the code; the new behaviour runs, and only one status 
   expect(store.getTask(id)).toMatchObject({ description: "tags anew", state: JSON.stringify({ seen: 1 }) });
 });
 
+test("state keys alone rerun the task's current code with them set, keeping its other progress", async () => {
+  const id = await newTask(`task.state.runs = (task.state.runs ?? 0) + 1; ${tagging("s")}`);
+  const { status, data } = await put(id, { state: { goal: 5 } });
+  expect([status, data.applied, data.rolledBack]).toEqual([200, "live", false]);
+  expect(JSON.parse(store.getTask(id)!.state)).toEqual({ runs: 2, goal: 5 });
+  expect(store.getTask(id)!.code).toContain('"s:"');
+  expect((await put(id, {})).status).toBe(400); // nothing to change
+
+  // A dormant task saves state for its next start, keeping its code and last error.
+  store.insertTask({ id: "tstat", description: "dormant", code: "1", commandId: null });
+  store.setTaskStatus("tstat", "active", "Error: it broke");
+  expect((await put("tstat", { state: { left: 2 } })).data.applied).toBe("saved");
+  expect(store.getTask("tstat")).toMatchObject({ code: "1", last_error: "Error: it broke", state: JSON.stringify({ left: 2 }) });
+});
+
 test("a setup that fails rolls back, and the old code keeps running", async () => {
   const id = await newTask(tagging("kept"));
   const { data } = await put(id, { code: `${tagging("broken")}\nthrow new Error("bad edit");` });

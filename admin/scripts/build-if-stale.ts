@@ -4,7 +4,8 @@
  * the panel imports Herald's API types only, never its modules.
  */
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
+import { brotliCompressSync, constants } from "node:zlib";
 
 const ADMIN = resolve(import.meta.dir, "..");
 const BUILD = join(ADMIN, "build");
@@ -35,6 +36,26 @@ function files(dir: string): string[] {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
 }
 
+/** Files worth compressing, and the smallest worth it: Herald sends the .br or .gz copy when the browser takes it. */
+const COMPRESSIBLE = new Set([".js", ".css", ".html", ".json", ".svg", ".txt", ".map"]);
+const MIN_COMPRESS_BYTES = 1024;
+/** Brotli at 9 compresses the whole build in about 1.5s; at 11 (the most) it took over 20s, on every changed build. */
+const BROTLI_QUALITY = 9;
+
+/** Writes a .gz and a .br copy beside each compressible file of the build, and says how long it took. */
+function precompress(): void {
+	const started = performance.now();
+	let count = 0;
+	for (const file of files(BUILD)) {
+		if (!COMPRESSIBLE.has(extname(file)) || statSync(file).size < MIN_COMPRESS_BYTES) continue;
+		const content = readFileSync(file);
+		writeFileSync(`${file}.gz`, Bun.gzipSync(content, { level: 9 }));
+		writeFileSync(`${file}.br`, brotliCompressSync(content, { params: { [constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY } }));
+		count++;
+	}
+	console.log(`Compressed ${count} files in ${((performance.now() - started) / 1000).toFixed(1)}s.`);
+}
+
 const force = process.argv.includes("--force");
 const built = existsSync(STAMP) ? statSync(STAMP).mtimeMs : 0;
 if (!force && built > Math.max(...SOURCES.map(newest))) process.exit(0);
@@ -57,4 +78,5 @@ const leaked = files(join(BUILD, "_app"))
 		return FORBIDDEN.filter((s) => code.includes(s)).map((s) => `${f}: ${s}`);
 	});
 if (leaked.length) fail(`The admin build contains Herald's runtime code:\n${leaked.join("\n")}`);
+precompress();
 writeFileSync(STAMP, new Date().toISOString());

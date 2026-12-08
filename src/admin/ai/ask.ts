@@ -36,7 +36,7 @@ Notes:
 }
 
 /** Answers `question`, keeping the last successful query's result as the table to show. */
-export async function askData({ herald, sql }: AdminServices, question: string): Promise<AskResponse> {
+export async function askData({ herald, sql }: AdminServices, question: string, signal?: AbortSignal): Promise<AskResponse> {
   const { store, monarchId, agent } = herald;
   const spend = meter(store);
   const queries: string[] = [];
@@ -78,6 +78,7 @@ export async function askData({ herald, sql }: AdminServices, question: string):
       messages: [{ role: "user", content: question }],
     },
     spend.onUsage,
+    signal,
   );
   // A chart is only kept if it plots columns the table actually has.
   const plots = (c: Chart, t: QueryResult) => [c.x, ...c.y].every((col) => t.columns.includes(col));

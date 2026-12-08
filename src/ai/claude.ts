@@ -50,14 +50,15 @@ export class Claude {
     return textOf(response);
   }
 
-  /** One call to this model (at this effort, unless `params` says otherwise), reporting its usage. Throws if Claude declines. */
-  async create(params: CreateParams, onUsage?: UsageCallback): Promise<Anthropic.Beta.BetaMessage> {
-    const response = await this.api.beta.messages.create({
-      ...FALLBACK,
-      model: this.model,
-      output_config: { effort: this.effort },
-      ...params,
-    });
+  /**
+   * One call to this model (at this effort, unless `params` says otherwise), reporting its usage. Throws if
+   * Claude declines. `signal` stops it (and its billing) if the caller gives up.
+   */
+  async create(params: CreateParams, onUsage?: UsageCallback, signal?: AbortSignal): Promise<Anthropic.Beta.BetaMessage> {
+    const response = await this.api.beta.messages.create(
+      { ...FALLBACK, model: this.model, output_config: { effort: this.effort }, ...params },
+      { signal },
+    );
     onUsage?.(response.model, response.usage);
     if (response.stop_reason === "refusal") {
       throw new Error(`Claude declined (${response.stop_details?.category ?? "unknown"})`);
@@ -69,8 +70,11 @@ export class Claude {
    * Lets Claude call `params.tools` until it's done or out of rounds, reporting every turn's usage (which is
    * why it iterates rather than calling runUntilDone()). Returns the last message, if any.
    */
-  async runTools(params: ToolRunParams, onUsage: UsageCallback): Promise<Anthropic.Beta.BetaMessage | undefined> {
-    const runner = this.api.beta.messages.toolRunner({ ...FALLBACK, model: this.model, output_config: { effort: this.effort }, ...params });
+  async runTools(params: ToolRunParams, onUsage: UsageCallback, signal?: AbortSignal): Promise<Anthropic.Beta.BetaMessage | undefined> {
+    const runner = this.api.beta.messages.toolRunner(
+      { ...FALLBACK, model: this.model, output_config: { effort: this.effort }, ...params },
+      { signal },
+    );
     let final: Anthropic.Beta.BetaMessage | undefined;
     for await (const message of runner) {
       onUsage(message.model, message.usage);

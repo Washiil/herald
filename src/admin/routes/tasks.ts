@@ -58,22 +58,29 @@ export const taskRoutes = [
   route({
     method: "PUT",
     path: "/api/tasks/:id",
-    body: z.object({
-      code: codeSchema,
-      description: z.string().trim().min(1).max(200).optional(),
-      state: z.record(z.string(), z.unknown()).optional(),
-    }),
+    // Code, state keys, or both: setting state alone reruns the task's current code with those keys set.
+    body: z
+      .object({
+        code: codeSchema.optional(),
+        description: z.string().trim().min(1).max(200).optional(),
+        state: z.record(z.string(), z.unknown()).optional(),
+      })
+      .refine((b) => b.code !== undefined || b.state !== undefined, "Send the code, state keys, or both."),
     run: async ({ herald, params, body }): Promise<TaskEditResponse | Response> => {
       const row = editable(herald, params.id!);
       if (row instanceof Response) return row;
-      const refused = codeRefusal(body.code);
+      const refused = body.code === undefined ? null : codeRefusal(body.code);
       if (refused) return refused;
-      const live = await applyLive(herald, row.id, body);
+      const code = body.code ?? row.code;
+      const live = await applyLive(herald, row.id, { ...body, code });
       if (live) return live;
       // Active but not running (e.g. in safe mode): saved as it is, it takes effect on the next start. Not while
       // tasks are being restored, though: the restore has already read this row and would start its old code.
       if (herald.tasks.restoring) return apiError("Herald is restoring tasks; try again in a moment.", 409);
-      herald.store.updateTask(row.id, { code: body.code, description: body.description ?? row.description });
+      // (Only new code or a new description is a change that clears the last error; new state isn't.)
+      if (body.code !== undefined || body.description !== undefined) {
+        herald.store.updateTask(row.id, { code, description: body.description ?? row.description });
+      }
       if (body.state) herald.store.saveTaskState(row.id, { ...JSON.parse(row.state), ...body.state });
       return { applied: "saved", rolledBack: false, result: null, running: false };
     },

@@ -212,9 +212,9 @@ export interface ValidateResponse {
   problems: CodeProblem[];
 }
 
-/** PUT /api/tasks/:id */
+/** PUT /api/tasks/:id: new code, state keys, or both (state alone reruns the current code with those keys set). */
 export interface TaskEditRequest {
-  code: string;
+  code?: string;
   description?: string;
   /** task.state keys to set before the new setup runs; the others keep their values. */
   state?: Record<string, unknown>;

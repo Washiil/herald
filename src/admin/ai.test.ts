@@ -2,7 +2,9 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Anthropic from "@anthropic-ai/sdk";
 import { CODE_DOCS, TASK_DOCS } from "../agent/index.ts";
+import { Claude } from "../ai/index.ts";
 import { bus } from "../util/events.ts";
 import { AI_TIMEOUT_SECONDS } from "./ai/shared.ts";
 import { refuseSql, SqlRunner } from "./ai/sql.ts";
@@ -282,4 +284,29 @@ test("the AI routes may run for minutes, past Bun's 10s idle timeout; the event 
   ]);
   expect(AI_TIMEOUT_SECONDS).toBeGreaterThan(60);
   expect(ROUTES.find((r) => r.path === "/api/events")!.timeout).toBe(0);
+});
+
+test("cancelling a request stops its Claude call", async () => {
+  // A Claude that never answers on its own, only when the request is aborted.
+  const fetch = (_url: unknown, init: { signal: AbortSignal }) =>
+    new Promise<Response>((_resolve, reject) =>
+      init.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))),
+    );
+  const slow = new Claude("claude-opus-5-5", "medium", new Anthropic({ apiKey: "test", maxRetries: 0, fetch: fetch as any }));
+  const controller = new AbortController();
+  const call = slow.create({ max_tokens: 10, messages: [{ role: "user", content: "hi" }] }, undefined, controller.signal);
+  setTimeout(() => controller.abort(), 10);
+  expect(
+    await call.then(
+      () => "answered",
+      (err: Error) => err.constructor.name,
+    ),
+  ).toBe("APIUserAbortError");
+  const run = slow.runTools({ max_tokens: 10, tools: [], messages: [{ role: "user", content: "hi" }] }, () => {}, AbortSignal.timeout(10));
+  expect(
+    await run.then(
+      () => "answered",
+      (err: Error) => err.constructor.name,
+    ),
+  ).toBe("APIUserAbortError");
 });

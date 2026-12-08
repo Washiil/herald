@@ -2,11 +2,13 @@ import { afterAll, afterEach, expect, setSystemTime, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { bus } from "../util/events.ts";
 import type { AdminEvent } from "./api.ts";
 import { createAuth } from "./auth.ts";
 import { createEventHub, type EventHub } from "./events.ts";
 import { type AdminServer, startAdmin } from "./server.ts";
+import { pickEncoding } from "./static.ts";
 
 const TOKEN = "a-long-enough-admin-token-for-tests";
 const JSON_HEADERS = { "content-type": "application/json" };
@@ -17,6 +19,12 @@ const build = join(dir, "build");
 mkdirSync(join(build, "_app"), { recursive: true });
 writeFileSync(join(build, "index.html"), "<!doctype html>panel");
 writeFileSync(join(build, "_app", "app.js"), "console.log('app')");
+// A hashed asset the build compressed, as build-if-stale.ts does.
+const ASSET = `console.log(${JSON.stringify("x".repeat(2000))});`;
+mkdirSync(join(build, "_app", "immutable"), { recursive: true });
+writeFileSync(join(build, "_app", "immutable", "start.abc123.js"), ASSET);
+writeFileSync(join(build, "_app", "immutable", "start.abc123.js.gz"), Bun.gzipSync(ASSET));
+writeFileSync(join(build, "_app", "immutable", "start.abc123.js.br"), brotliCompressSync(ASSET));
 writeFileSync(join(dir, "secret.txt"), "do not serve");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -131,6 +139,46 @@ test("the built panel is served, other paths get index.html, and nothing outside
   for (const path of ["/../secret.txt", "/..%2fsecret.txt", "/%2e%2e%2fsecret.txt", "/_app/..%2f..%2fsecret.txt", "/%E0%A4%A"]) {
     expect(await (await call(path)).text()).toBe("<!doctype html>panel");
   }
+});
+
+test("hashed assets are cached for good and sent precompressed when the browser takes it; index.html is checked each time", async () => {
+  const { admin } = start();
+  const get = (path: string, accept?: string) =>
+    fetch(admin.url + path, { headers: accept === undefined ? {} : { "accept-encoding": accept }, decompress: false });
+  const asset = "/_app/immutable/start.abc123.js";
+
+  const br = await get(asset, "gzip, deflate, br");
+  expect([br.headers.get("content-encoding"), br.headers.get("vary"), br.headers.get("cache-control")]).toEqual([
+    "br",
+    "accept-encoding",
+    "public, max-age=31536000, immutable",
+  ]);
+  expect(br.headers.get("content-type")).toContain("javascript");
+  expect(brotliDecompressSync(Buffer.from(await br.arrayBuffer())).toString()).toBe(ASSET);
+
+  const gz = await get(asset, "gzip");
+  expect(gz.headers.get("content-encoding")).toBe("gzip");
+  expect(Buffer.from(Bun.gunzipSync(new Uint8Array(await gz.arrayBuffer()))).toString()).toBe(ASSET);
+
+  for (const accept of ["identity", "", "br;q=0, gzip;q=0", "*;q=0"]) {
+    const plain = await get(asset, accept);
+    expect([accept, plain.headers.get("content-encoding"), await plain.text()]).toEqual([accept, null, ASSET]);
+  }
+  expect((await get(asset, "*")).headers.get("content-encoding")).toBe("br");
+
+  const index = await get("/tasks/t1", "gzip, br");
+  expect([index.headers.get("cache-control"), index.headers.get("content-encoding")]).toEqual(["no-cache", null]); // no copy of it here
+  expect((await get("/_app/immutable/missing.js")).headers.get("cache-control")).toBe("no-cache"); // the fallback, not an asset
+});
+
+test("the browser's Accept-Encoding picks the best copy there is", () => {
+  expect(pickEncoding("gzip, deflate, br", ["br", "gzip"])).toBe("br");
+  expect(pickEncoding("gzip, deflate, br", ["gzip"])).toBe("gzip");
+  expect(pickEncoding("gzip;q=1.0, br;q=0", ["br", "gzip"])).toBe("gzip");
+  expect(pickEncoding("deflate", ["br", "gzip"])).toBeNull();
+  expect(pickEncoding(null, ["br", "gzip"])).toBeNull();
+  expect(pickEncoding("*;q=0.5, br;q=0", ["br", "gzip"])).toBe("gzip");
+  expect(pickEncoding("br, gzip", [])).toBeNull();
 });
 
 test("without a build, the panel's pages say how to build it, until it's built", async () => {

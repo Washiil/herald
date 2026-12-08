@@ -50,12 +50,18 @@ function userTurn(req: CopilotRequest, code: string): string {
 }
 
 /** Asks Claude to change or explain `code`. A proposed change is checked like any code before it's saved, but not applied. */
-export async function copilot(herald: Herald, req: CopilotRequest, code: string): Promise<CopilotChange | CopilotExplanation> {
+export async function copilot(
+  herald: Herald,
+  req: CopilotRequest,
+  code: string,
+  signal?: AbortSignal,
+): Promise<CopilotChange | CopilotExplanation> {
   const spend = meter(herald.store);
   const reply = textOf(
     await herald.agent.claude.create(
       { max_tokens: MAX_TOKENS, system: systemPrompt(herald, req), messages: [{ role: "user", content: userTurn(req, code) }] },
       spend.onUsage,
+      signal,
     ),
   );
   if (req.mode === "explain") return { explanation: reply, ...spend.spent() };

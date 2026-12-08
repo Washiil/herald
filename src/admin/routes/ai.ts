@@ -15,7 +15,8 @@ export const aiRoutes = [
     path: "/api/ai/ask",
     timeout: AI_TIMEOUT_SECONDS,
     body: z.object({ question: instruction.min(1) }),
-    run: (services) => answering(() => askData(services, services.body.question)),
+    // The request's signal: if the panel cancels (or goes away), Claude stops too, and so does the bill.
+    run: (services) => answering(() => askData(services, services.body.question, services.req.signal)),
   }),
   route({
     method: "POST",
@@ -28,11 +29,11 @@ export const aiRoutes = [
       mode: z.enum(["change", "explain"]),
       code: codeSchema.optional(),
     }),
-    run: ({ herald, body }) => {
+    run: ({ herald, body, req }) => {
       if (body.mode === "change" && !body.instruction) return apiError("Say what to change.", 400);
       const code = codeFor(herald, body);
       if (code === null) return apiError(`No such ${body.kind}.`, 404);
-      return answering(() => copilot(herald, body, code));
+      return answering(() => copilot(herald, body, code, req.signal));
     },
   }),
   route({
@@ -40,10 +41,10 @@ export const aiRoutes = [
     path: "/api/ai/triage",
     timeout: AI_TIMEOUT_SECONDS,
     body: z.union([z.object({ commandId: z.number().int().positive() }), z.object({ taskId: z.string().min(1) })]),
-    run: ({ herald, hub, body }) => {
+    run: ({ herald, hub, body, req }) => {
       const gathered = "commandId" in body ? decreeEvidence(herald, body.commandId) : taskEvidence(herald, hub, body.taskId);
       if (gathered === null) return apiError("commandId" in body ? "No such decree." : "No such task.", 404);
-      return answering(() => triage(herald, gathered));
+      return answering(() => triage(herald, gathered, req.signal));
     },
   }),
 ];

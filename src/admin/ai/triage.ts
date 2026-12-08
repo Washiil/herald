@@ -65,12 +65,13 @@ export function taskEvidence(herald: Herald, hub: EventHub, taskId: string): str
 }
 
 /** Asks Claude what went wrong, given the evidence. */
-export async function triage(herald: Herald, gathered: string): Promise<TriageResponse> {
+export async function triage(herald: Herald, gathered: string, signal?: AbortSignal): Promise<TriageResponse> {
   const spend = meter(herald.store);
   const reply = textOf(
     await herald.agent.claude.create(
       { max_tokens: MAX_TOKENS, system: SYSTEM, messages: [{ role: "user", content: gathered }] },
       spend.onUsage,
+      signal,
     ),
   );
   const instruction = INSTRUCTION.exec(reply);
