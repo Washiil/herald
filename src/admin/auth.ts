@@ -3,7 +3,6 @@ import { DAY_MS } from "../util/time.ts";
 import type { SessionUser } from "./api.ts";
 
 const COOKIE = "herald_admin";
-const COOKIE_PATTERN = new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`);
 const SESSION_TTL_MS = 7 * DAY_MS;
 /** Failed logins one address may make before it has to wait. */
 const FREE_FAILURES = 5;
@@ -53,6 +52,8 @@ export interface Auth {
   signIn(user: Identity, req: Request): string;
   /** Ends the request's session; returns the Set-Cookie value that clears it. */
   logout(req: Request): string;
+  /** A user's role in the court right now, which is what a session is checked against: a login that has none must not start one. */
+  roleOf(userId: string): SessionUser["role"] | null;
   /** Who the request's session is, with the role they have now; null without a live session, or once they have no role (which ends it). */
   sessionUser(req: Request): SessionUser | null;
   /** Whether `req` may reach `route`, going by its access (or the default for its method): who is asking, or why not. */
@@ -83,7 +84,7 @@ export function createAuth({ token, roleOf }: AuthOptions): Auth {
   /** Address → its recent failed logins, oldest address first. */
   const failures = new Map<string, Failures>();
 
-  const sessionOf = (req: Request) => req.headers.get("cookie")?.match(COOKIE_PATTERN)?.[1] ?? null;
+  const sessionOf = (req: Request) => cookieOf(req, COOKIE);
 
   function sessionUser(req: Request): SessionUser | null {
     const id = sessionOf(req);
@@ -132,13 +133,14 @@ export function createAuth({ token, roleOf }: AuthOptions): Auth {
       for (const [id, session] of sessions) if (session.expires <= now) sessions.delete(id);
       const id = randomBytes(32).toString("base64url");
       sessions.set(id, { expires: now + SESSION_TTL_MS, userId: user.id, name: user.name, avatar: user.avatar });
-      return cookie(id, SESSION_TTL_MS / 1000, isHttps(req));
+      return sessionCookie(id, SESSION_TTL_MS / 1000, isHttps(req));
     },
     logout(req) {
       const id = sessionOf(req);
       if (id) sessions.delete(id);
-      return cookie("", 0, isHttps(req));
+      return sessionCookie("", 0, isHttps(req));
     },
+    roleOf,
     sessionUser,
     check(req, route) {
       const access = route.access ?? defaultAccess(route.method);
@@ -153,10 +155,30 @@ export function createAuth({ token, roleOf }: AuthOptions): Auth {
 
 const refuse = (status: Refusal["status"], error: string): Checked => ({ ok: false, status, error });
 
-/** The session cookie. Secure only over https: the panel is usually reached over plain http on Tailscale. */
-function cookie(value: string, maxAgeSeconds: number, secure: boolean): string {
-  return `${COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`;
+/** The value of the request's cookie called `name`, if it sent one. */
+export function cookieOf(req: Request, name: string): string | null {
+  for (const pair of (req.headers.get("cookie") ?? "").split(";")) {
+    const [key, ...value] = pair.trim().split("=");
+    if (key === name) return value.join("=") || null;
+  }
+  return null;
 }
+
+export interface CookieOptions {
+  maxAge: number;
+  sameSite: "Strict" | "Lax";
+  path: string;
+  secure: boolean;
+}
+
+/** A Set-Cookie value. Every cookie here is HttpOnly. */
+export function setCookie(name: string, value: string, { maxAge, sameSite, path, secure }: CookieOptions): string {
+  return `${name}=${value}; HttpOnly; SameSite=${sameSite}; Path=${path}; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
+}
+
+/** The session cookie. Secure only over https: the panel is usually reached over plain http on Tailscale. */
+const sessionCookie = (value: string, maxAge: number, secure: boolean) =>
+  setCookie(COOKIE, value, { maxAge, sameSite: "Strict", path: "/", secure });
 
 function isHttps(req: Request): boolean {
   return new URL(req.url).protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";

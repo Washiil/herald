@@ -4,8 +4,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import { Collection } from "discord.js";
 import { Claude } from "../ai/index.ts";
 import { Herald } from "../bot/herald.ts";
+import type { DiscordLogin } from "../config/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { bus, type EventType, type HeraldEvents } from "../util/events.ts";
+import type { Fetch } from "./oauth.ts";
 import { type AdminServer, startAdmin } from "./server.ts";
 
 export const TOKEN = "a-long-enough-admin-token-for-tests";
@@ -52,11 +54,24 @@ export function fixtureHerald(opts: { dbPath?: string; claude?: Claude } = {}) {
   return { store, client, herald };
 }
 
-/** `dbPath` for a file database (the AI's SQL process needs one); `claude` for a fake Claude. */
-export async function startFixture(opts: { dbPath?: string; claude?: Claude } = {}): Promise<Fixture> {
+/**
+ * `dbPath` for a file database (the AI's SQL process needs one); `claude` for a fake Claude; `discord` to turn Discord login
+ * on, and `fetchDiscord` to answer for Discord.
+ */
+export async function startFixture(
+  opts: { dbPath?: string; claude?: Claude; discord?: DiscordLogin; fetchDiscord?: Fetch } = {},
+): Promise<Fixture> {
   const dbPath = opts.dbPath ?? ":memory:";
   const { store, client, herald } = fixtureHerald({ dbPath, claude: opts.claude });
-  const admin = startAdmin(herald, { host: "127.0.0.1", port: 0, token: TOKEN, staticDir: "/nonexistent", dbPath });
+  const admin = startAdmin(herald, {
+    host: "127.0.0.1",
+    port: 0,
+    token: TOKEN,
+    staticDir: "/nonexistent",
+    dbPath,
+    discord: opts.discord,
+    fetchDiscord: opts.fetchDiscord,
+  });
   const login = await fetch(`${admin.url}/api/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },

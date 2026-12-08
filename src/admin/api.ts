@@ -41,6 +41,17 @@ export interface SessionResponse {
   user: SessionUser;
 }
 
+/** GET /api/auth/providers (needs no session): the ways to sign in besides the token. */
+export interface ProvidersResponse {
+  discord: boolean;
+}
+
+/**
+ * Why /login was sent back to, as its `?error=`, when signing in with Discord failed: it isn't set up, the login ran out
+ * or didn't start in this browser, the person declined, Discord failed, or they aren't in the court.
+ */
+export type LoginError = "discord-off" | "state" | "denied" | "discord" | "not-in-court";
+
 /** Whether Herald is up and connected (part of the overview). */
 export interface Health {
   /** Whether Herald is logged in to Discord. */

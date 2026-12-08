@@ -1,9 +1,15 @@
 import { z } from "zod";
 import type { Herald } from "../../bot/herald.ts";
-import type { SessionResponse, SessionUser } from "../api.ts";
-import { clientAddress, type Identity } from "../auth.ts";
-import { apiError, json, route } from "../registry.ts";
+import { DISCORD_CALLBACK_PATH } from "../../config/index.ts";
+import { errorMessage } from "../../util/errors.ts";
+import { logger } from "../../util/log.ts";
+import type { LoginError, ProvidersResponse, SessionResponse, SessionUser } from "../api.ts";
+import { clientAddress, cookieOf, type Identity, setCookie } from "../auth.ts";
+import { type DiscordOAuth, LOGIN_TTL_MS } from "../oauth.ts";
+import { apiError, json, redirect, route } from "../registry.ts";
 import { nameOf } from "../views.ts";
+
+const log = logger("admin");
 
 const signedIn = (user: SessionUser): SessionResponse => ({ authenticated: true, user });
 
@@ -14,7 +20,39 @@ const monarchIdentity = (herald: Herald): Identity => ({
   avatar: null,
 });
 
-/** Signing in and out of the panel. */
+const OAUTH_COOKIE = "herald_oauth";
+/** The Discord login's cookie goes to its routes and nowhere else. */
+const OAUTH_PATH = "/api/auth/discord";
+
+/**
+ * The cookie that ties a Discord login to the browser that began it. Lax, because Discord sends the browser back with a
+ * cross-site navigation, which Strict wouldn't get it on; always Secure, as the way back only works over https.
+ */
+const oauthCookie = (state: string, maxAge: number) =>
+  setCookie(OAUTH_COOKIE, state, { maxAge, sameSite: "Lax", path: OAUTH_PATH, secure: true });
+
+/** Back to the login page saying why, with the Discord login's cookie cleared: where every Discord login that fails ends up. */
+const loginFailed = (error: LoginError) => redirect(`/login?error=${error}`, [oauthCookie("", 0)]);
+
+/**
+ * Who `code` signs in as. The access token is revoked as soon as Discord has said whose it is, whether or not it did, so
+ * nothing later can leave it live; a revoke that fails is only logged. Null (logged) if Discord won't say.
+ */
+async function discordUser(oauth: DiscordOAuth, code: string, verifier: string): Promise<Identity | null> {
+  try {
+    const token = await oauth.exchange(code, verifier);
+    try {
+      return await oauth.me(token);
+    } finally {
+      await oauth.revoke(token).catch((err) => log.warn(`Couldn't revoke a Discord access token: ${errorMessage(err)}`));
+    }
+  } catch (err) {
+    log.warn(`Signing in with Discord failed: ${errorMessage(err)}`);
+    return null;
+  }
+}
+
+/** Signing in and out of the panel, with the token or with Discord. */
 export const sessionRoutes = [
   route({
     method: "POST",
@@ -40,4 +78,52 @@ export const sessionRoutes = [
   }),
   /** Lets the panel ask who it's signed in as (without a session, it's a 401 like every route). */
   route({ method: "GET", path: "/api/session", run: ({ user }) => signedIn(user!) }),
+  /** Which other ways to sign in there are, so the login page knows what to offer. */
+  route({
+    method: "GET",
+    path: "/api/auth/providers",
+    access: "public",
+    run: ({ oauth }): ProvidersResponse => ({ discord: !!oauth }),
+  }),
+  // The two Discord routes are reached by the browser itself (a link, then Discord's redirect), so they answer with
+  // redirects to the login page, not JSON.
+  route({
+    method: "GET",
+    path: OAUTH_PATH,
+    access: "public",
+    query: z.object({ next: z.string().optional() }),
+    run: ({ oauth, query }) => {
+      if (!oauth) return loginFailed("discord-off");
+      const { url, state } = oauth.begin(query.next);
+      return redirect(url, [oauthCookie(state, LOGIN_TTL_MS / 1000)]);
+    },
+  }),
+  route({
+    method: "GET",
+    path: DISCORD_CALLBACK_PATH,
+    access: "public",
+    query: z.object({ code: z.string().optional(), state: z.string().optional(), error: z.string().optional() }),
+    run: async ({ auth, oauth, req, query }) => {
+      if (!oauth) return loginFailed("discord-off");
+      // Taken whatever else is wrong with the request, so a state can't be tried twice.
+      const login = query.state ? oauth.take(query.state) : null;
+      if (!login || cookieOf(req, OAUTH_COOKIE) !== query.state) {
+        log.warn("A Discord login came back that this browser didn't begin, or that ran out");
+        return loginFailed("state");
+      }
+      if (query.error) {
+        log.warn(`Discord sent a login back with the error "${query.error.slice(0, 40)}"`);
+        return loginFailed(query.error === "access_denied" ? "denied" : "discord");
+      }
+      const user = query.code ? await discordUser(oauth, query.code, login.verifier) : null;
+      if (!user) return loginFailed("discord");
+      const role = auth.roleOf(user.id);
+      if (!role) {
+        log.warn(`${user.name} (${user.id}) tried to sign in with Discord, but isn't in the court`);
+        return loginFailed("not-in-court");
+      }
+      log.info(`${user.name} (${user.id}) signed in with Discord as the ${role}`);
+      return redirect(login.next, [auth.signIn(user, req), oauthCookie("", 0)]);
+    },
+  }),
 ];

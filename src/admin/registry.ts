@@ -7,6 +7,7 @@ import type { SqlRunner } from "./ai/sql.ts";
 import type { ApiError, SessionUser } from "./api.ts";
 import type { Access, Auth } from "./auth.ts";
 import type { EventHub } from "./events.ts";
+import type { DiscordOAuth } from "./oauth.ts";
 
 const log = logger("admin");
 
@@ -19,6 +20,8 @@ export interface AdminServices {
   hub: EventHub;
   /** Read-only SQL for the AI, in a child process. */
   sql: SqlRunner;
+  /** Signing in with Discord, when it's set up. */
+  oauth?: DiscordOAuth;
 }
 
 /** What a route's `run` gets: the services, the request, who is asking, its path params, and its validated body and query. */
@@ -94,6 +97,13 @@ export function apiError(
   headers: Record<string, string> = {},
 ): Response {
   return json({ error, ...extra } satisfies ApiError, status, headers);
+}
+
+/** A 302 to `to` (a page of this site, or Discord), setting these cookies. */
+export function redirect(to: string, cookies: string[] = []): Response {
+  const headers = new Headers({ location: to });
+  for (const cookie of cookies) headers.append("set-cookie", cookie);
+  return new Response(null, { status: 302, headers });
 }
 
 type Handler = (req: BunRequest, server: Server<undefined>) => Promise<Response>;

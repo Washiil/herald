@@ -1,10 +1,12 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Herald } from "../bot/herald.ts";
+import type { DiscordLogin } from "../config/index.ts";
 import { logger } from "../util/log.ts";
 import { SqlRunner } from "./ai/sql.ts";
 import { type Auth, createAuth } from "./auth.ts";
 import { createEventHub } from "./events.ts";
+import { createDiscordOAuth, type Fetch } from "./oauth.ts";
 import { apiError, buildRoutes } from "./registry.ts";
 import { ROUTES } from "./routes/index.ts";
 import { serveStatic } from "./static.ts";
@@ -21,6 +23,10 @@ export interface AdminOptions {
   staticDir: string;
   /** Herald's database file, which the AI's SQL reads through its own read-only connection. */
   dbPath: string;
+  /** Signing in with Discord (config.admin.discord); without it the token is the only way in. */
+  discord?: DiscordLogin;
+  /** `fetch` as Discord's API is reached with. Tests pass a fake. */
+  fetchDiscord?: Fetch;
 }
 
 export interface AdminServer {
@@ -32,7 +38,7 @@ export interface AdminServer {
 }
 
 /** Serves the admin API, and the built panel for every other path. */
-export function startAdmin(herald: Herald, { host, port, token, staticDir, dbPath }: AdminOptions): AdminServer {
+export function startAdmin(herald: Herald, { host, port, token, staticDir, dbPath, discord, fetchDiscord }: AdminOptions): AdminServer {
   const root = resolve(staticDir);
   const index = join(root, "index.html");
   if (!existsSync(index)) log.warn("Admin UI not built: run `bun run admin:build`");
@@ -41,13 +47,14 @@ export function startAdmin(herald: Herald, { host, port, token, staticDir, dbPat
   const sql = new SqlRunner(dbPath);
   // A user's role is asked on every request, so appointing or dismissing someone takes effect at once.
   const auth = createAuth({ token, roleOf: (userId) => herald.requesterFor(userId, userId)?.role ?? null });
+  const oauth = discord && createDiscordOAuth(discord, fetchDiscord);
   let server: Bun.Server<undefined>;
   try {
     server = Bun.serve({
       hostname: host,
       port,
       maxRequestBodySize: 1_000_000, // the largest body the panel sends is code, capped at 100 KB
-      routes: buildRoutes(ROUTES, { herald, auth, hub, sql }),
+      routes: buildRoutes(ROUTES, { herald, auth, hub, sql, oauth }),
       fetch: (req) => {
         const { pathname } = new URL(req.url);
         if (pathname === "/api" || pathname.startsWith("/api/")) return apiError("No such API route.", 404);
@@ -62,6 +69,10 @@ export function startAdmin(herald: Herald, { host, port, token, staticDir, dbPat
   }
   const url = `http://${host}:${server.port}`;
   log.info(`Admin panel on ${url}`);
+  if (discord) {
+    const { origin } = new URL(discord.redirectUri);
+    log.info(`Discord login on ${origin}; its redirect URI to register with Discord is ${discord.redirectUri}`);
+  }
   return {
     url,
     auth,

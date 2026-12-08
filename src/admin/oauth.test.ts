@@ -1,8 +1,10 @@
-import { expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { createHash } from "node:crypto";
-import type { DiscordLogin } from "../config/index.ts";
+import { type DiscordLogin, parseConfig } from "../config/index.ts";
+import { bus } from "../util/events.ts";
 import { createDiscordOAuth, DiscordError, type Fetch, LOGIN_TTL_MS, MAX_PENDING_LOGINS, safeNext } from "./oauth.ts";
-import { COURTIER, MONARCH } from "./test-fixture.ts";
+import { ROUTES } from "./routes/index.ts";
+import { COURTIER, MONARCH, startFixture } from "./test-fixture.ts";
 
 const CONFIG: DiscordLogin = {
   clientId: "223456789012345678",
@@ -18,9 +20,10 @@ interface DiscordUser {
   avatar: string | null;
 }
 
-// The monarch (named and with an avatar) and a courtier (with neither), as Discord knows them.
+// The monarch (named and with an avatar), a courtier (with neither) and a stranger, as Discord knows them.
 const QUEEN: DiscordUser = { id: MONARCH, username: "queen", global_name: "The Queen", avatar: "abc123" };
 const COLDEN: DiscordUser = { id: COURTIER, username: "colden_", global_name: null, avatar: null };
+const ZED: DiscordUser = { id: "300000000000000003", username: "zed", global_name: "Zed", avatar: null };
 
 /** One call Herald made to Discord. */
 interface Call {
@@ -240,4 +243,273 @@ test("a Discord that fails, hangs or babbles becomes a plain error that names th
   await expect(createDiscordOAuth(CONFIG, async () => new Response("Bad gateway", { status: 502 })).me("t")).rejects.toThrow(
     /^Discord answered \/users\/@me with 502$/,
   );
+});
+
+// --- through Herald's routes, with a fake Discord behind them ---
+
+const CALLBACK = "/api/auth/discord/callback";
+const OAUTH_COOKIE_CLEARED = "herald_oauth=; HttpOnly; SameSite=Lax; Path=/api/auth/discord; Max-Age=0; Secure";
+
+const running: { stop(): unknown }[] = [];
+afterEach(async () => {
+  for (const r of running.splice(0)) await r.stop();
+});
+
+/** The first part of a Set-Cookie value: the cookie as a browser sends it back. */
+const sent = (setCookie: string) => setCookie.split(";")[0]!;
+
+/** Herald with Discord login against a fake Discord that knows the monarch, a courtier and a stranger; `logs` is what Herald logs. */
+async function start() {
+  const discord = fakeDiscord(QUEEN, COLDEN, ZED);
+  const f = await startFixture({ discord: CONFIG, fetchDiscord: discord.fetch });
+  running.push(f);
+  const logs: string[] = [];
+  running.push({ stop: bus.on("log", (e) => void logs.push(e.text)) });
+
+  const call = (path: string, init: RequestInit = {}) => fetch(f.admin.url + path, { redirect: "manual", ...init });
+  /** A browser following the "Sign in with Discord" link: Herald's redirect to Discord, and the cookie it set. */
+  async function begin(next?: string) {
+    const res = await call(`/api/auth/discord${next === undefined ? "" : `?next=${encodeURIComponent(next)}`}`);
+    const authorizeUrl = res.headers.get("location")!;
+    const cookie = sent(res.headers.getSetCookie()[0] ?? "");
+    return { res, authorizeUrl, state: new URL(authorizeUrl).searchParams.get("state")!, cookie };
+  }
+  /** The browser coming back from Discord, where `userId` agreed: Herald's answer. It brings `headers`, by default its cookie. */
+  const comeBack = (
+    started: { authorizeUrl: string; cookie: string },
+    userId: string,
+    headers: Record<string, string> = { cookie: started.cookie },
+  ) => call(discord.approve(started.authorizeUrl, userId), { headers });
+  const session = async (cookie: string) => {
+    const res = await call("/api/session", { headers: { cookie } });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  return { f, discord, logs, call, begin, comeBack, session };
+}
+
+const failedWith = (res: Response) => [res.status, res.headers.get("location")];
+const loginError = (error: string) => [302, `/login?error=${error}`];
+
+test("the monarch signs in with Discord: sent there, back with a code, and signed in as who Discord says", async () => {
+  const { discord, logs, call, begin, comeBack, session } = await start();
+  const started = await begin("/tasks?x=1");
+  expect(started.res.status).toBe(302);
+  expect(started.res.headers.getSetCookie()).toEqual([
+    `herald_oauth=${started.state}; HttpOnly; SameSite=Lax; Path=/api/auth/discord; Max-Age=600; Secure`,
+  ]);
+  const params = new URL(started.authorizeUrl).searchParams;
+  expect(new URL(started.authorizeUrl).origin + new URL(started.authorizeUrl).pathname).toBe("https://discord.com/oauth2/authorize");
+  expect([params.get("client_id"), params.get("redirect_uri"), params.get("scope"), params.get("prompt")]).toEqual([
+    CONFIG.clientId,
+    CONFIG.redirectUri,
+    "identify guilds.members.read",
+    "none",
+  ]);
+  expect([params.get("response_type"), params.get("code_challenge_method")]).toEqual(["code", "S256"]);
+  expect(started.authorizeUrl).not.toContain(CONFIG.clientSecret);
+  expect(new URL(CONFIG.redirectUri).pathname.startsWith("/api/auth/discord")).toBe(true); // the cookie's path reaches the callback
+
+  // Behind `tailscale serve` the request says it was https: the session cookie is Secure.
+  const back = await comeBack(started, QUEEN.id, { cookie: started.cookie, "x-forwarded-proto": "https" });
+  expect(failedWith(back)).toEqual([302, "/tasks?x=1"]);
+  const [sessionCookie, cleared] = back.headers.getSetCookie();
+  expect(sessionCookie).toMatch(/^herald_admin=[\w-]{43}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=604800; Secure$/);
+  expect(cleared).toBe(OAUTH_COOKIE_CLEARED); // the login's cookie is done with
+  expect(back.headers.getSetCookie()).toHaveLength(2);
+
+  expect((await session(sent(sessionCookie!))).body).toEqual({
+    authenticated: true,
+    user: { id: MONARCH, name: "The Queen", avatar: `https://cdn.discordapp.com/avatars/${MONARCH}/abc123.png`, role: "monarch" },
+  });
+  const change = await call("/api/code/validate", {
+    method: "POST",
+    headers: { cookie: sent(sessionCookie!), "content-type": "application/json" },
+    body: JSON.stringify({ code: "return 1;" }),
+  });
+  expect(change.status).toBe(200); // the monarch may change things
+
+  // Discord was asked in order, the PKCE verifier matches the challenge it was given, and the token it gave was revoked at once.
+  expect(discord.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /oauth2/token", "GET /users/@me", "POST /oauth2/token/revoke"]);
+  expect(sha256(discord.calls[0]!.form.code_verifier!)).toBe(params.get("code_challenge")!);
+  const token = discord.calls[1]!.headers.get("authorization")!.replace("Bearer ", "");
+  expect(discord.revoked).toEqual([token]);
+  expect(logs.join("\n")).toContain("The Queen (100000000000000001) signed in with Discord as the monarch");
+  expect(logs.join("\n")).not.toMatch(/code-\d|token-\d|the-client-secret/); // none of what Discord gave or was given is logged
+});
+
+test("a courtier signs in with Discord, and may look but not change", async () => {
+  const { discord, call, begin, comeBack, session } = await start();
+  const back = await comeBack(await begin(), COLDEN.id);
+  expect(failedWith(back)).toEqual([302, "/"]);
+  const cookie = sent(back.headers.getSetCookie()[0]!);
+  expect((await session(cookie)).body).toEqual({
+    authenticated: true,
+    user: { id: COURTIER, name: "colden_", avatar: null, role: "courtier" },
+  });
+  expect((await call("/api/users", { headers: { cookie } })).status).toBe(200);
+  const change = await call("/api/code/validate", {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ code: "1" }),
+  });
+  expect(change.status).toBe(403);
+  expect(discord.revoked).toHaveLength(1);
+});
+
+test("a stranger is sent back to the login page without a session, and their token is revoked all the same", async () => {
+  const { discord, logs, begin, comeBack } = await start();
+  const back = await comeBack(await begin("/tasks"), ZED.id);
+  expect(failedWith(back)).toEqual(loginError("not-in-court"));
+  expect(back.headers.getSetCookie()).toEqual([OAUTH_COOKIE_CLEARED]); // no session
+  expect(discord.revoked).toHaveLength(1);
+  expect(logs.join("\n")).toContain("Zed (300000000000000003) tried to sign in with Discord, but isn't in the court");
+});
+
+test("a login not brought back by the browser that began it, or late or replayed, is refused before Discord is asked", async () => {
+  const { discord, call, begin, comeBack } = await start();
+  const refused = (res: Response) => {
+    expect(res.headers.getSetCookie()).toEqual([OAUTH_COOKIE_CLEARED]);
+    return failedWith(res);
+  };
+
+  // Another cookie, or none: the state must be the one in this browser's cookie. Either attempt uses the login up.
+  const mine = await begin();
+  expect(refused(await comeBack(mine, QUEEN.id, { cookie: "herald_oauth=another-browsers" }))).toEqual(loginError("state"));
+  expect(refused(await comeBack(mine, QUEEN.id))).toEqual(loginError("state")); // too late for the right cookie
+  const noCookie = await begin();
+  expect(refused(await comeBack(noCookie, QUEEN.id, {}))).toEqual(loginError("state"));
+
+  // Someone else's login can't be finished with this browser's cookie, and doesn't spoil theirs.
+  const [a, b] = [await begin(), await begin()];
+  expect(refused(await comeBack(a, QUEEN.id, { cookie: b.cookie }))).toEqual(loginError("state"));
+  expect(failedWith(await comeBack(b, QUEEN.id))).toEqual([302, "/"]);
+
+  // Never begun, or no state at all.
+  expect(refused(await call(`${CALLBACK}?code=x&state=never-begun`, { headers: { cookie: "herald_oauth=never-begun" } }))).toEqual(
+    loginError("state"),
+  );
+  expect(refused(await call(`${CALLBACK}?code=x`))).toEqual(loginError("state"));
+
+  // Ten minutes is too long.
+  const late = await begin();
+  const t0 = Date.now();
+  try {
+    setSystemTime(new Date(t0 + LOGIN_TTL_MS + 1000));
+    expect(refused(await comeBack(late, QUEEN.id))).toEqual(loginError("state"));
+  } finally {
+    setSystemTime();
+  }
+
+  // A login that went through can't be run again.
+  const once = await begin();
+  expect(failedWith(await comeBack(once, QUEEN.id))).toEqual([302, "/"]);
+  expect(refused(await comeBack(once, QUEEN.id))).toEqual(loginError("state"));
+
+  // Only the two good logins reached Discord's API.
+  expect(discord.calls.filter((c) => c.path === "/oauth2/token")).toHaveLength(2);
+});
+
+test("only a page of this site is gone back to after signing in", async () => {
+  const { begin, comeBack } = await start();
+  const after = async (next?: string) => (await comeBack(await begin(next), QUEEN.id)).headers.get("location");
+  expect(await after("/users/123456789012345678?tab=tasks#top")).toBe("/users/123456789012345678?tab=tasks#top");
+  expect(await after()).toBe("/");
+  for (const unsafe of [
+    "//evil.example",
+    "/\\evil.example",
+    "https://evil.example/",
+    "/a\\b",
+    "javascript:alert(1)",
+    "evil",
+    "/\t/evil.example",
+  ]) {
+    expect([unsafe, await after(unsafe)]).toEqual([unsafe, "/"]);
+  }
+});
+
+test("when Discord sends the login back with an error, Herald says why and asks Discord nothing", async () => {
+  const { discord, logs, call, begin } = await start();
+  const returnedWith = async (error: string) => {
+    const started = await begin();
+    return call(`${CALLBACK}?error=${error}&error_description=Whatever&state=${started.state}`, { headers: { cookie: started.cookie } });
+  };
+  const declined = await returnedWith("access_denied"); // they pressed Cancel
+  expect(failedWith(declined)).toEqual(loginError("denied"));
+  expect(declined.headers.getSetCookie()).toEqual([OAUTH_COOKIE_CLEARED]);
+  expect(failedWith(await returnedWith("invalid_scope"))).toEqual(loginError("discord"));
+  expect(discord.calls).toEqual([]);
+  expect(logs.join("\n")).toContain('Discord sent a login back with the error "invalid_scope"');
+});
+
+test("when Discord fails partway there is no session, and a token it gave is revoked; a failed revoke is only logged", async () => {
+  const noSession = (res: Response) => [...failedWith(res), res.headers.getSetCookie()];
+
+  // The exchange fails (and Discord's answer quotes the code): there's no token to revoke.
+  const exchange = await start();
+  exchange.discord.failing.token = 400;
+  expect(noSession(await exchange.comeBack(await exchange.begin(), QUEEN.id))).toEqual([
+    302,
+    "/login?error=discord",
+    [OAUTH_COOKIE_CLEARED],
+  ]);
+  expect(exchange.discord.revoked).toEqual([]);
+  expect(exchange.logs.join("\n")).toContain("Signing in with Discord failed: Discord answered /oauth2/token with 400 (invalid_grant)");
+
+  // Asking who they are fails: the token the exchange gave is revoked anyway.
+  const me = await start();
+  me.discord.failing.me = 500;
+  expect(noSession(await me.comeBack(await me.begin(), QUEEN.id))).toEqual([302, "/login?error=discord", [OAUTH_COOKIE_CLEARED]]);
+  expect(me.discord.revoked).toHaveLength(1);
+  expect(me.logs.join("\n")).toContain("Signing in with Discord failed: Discord answered /users/@me with 500");
+
+  // Revoking fails: they're signed in all the same, and it's logged.
+  const revoke = await start();
+  revoke.discord.failing.revoke = 500;
+  const back = await revoke.comeBack(await revoke.begin(), QUEEN.id);
+  expect(failedWith(back)).toEqual([302, "/"]);
+  expect(back.headers.getSetCookie()[0]).toMatch(/^herald_admin=/);
+  expect(revoke.logs.join("\n")).toContain("Couldn't revoke a Discord access token: Discord answered /oauth2/token/revoke with 500");
+
+  // Through all of that, none of what Discord gave or was given reached the log.
+  for (const { logs } of [exchange, me, revoke]) expect(logs.join("\n")).not.toMatch(/code-\d|token-\d|the-client-secret|Bad code/);
+});
+
+test("the login page can ask which ways in there are, with no session", async () => {
+  const { call } = await start();
+  const withDiscord = await call("/api/auth/providers");
+  expect([withDiscord.status, await withDiscord.json()]).toEqual([200, { discord: true }]);
+
+  const plain = await startFixture();
+  running.push(plain);
+  const without = await fetch(`${plain.admin.url}/api/auth/providers`);
+  expect([without.status, await without.json()]).toEqual([200, { discord: false }]);
+});
+
+test("without Discord login set up, its routes send people back to the login page instead of failing", async () => {
+  const f = await startFixture();
+  running.push(f);
+  for (const path of ["/api/auth/discord", "/api/auth/discord?next=/tasks", CALLBACK, `${CALLBACK}?code=x&state=y`]) {
+    const res = await fetch(f.admin.url + path, { redirect: "manual" });
+    expect([path, res.status, res.headers.get("location")]).toEqual([path, 302, "/login?error=discord-off"]);
+  }
+  expect((await f.call("/api/session")).status).toBe(200); // the token login is as it was
+});
+
+test("the redirect URI the config gives Discord is the path of a public route", () => {
+  const toml = [
+    'monarch_id = "123456789012345678"',
+    "[admin]",
+    "enabled = true",
+    'public_url = "https://herald.example.ts.net"',
+    "[admin.discord]",
+    `client_id = "${CONFIG.clientId}"`,
+  ].join("\n");
+  const { admin } = parseConfig(toml, { DISCORD_TOKEN: "t", HERALD_ADMIN_TOKEN: "a".repeat(24), DISCORD_CLIENT_SECRET: "s" });
+  if (!admin.enabled || !admin.discord) throw new Error("expected Discord login to be set up");
+
+  const path = new URL(admin.discord.redirectUri).pathname;
+  const callback = ROUTES.find((r) => r.method === "GET" && r.path === path);
+  expect(callback?.access).toBe("public"); // Discord's redirect carries no session
+  expect(path).toBe(CALLBACK);
+  expect(ROUTES.filter((r) => r.path.startsWith("/api/auth/")).every((r) => r.access === "public")).toBe(true);
 });

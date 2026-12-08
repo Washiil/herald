@@ -75,6 +75,7 @@ if (config.admin.enabled) {
       token: config.admin.token,
       staticDir: resolve(ROOT, "admin/build"),
       dbPath: config.dbPath,
+      discord: config.admin.discord,
     });
     stoppers.push(admin.stop);
   } catch (err) {
