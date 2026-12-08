@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
-import { followUpLines } from "./context.ts";
+import { followUpLines, requesterLines } from "./context.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COLDEN: Requester = { id: "c1", role: "courtier", name: "Colden" };
@@ -39,4 +39,12 @@ test("a courtier sees the code of their own decrees only", () => {
   const others = followUpLines(row, store, ZED).join("\n");
   expect(others).not.toContain("task.on");
   expect(others).toContain("only shown to the monarch and whoever gave it");
+});
+
+test("a courtier's context names the monarch; the monarch's doesn't repeat itself", () => {
+  const monarch = { id: "m", name: "Queen (@queen)" };
+  const courtier = requesterLines(COLDEN, monarch).join("\n");
+  expect(courtier).toContain("Requested by: Colden (id c1), a COURTIER");
+  expect(courtier).toContain("The monarch is Queen (@queen) (id m).");
+  expect(requesterLines(MONARCH, monarch)).toEqual(["Requested by: the monarch, Queen (id m)"]);
 });

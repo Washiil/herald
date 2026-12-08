@@ -68,6 +68,7 @@ export function handleDecree(herald: Herald, message: Message, command: string, 
         isBlocked: (id) => herald.isBlockedChannel(id),
         activeTasks: herald.tasks.list(ctx.guild?.id),
         requester,
+        monarch: { id: herald.monarchId, name: ctx.monarch ? `${ctx.monarch.displayName} (@${ctx.monarch.user.username})` : "the monarch" },
         repliedTo,
       });
       if (attachments.lines.length) context += `\nAttachments:\n${attachments.lines.join("\n")}`;

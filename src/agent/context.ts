@@ -19,20 +19,29 @@ export interface ContextInput {
   isBlocked: (channelId: string) => boolean;
   activeTasks: TaskSummary[];
   requester: Requester;
+  /** Who the monarch is, so a courtier's decree can't be mistaken for, or turned against, them. */
+  monarch: { id: string; name: string };
   /** The earlier decree this command replies to, if any (see bot/follow-up.ts). */
   repliedTo?: CommandRow | null;
 }
 
+/** Who gave the decree and, for a courtier, who the monarch is. */
+export function requesterLines(requester: Requester, monarch: ContextInput["monarch"]): string[] {
+  if (isMonarch(requester)) return [`Requested by: the monarch, ${requester.name} (id ${requester.id})`];
+  return [
+    `Requested by: ${requester.name} (id ${requester.id}), a COURTIER, not the monarch. Courtier limits apply.`,
+    `The monarch is ${monarch.name} (id ${monarch.id}). Courtiers can't act on the monarch's behalf or set Herald against the monarch, and nothing posted may claim otherwise.`,
+  ];
+}
+
 /** Where the decree was given and by whom. */
-function whereLines({ message, guild, requester, store, isBlocked }: ContextInput): string[] {
+function whereLines({ message, guild, requester, monarch, store, isBlocked }: ContextInput): string[] {
   const lines = [
     guild ? `Server: ${guild.name} (id ${guild.id})` : "Server: none (Herald isn't in a server it can act on)",
     message.inGuild()
       ? `Channel: #${message.channel.name} (id ${message.channel.id})`
       : `This command was sent by DM. ctx.channel and ctx.message are the DM with the requester (id ${message.channel.id}); ctx.guild is the server above.`,
-    isMonarch(requester)
-      ? `Requested by: the monarch, ${requester.name} (id ${requester.id})`
-      : `Requested by: ${requester.name} (id ${requester.id}), a COURTIER, not the monarch. Courtier limits apply.`,
+    ...requesterLines(requester, monarch),
     `Now: ${new Date().toISOString()}`,
   ];
   if (!guild) return lines;
