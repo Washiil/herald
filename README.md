@@ -26,7 +26,8 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 - **Orders**: saved, reusable commands. Anyone in the court makes one in plain English ("make an order called roll-call that pings everyone online"), and Claude writes and saves the code. After that, `@herald roll-call` runs the saved code directly with **no Claude call to plan it**, so it's instant and does the same thing every time. Words after the name are passed to it as `ctx.args`. A `summary` order is included: `summary` covers this channel for the last 3 hours, and `summary general 6` picks a channel and number of hours (max 48). It works from DMs too. Each order records who saved it: courtiers can change or delete only their own (`forget order joke`, `remove the joke order`, or in plain English), and **an order a courtier saved always runs with courtier limits, even when the monarch casts it**. When the monarch has Claude replace a courtier's order, it becomes the monarch's.
 - **The court**: the monarch can appoint courtiers (`add Z to the court`), stored by user ID. Courtiers can give decrees and make and cast orders, but only mild ones, and the bot itself enforces this, not just the instructions to Claude. While a courtier's decree, order or task runs, every Discord API call is checked against an allowlist. Allowed: reading, posting, replying, reacting, threads, DMs, **nicknames, timeouts and voice actions** (server mute, deafen, move, disconnect). A member edit gets through only if it changes nothing but those. Refused: kicks, bans, deletes, roles, channel or server edits, and **changing Herald or the monarch** (their nickname, timeout or voice). Courtiers can still post to, mention or DM the monarch. Courtiers also get a read-only kv store and no access to Herald's own tables, and they can cancel only their own tasks. Removing a courtier cancels their tasks.
 - **Blocked channels**: the monarch can block channels Herald must stay out of (`block #staff`). Herald ignores commands there, no event from them reaches any task or listener, and every Discord API call that touches them is refused, whoever is asking, the monarch included. Blocking a channel covers its threads, and blocking a category covers its channels. Channels listed under `channels.blocked_by_default` in `herald.toml` start out blocked, and the list lives in the database, so `unblock` sticks.
-- **Cost tracking**: every Claude call (decrees, plus `ctx.ai` calls made by decrees, tasks and orders) is logged with its token counts and an estimated cost. `cost` shows the totals and the most expensive items, and `history` shows each decree's cost.
+- **Cost tracking**: every Claude call (decrees, `ctx.ai` calls made by decrees, tasks and orders, and the admin panel's AI features) is logged with its token counts and an estimated cost. `cost` shows the totals and the most expensive items, and `history` shows each decree's cost.
+- **Admin panel** (optional): a web page served by Herald itself, for spend, users, the messages people send Herald, decrees, logs, and editing task and order code. See [Admin panel](#admin-panel).
 - **Quiet by design**: Herald never chats in the channel about its work. Your decree gets ⏳ while it runs, then ✅ on success or ❌ on failure, and failures are explained to you **by DM**. Anything a decree is *meant* to say in the channel (a summary, an answer, a heckle) is posted by the generated code itself.
 
 | Path | Role |
@@ -43,9 +44,10 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 | `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` (the help text and reserved order names come from that list) |
 | `src/orders/` | Order names and casting (`names.ts`), who may change or delete one (`access.ts`), plus the built-in `summary` order (`summary.ts`) |
 | `src/bot/` | The Discord side: shared state and lookups (`herald.ts`), message routing and the log of messages addressed to Herald (`router.ts`), the decree and order lifecycle (`decrees.ts`), which decree a reply follows up on (`follow-up.ts`), failure reports (`reports.ts`), DMs (`notify.ts`), boot-time task restore and inbound log pruning (`boot.ts`) and clean shutdown (`shutdown.ts`) |
+| `admin/` | The admin panel itself: a SvelteKit app in its own Bun workspace, built to `admin/build` and served by `src/admin/`. Pages in `src/routes/`; shared pieces in `src/lib/` (the API client `api.ts`, the query registry `queries.ts`, the live event stream `live.svelte.ts`, the page list `nav.ts`, the Monaco editor `monaco/`, and the table, editor and AI components in `components/`); `scripts/build-if-stale.ts` builds it when its sources change |
 | `src/admin/` | The admin panel's server (`server.ts`, only started when `admin.enabled`): sessions (`auth.ts`), the route registry (`registry.ts`) and one module of API routes per topic (`routes/`), the panel's own SQL (`queries.ts`) and the shapes rows are sent in (`views.ts`), checking code before it's saved (`code.ts`), the code editor's declarations of `ctx` and `task` (`editor/`), the AI features (`ai/`: asking the database through read-only SQL in a separate process, the code copilot and failure triage), the live event stream (`events.ts`), and the API types the panel imports (`api.ts`) |
 
-Each layer only imports the ones before it: `util` → `config` → `db` → `ai` → `discord`, `court` → `runtime` → `agent`, `orders`, `builtins` → `bot` → `admin` → `index.ts`. Configuration is loaded once in `index.ts` and passed down; no module reads settings or files when it's imported.
+Each layer only imports the ones before it: `util` → `config` → `db` → `ai` → `discord`, `court` → `runtime` → `agent`, `orders`, `builtins` → `bot` → `admin` → `index.ts`. Configuration is loaded once in `index.ts` and passed down; no module reads settings or files when it's imported. The `admin/` app runs in the browser and takes only types from Herald (`src/admin/api.ts`, as `$api`); its build fails if any of Herald's runtime code ends up in it.
 
 ### Where to add things
 
@@ -58,6 +60,8 @@ Each layer only imports the ones before it: `util` → `config` → `db` → `ai
 - **An attachment kind Claude can see**: add an entry to `READERS` in `src/discord/attachments.ts`.
 - **A schema change**: append a migration to `src/db/migrations.ts` (never edit a shipped one), update `src/db/schema.ts`, and add `Store` methods. Rows a fresh database should start with go in `Seeds` (`src/db/seeds.ts`), filled in by `index.ts`.
 - **A setting**: add it to `settingsSchema` in `src/config/schema.ts` and to `Config` in `src/config/index.ts`, then document it in `herald.example.toml`. Secrets belong in `.env`, not `herald.toml`.
+- **An admin API route**: add a `route({ method, path, body?, query?, run })` to the topic's module in `src/admin/routes/` (or a new module, spread into `ROUTES` in `src/admin/routes/index.ts`), with its request and response types in `src/admin/api.ts`. Every route needs a session and gets zod-checked input; SQL only the panel needs goes in `src/admin/queries.ts`, not `Store`.
+- **An admin page**: add a route under `admin/src/routes/(app)/` and an entry in `admin/src/lib/nav.ts` (the sidebar and ⌘K palette follow). Its queries go in `admin/src/lib/queries.ts`, under a key in `keys`; the live events that make them stale go in `INVALIDATES` in `admin/src/lib/live.svelte.ts`.
 
 ## Your own system prompt
 
@@ -134,12 +138,54 @@ Stopping Herald with Ctrl-C or `SIGTERM` pauses running tasks (their progress is
 
 With the admin panel off, Herald only makes outbound connections and needs no open port; turning it on opens `admin.port`. Allow DMs from server members (or from Herald) so failure reports reach you; they're also kept in `@herald history`.
 
+## Admin panel
+
+A web page for running Herald without typing everything into Discord. Herald serves it itself, on its own port, when it's turned on.
+
+To turn it on, set a token in `.env` and enable it in `herald.toml`:
+
+```sh
+echo "HERALD_ADMIN_TOKEN=$(openssl rand -hex 32)" >> .env
+```
+
+```toml
+[admin]
+enabled = true
+```
+
+Then open `http://<the machine's address>:8787` and log in with the token. A session lasts 7 days, in an HttpOnly cookie; after 5 wrong tokens an address has to wait, longer each time. `admin.host` defaults to `0.0.0.0`, which listens on every interface: on Tailscale that means your tailnet, but on a LAN or a machine with a public address it means everyone who can reach it. Set `admin.host` to the machine's Tailscale IP or `127.0.0.1` to narrow it.
+
+The pages:
+
+- **Overview**: spend today, in the last 7 days and in all; decrees today; active and failing tasks; Discord ping, uptime and memory; a 30-day spend chart; and live activity as it happens.
+- **Usage**: spend by day, model and user over a range of days (Herald's own days, in its time zone), and the priciest decrees and tasks (all time). A user's spend is their decrees plus their tasks' `ctx.ai` calls; anything else is the monarch's.
+- **Users**: everyone who has written to Herald or given it a decree, with their role, spend and tasks. A user's page has their messages and decrees as one timeline, their tasks and orders, and lets you add them to the court or remove them (which cancels their tasks).
+- **Inbox**: every DM and @mention Herald got, strangers' included, and what Herald made of it (ignored, built-in, order or decree), filtered and paged. Kept for `admin.inbox_retention_days` days.
+- **Decrees**: each decree's text, outcome, cost, the code it ran, the tasks it started and the message that gave it. A failed one has "Why did this fail?".
+- **Tasks**: active, dormant and recently ended tasks, with restart and cancel. A task's page edits its code and `task.state` in Monaco, with type hints for `ctx` and `task`, Herald's checks as you type, and a warning if the task changed elsewhere (say, Claude updated it) while you were editing. Saving swaps the code in live; if the new setup fails, the task keeps its previous code.
+- **Orders**: the saved orders, each editable the same way.
+- **Ask**: questions about Herald's data in plain English ("who spent the most this week?"), answered with a table and sometimes a chart.
+- **Logs**: a live tail of Herald's log. **Settings**: blocked channels.
+
+The AI features (Ask, the code copilot on task and order pages, and failure triage) use Herald's own Claude connection, model and effort, and their spend is recorded as source `admin`, shown under each answer and in Usage. Cancelling one stops the Claude call.
+
+What keeps the panel in bounds:
+
+- The AI's SQL runs in a separate process whose environment holds only the time zone (none of Herald's secrets, no `.env`), on a read-only connection to the database, one SELECT at a time, with a 5-second timeout and capped results. A query that runs too long has its process killed, so it can't freeze Herald or hold the database.
+- Nothing the AI suggests is applied on its own: the copilot's code goes into the editor, and you save it.
+- Code saved from the panel passes the same code blocklist as every decree, task and order. A courtier's task still runs as that courtier, and a courtier's order keeps courtier limits (and the courtier can still change or delete it).
+- Logins are checked against the token in constant time and failed ones are throttled per address. The session cookie is `SameSite=Strict`, and changes need a JSON request, which a cross-site form can't send.
+
+`bun start` builds the panel first, but only when something it's built from changed since the last build (`admin/src`, `admin/static`, the panel's `package.json`, `vite.config.ts`, `tsconfig.json` and `components.json`, `src/admin/api.ts` or `bun.lock`), so a normal start costs nothing. If the build fails, Herald starts anyway and the panel's pages say it isn't built. `bun run admin:build` rebuilds it on demand. To work on the panel itself, run Herald with the panel enabled and `bun run dev:admin`: Vite serves the pages on port 5173 (on `0.0.0.0`) with hot reload, sending API calls to Herald at `http://127.0.0.1:8787`, or at `HERALD_ADMIN_URL` if set (say, when `admin.host` is the Tailscale IP). The panel's API is covered by `bun test`, against a real server and database.
+
 ## Development
 
 ```sh
-bun run check       # typecheck, Biome lint and format check, then every test
-bun test            # just the tests: sandbox, db, tasks, court guard, orders, attachments, built-ins, routing, config
-bun run format      # apply Biome formatting and safe lint fixes
+bun run check       # typecheck, Biome lint and format check, every test, then svelte-check on the admin panel
+bun test            # just the tests: sandbox, db, tasks, court guard, orders, attachments, built-ins, routing, config, admin API and panel helpers
+bun run format      # apply Biome formatting and safe lint fixes (src/ only; the panel uses svelte-check)
+bun run admin:build # build the admin panel now (bun start only rebuilds it when its sources changed)
+bun run dev:admin   # the admin panel's Vite dev server, with hot reload
 ```
 
 ## Risks you accept by running this
@@ -151,4 +197,8 @@ bun run format      # apply Biome formatting and safe lint fixes
 - The blocked-channel guard is the same kind of in-process check: it covers discord.js's REST calls and gateway events, but discord.js still caches the messages it receives from those channels, and generated code determined to get around it (through that cache or an existing webhook) could. Treat it as keeping Herald out of a channel, not as a security boundary.
 - Code blocklist: before any decree, task or order runs, its code is checked against a list of patterns (`src/court/code-guard.ts`): the bot token, Herald's secret names, `process`, `globalThis`, `Bun`, `require`, `import()`, `eval`, `Function` and `.constructor`. It applies to everyone, the monarch included, and catches Claude being talked into leaking the token. Deliberately obfuscated code can still get past a pattern, so it narrows the risk rather than removing it.
 - Prompt injection: when Herald reads other people's messages (for example to summarize them), their text could try to steer it. The system prompt treats that text as data, and `ctx.ai` has no tools, but stay alert.
+- The admin panel can change live code: whoever has `HERALD_ADMIN_TOKEN` can rewrite any task or order, run it as the monarch, and read everything Herald has stored. Guard the token like the bot token, and rotate it (restarting Herald) if it leaks.
+- With `admin.host` left at `0.0.0.0`, the panel answers on every network the machine is on. It has no TLS of its own: reach it over Tailscale, or put it behind something that adds HTTPS, rather than exposing it to the internet.
+- The admin panel runs inside the bot process, so generated code that freezes Herald freezes the panel too. Safe mode (`HERALD_SAFE_MODE=1`) still starts the panel, with tasks not restored, so you can fix the task there.
+- The panel's AI features (Ask, the copilot, triage) cost money like decrees do, billed as `admin` spend, and Ask may run several queries and Claude calls per question.
 - Generated code stuck in a loop freezes the whole process; the time limit can't interrupt it. If a task freezes Herald while being restored at boot, Herald notes which one, and on the next start it skips that task, marks it errored and DMs you. A task that freezes Herald later, from an event or timer, freezes it again after every restart: start with `HERALD_SAFE_MODE=1`, then `@herald stop <id>`.
