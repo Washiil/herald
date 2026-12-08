@@ -25,6 +25,7 @@ const SPEND_BATCH_MS = 2000;
  */
 const INVALIDATES: Record<EventType, { topics: Topic[]; slow?: true; adds?: Topic }> = {
 	message: { topics: ["inbox", "users"], adds: "inbox" },
+	dm: { topics: ["users"] },
 	"command.start": { topics: ["decrees", "overview"], adds: "decrees" },
 	"command.end": { topics: ["decrees", "overview", "users", "orders"] }, // a decree may have saved an order
 	usage: { topics: ["usage", "users", "overview"], slow: true },

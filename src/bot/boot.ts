@@ -23,16 +23,16 @@ export async function onReady(herald: Herald, client: Client<true>, { safeMode }
 }
 
 /**
- * Forgets inbound messages older than `days`, now and then once a day; returns the function that stops
+ * Forgets logged messages (to Herald and its DMs) older than `days`, now and then once a day; returns the function that stops
  * the daily pruning. The timer never keeps Herald running.
  */
 export function keepInboxPruned(store: Store, days: number): () => void {
   const prune = () => {
     try {
-      const pruned = store.pruneInbound(Date.now() - days * DAY_MS);
-      if (pruned) log.info(`Pruned ${pruned} inbound message(s) older than ${days} day(s).`);
+      const pruned = store.pruneMessages(Date.now() - days * DAY_MS);
+      if (pruned) log.info(`Pruned ${pruned} logged message(s) older than ${days} day(s).`);
     } catch (err) {
-      log.error(`Could not prune inbound messages: ${errorMessage(err)}`);
+      log.error(`Could not prune logged messages: ${errorMessage(err)}`);
     }
   };
   prune();

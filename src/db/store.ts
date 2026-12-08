@@ -11,6 +11,8 @@ import type {
   InboundQuery,
   InboundRow,
   OrderRow,
+  OutboundDmInput,
+  OutboundDmRow,
   TaskRow,
   TaskStatus,
   UsageInput,
@@ -351,9 +353,29 @@ export class Store {
       q.limit,
     );
   }
-  /** Forgets messages logged before `beforeMs`; returns how many. */
-  pruneInbound(beforeMs: number): number {
-    return this.run("DELETE FROM inbound_messages WHERE at < ?", beforeMs).changes;
+  /** Forgets messages, to Herald and from it, logged before `beforeMs`; returns how many. */
+  pruneMessages(beforeMs: number): number {
+    return (
+      this.run("DELETE FROM inbound_messages WHERE at < ?", beforeMs).changes +
+      this.run("DELETE FROM outbound_dms WHERE at < ?", beforeMs).changes
+    );
+  }
+
+  // --- outbound DMs ---
+  /** Logs a DM Herald sent; returns its row id. */
+  logOutboundDm(m: OutboundDmInput): number {
+    return this.one<{ id: number }>(
+      "INSERT INTO outbound_dms (at, user_id, channel_id, text, files) VALUES (?, ?, ?, ?, ?) RETURNING id",
+      m.at,
+      m.userId,
+      m.channelId,
+      m.text,
+      m.files,
+    )!.id;
+  }
+  /** The last `limit` DMs Herald sent `userId`, newest first. */
+  outboundDms(userId: string, limit: number): OutboundDmRow[] {
+    return this.all<OutboundDmRow>("SELECT * FROM outbound_dms WHERE user_id = ? ORDER BY id DESC LIMIT ?", userId, limit);
   }
 
   /** Names of tables created by generated code (the `x_` namespace). */

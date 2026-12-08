@@ -4,6 +4,7 @@ import { startAdmin } from "./admin/server.ts";
 import { readMonarchPrompt, systemPrompt } from "./agent/index.ts";
 import { Claude } from "./ai/index.ts";
 import { keepInboxPruned, onReady } from "./bot/boot.ts";
+import { recordOutboundDm } from "./bot/dm-log.ts";
 import { Herald } from "./bot/herald.ts";
 import { onMessage } from "./bot/router.ts";
 import { exitOnSignals, type Stopper, shutdown } from "./bot/shutdown.ts";
@@ -56,6 +57,7 @@ installChannelBlockGuard(client, isBlockedChannel);
 installListenerGuard();
 
 client.on(Events.MessageCreate, (message) => onMessage(herald, message));
+client.on(Events.MessageCreate, (message) => recordOutboundDm(herald, message));
 client.once(Events.ClientReady, (c) => onReady(herald, c, { safeMode: config.safeMode }));
 
 // Generated code can leave stray promises or throw from callbacks; log it instead of dying.

@@ -114,8 +114,37 @@ test("inbound messages are listed newest first by any mix of filters, and pruned
   expect(ats({ before: 3, limit: 10 })).toEqual([200, 100]); // ids, in the order they were logged
   expect(store.inbound({ handledAs: "decree", limit: 1 })[0]).toMatchObject({ guild_id: "g1", command_id: 7, is_dm: 0 });
 
-  expect(store.pruneInbound(250)).toBe(2);
+  expect(store.pruneMessages(250)).toBe(2);
   expect(ats({ limit: 10 })).toEqual([300]);
+});
+
+test("Herald's DMs are listed per recipient, newest first, and pruned by age with the inbox", () => {
+  const store = new Store(openDb(":memory:"));
+  const dm = { channelId: "c", text: "hi", files: 0 };
+  store.logOutboundDm({ ...dm, at: 100, userId: "x" });
+  store.logOutboundDm({ ...dm, at: 200, userId: "x", files: 1 });
+  store.logOutboundDm({ ...dm, at: 300, userId: "y" });
+  store.logInbound({
+    at: 100,
+    userId: "x",
+    userName: "n",
+    guildId: null,
+    channelId: "c",
+    isDm: true,
+    text: "yo",
+    handledAs: "ignored",
+    commandId: null,
+  });
+
+  expect(store.outboundDms("x", 10).map((m) => [m.at, m.files])).toEqual([
+    [200, 1],
+    [100, 0],
+  ]);
+  expect(store.outboundDms("x", 1)).toHaveLength(1);
+
+  expect(store.pruneMessages(250)).toBe(3); // two DMs and the inbound message
+  expect(store.outboundDms("x", 10)).toEqual([]);
+  expect(store.outboundDms("y", 10)).toHaveLength(1);
 });
 
 test("recorded usage is announced on the event bus", () => {

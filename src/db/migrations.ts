@@ -141,6 +141,19 @@ const MIGRATIONS: Migration[] = [
   DROP INDEX inbound_user;
   CREATE INDEX inbound_user ON inbound_messages (user_id, id);
   `,
+  // Every DM Herald sends, whatever sent it (a reply, a notice, a task's code), so a user's timeline shows both sides. Pruned with the inbox.
+  `
+  CREATE TABLE outbound_dms (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    at         INTEGER NOT NULL,
+    user_id    TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    files      INTEGER NOT NULL
+  );
+  CREATE INDEX outbound_dms_at ON outbound_dms (at);
+  CREATE INDEX outbound_dms_user ON outbound_dms (user_id, id);
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

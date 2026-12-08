@@ -14,6 +14,7 @@ export const CORE_TABLES = [
   "blocked_channels",
   "herald_state",
   "inbound_messages",
+  "outbound_dms",
 ] as const;
 
 export interface TaskRow {
@@ -114,6 +115,27 @@ export interface InboundRow {
   text: string;
   handled_as: HandledAs;
   command_id: number | null;
+}
+
+/** A DM Herald sent, as logged. */
+export interface OutboundDmInput {
+  at: number;
+  /** Who it went to. */
+  userId: string;
+  channelId: string;
+  /** Its text, or its embeds' when it had none. */
+  text: string;
+  /** How many files it carried. */
+  files: number;
+}
+
+export interface OutboundDmRow {
+  id: number;
+  at: number;
+  user_id: string;
+  channel_id: string;
+  text: string;
+  files: number;
 }
 
 /** Which logged messages to list, newest first. */

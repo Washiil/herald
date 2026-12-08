@@ -3,7 +3,7 @@ import { RingBuffer } from "../util/ring-buffer.ts";
 import type { AdminEvent } from "./api.ts";
 
 /** The bus events the panel shows. */
-const STREAMED: EventType[] = ["message", "command.start", "command.end", "usage", "task.run", "task.status", "log"];
+const STREAMED: EventType[] = ["message", "dm", "command.start", "command.end", "usage", "task.run", "task.status", "log"];
 const EVENT_HISTORY = 500;
 const LOG_HISTORY = 1000;
 /** A comment line this often keeps proxies and browsers from dropping a quiet stream. */

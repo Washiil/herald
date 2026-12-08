@@ -18,6 +18,8 @@ export interface HeraldEvents {
     handledAs: "ignored" | "builtin" | "order" | "decree";
     commandId: number | null;
   };
+  /** Herald sent someone a DM; `id` is its outbound log row. */
+  dm: { id: number; at: number; userId: string; userName: string | null; channelId: string; text: string; files: number };
   /** A decree or order cast began; `id` is its command row. */
   "command.start": { id: number; channelId: string; text: string; userId: string; messageId: string; guildId: string | null };
   /** A decree or order cast ended, with what it reported and how long it took. */
