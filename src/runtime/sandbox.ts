@@ -51,6 +51,66 @@ export function compile(code: string) {
   return new AsyncFunction(...PARAMS, code);
 }
 
+/** Where code doesn't parse: the engine's message, and the 1-based line and column within `code` when they can be found. */
+export interface SyntaxProblem {
+  message: string;
+  line?: number;
+  column?: number;
+}
+
+/** The same function `compile` builds, as source, so a parser can point into it: `code` starts on line 2. */
+const wrapped = (code: string) => `async function generated(${PARAMS.join(", ")}) {\n${code}\n}`;
+/**
+ * Only ever parses: `macro: false` stops it running macros. Without it, code that closes the wrapper early
+ * and imports something `with { type: "macro" }` would be executed by the transpiler itself, past every guard.
+ */
+const transpiler = new Bun.Transpiler({ loader: "js", macro: false } as unknown as Bun.TranspilerOptions);
+
+/** What the transpiler says when code reaches a macro import: it parsed as more than the one function. */
+const MACROS_DISABLED = "Macros are disabled";
+const OUTSIDE_FUNCTION = "The code closes its function early: task and order code is one function body, so it can't import anything.";
+
+/**
+ * Why `code` doesn't parse, or null if it does. Nothing is run or kept. The engine's SyntaxError has
+ * the clearer message but no position, so Bun's transpiler, given the same function, finds where.
+ */
+export function syntaxProblem(code: string): SyntaxProblem | null {
+  try {
+    new AsyncFunction(...PARAMS, code);
+    return null;
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
+    const found = transpilerError(code);
+    if (found?.message === MACROS_DISABLED) return { message: OUTSIDE_FUNCTION };
+    return { message: err.message, ...positionIn(code, found?.position) };
+  }
+}
+
+interface BuildMessage {
+  message: string;
+  position?: { line: number; column: number } | null;
+}
+
+/** The transpiler's first complaint about the wrapped code, if any. */
+function transpilerError(code: string): BuildMessage | null {
+  try {
+    transpiler.transformSync(wrapped(code));
+    return null;
+  } catch (err) {
+    // A BuildMessage carries its position; several come wrapped in an AggregateError.
+    return ((err as { errors?: unknown[] }).errors?.[0] ?? err) as BuildMessage;
+  }
+}
+
+/** A position in the wrapped code, as a 1-based line (and column) in `code`. */
+function positionIn(code: string, position: BuildMessage["position"]): { line?: number; column?: number } {
+  if (!position) return {};
+  const codeLine = position.line - 1;
+  // An error at the wrapper's closing brace (code that ends too soon) is shown on the code's last line, without a column.
+  const line = Math.min(Math.max(codeLine, 1), code.split("\n").length);
+  return line === codeLine ? { line, column: position.column } : { line };
+}
+
 /** Runs generated code, capturing its return value, console output and any error. */
 export async function runCode(code: string, bindings: RunBindings, opts: { timeoutMs?: number; logs?: string[] } = {}): Promise<RunResult> {
   const started = performance.now();

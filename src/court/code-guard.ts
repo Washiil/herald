@@ -89,12 +89,12 @@ export function blankStrings(code: string): string {
   return out.join("");
 }
 
-/** The first blocked pattern in `code` and what it would reach, or null if there's none. */
-export function blockedCode(code: string): { found: string; what: string } | null {
+/** The first blocked pattern in `code`, what it would reach and where it starts, or null if there's none. */
+export function blockedCode(code: string): { found: string; what: string; index: number } | null {
   const bare = blankStrings(code);
   for (const rule of BLOCKED_CODE) {
     const match = (rule.inText ? code : bare).match(rule.pattern);
-    if (match) return { found: match[0], what: rule.what };
+    if (match) return { found: match[0], what: rule.what, index: match.index! };
   }
   return null;
 }
