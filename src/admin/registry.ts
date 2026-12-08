@@ -4,8 +4,8 @@ import type { Herald } from "../bot/herald.ts";
 import { errorMessage } from "../util/errors.ts";
 import { logger } from "../util/log.ts";
 import type { SqlRunner } from "./ai/sql.ts";
-import type { ApiError } from "./api.ts";
-import type { Auth } from "./auth.ts";
+import type { ApiError, SessionUser } from "./api.ts";
+import type { Access, Auth } from "./auth.ts";
 import type { EventHub } from "./events.ts";
 
 const log = logger("admin");
@@ -21,10 +21,12 @@ export interface AdminServices {
   sql: SqlRunner;
 }
 
-/** What a route's `run` gets: the services, the request, its path params, and its validated body and query. */
+/** What a route's `run` gets: the services, the request, who is asking, its path params, and its validated body and query. */
 export interface RouteContext<Body, Query> extends AdminServices {
   req: BunRequest;
   server: Server<undefined>;
+  /** Who is asking: the session's user, or null on a public route. */
+  user: SessionUser | null;
   params: Record<string, string>;
   body: Body;
   query: Query;
@@ -39,8 +41,11 @@ export interface ApiRoute<Body = undefined, Query = undefined> {
   body?: z.ZodType<Body>;
   /** Validates the query string (each parameter as a string, see `param`), likewise. */
   query?: z.ZodType<Query>;
-  /** Reachable without a session. Only login is. */
-  public?: boolean;
+  /**
+   * Who may call it: "public" (no session; only login), "court" (the monarch or any courtier) or "monarch". Left out, a
+   * read is "court" and anything that changes something is "monarch", so a new mutation is closed to courtiers until it opts out.
+   */
+  access?: Access;
   /** Seconds the request may sit idle before Bun drops it (its default is 10): longer for slow work, 0 for never (a stream). */
   timeout?: number;
   /** Returns a Response, sent as is, or anything else, sent as JSON. Throwing sends a 500 with the error's message. */
@@ -114,13 +119,14 @@ export function buildRoutes(routes: ApiRoute<any, any>[], services: AdminService
 
 function handler(r: ApiRoute<any, any>, services: AdminServices): Handler {
   return async (req, server) => {
-    const refusal = services.auth.check(req, r);
-    if (refusal) return apiError(refusal.error, refusal.status);
+    const checked = services.auth.check(req, r);
+    if (!checked.ok) return apiError(checked.error, checked.status);
     if (r.timeout !== undefined) server.timeout(req, r.timeout);
     try {
       const inputs = await readInputs(r, req);
       if (!inputs.ok) return inputs.response;
-      const result = await r.run({ ...services, req, server, params: req.params, body: inputs.value.body, query: inputs.value.query });
+      const { body, query } = inputs.value;
+      const result = await r.run({ ...services, req, server, user: checked.user, params: req.params, body, query });
       return result instanceof Response ? result : json(result);
     } catch (err) {
       log.error(`${r.method} ${r.path} failed`, err);

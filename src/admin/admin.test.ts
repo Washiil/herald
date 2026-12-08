@@ -8,6 +8,8 @@ import { DAY_MS } from "../util/time.ts";
 import type { AdminEvent, SessionResponse } from "./api.ts";
 import { clientAddress, createAuth } from "./auth.ts";
 import { createEventHub } from "./events.ts";
+import type { ApiRoute } from "./registry.ts";
+import { ROUTES } from "./routes/index.ts";
 import { startAdmin } from "./server.ts";
 import { pickEncoding } from "./static.ts";
 import { COURTIER, fixtureHerald, MONARCH, startFixture, TOKEN } from "./test-fixture.ts";
@@ -160,6 +162,49 @@ test("the token logs in as the monarch", async () => {
   running.push(f);
   const session = await fetch(`${f.admin.url}/api/session`, { headers: { cookie: f.cookie } });
   expect(await session.json()).toEqual(MONARCH_SESSION);
+  const change = await f.call("/api/code/validate", { method: "POST", body: { code: "return 1;" } }); // only the monarch may POST
+  expect(change.status).toBe(200);
+});
+
+test("a courtier may read everything and change nothing, but sign out, on every route there is", async () => {
+  const f = await startFixture();
+  running.push(f);
+  /** The status a route answers `userId`'s session with: path parameters filled in with a placeholder, and an empty JSON body. */
+  async function statusOf(r: ApiRoute<any, any>, userId: string): Promise<number> {
+    const hangUp = new AbortController(); // the event stream never ends: hang up once its headers are in
+    try {
+      const res = await fetch(f.admin.url + r.path.replace(/:\w+/g, "x"), {
+        method: r.method,
+        headers: { cookie: f.cookieFor(userId), ...JSON_HEADERS },
+        body: r.method === "GET" ? undefined : "{}",
+        signal: hangUp.signal,
+      });
+      return res.status;
+    } finally {
+      hangUp.abort();
+    }
+  }
+
+  const routes = ROUTES.filter((r) => r.access !== "public"); // login needs no session
+  expect(routes.length).toBeGreaterThan(20);
+  for (const r of routes) {
+    const label = `${r.method} ${r.path}`;
+    const [courtier, monarch] = [await statusOf(r, COURTIER), await statusOf(r, MONARCH)];
+    const reads = r.method === "GET" || r.access === "court";
+    expect([label, courtier === 403]).toEqual([label, !reads]); // refused exactly where something changes, unless the route opts out
+    expect([label, monarch === 401 || monarch === 403]).toEqual([label, false]); // the monarch is never refused
+    if (reads) expect([label, courtier]).toEqual([label, monarch]); // where the courtier isn't refused they get what the monarch gets
+    if (r.method === "GET" && !r.path.includes(":")) expect([label, courtier]).toEqual([label, 200]);
+  }
+  const logout = ROUTES.find((r) => r.path === "/api/logout")!;
+  expect(await statusOf(logout, COURTIER)).toBe(200);
+
+  const refused = await fetch(`${f.admin.url}/api/code/validate`, {
+    method: "POST",
+    headers: { cookie: f.cookieFor(COURTIER), ...JSON_HEADERS },
+    body: JSON.stringify({ code: "return 1;" }),
+  });
+  expect([refused.status, await refused.json()]).toEqual([403, { error: "Only the monarch may do that." }]);
 });
 
 test("a courtier dismissed from the court is refused on their next request, and stays out when appointed again", async () => {

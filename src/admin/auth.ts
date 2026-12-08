@@ -20,14 +20,23 @@ const MUTATIONS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export type LoginResult = { ok: true } | { ok: false; retryAfterSeconds?: number };
 
+/** Who may call a route: anyone ("public"), any court member ("court": the monarch or a courtier) or the monarch alone. */
+export type Access = "public" | "court" | "monarch";
+
+/** What a route needs when it doesn't say: reading is for the court, and changing anything is the monarch's alone. */
+const defaultAccess = (method: string): Access => (MUTATIONS.has(method) ? "monarch" : "court");
+
 /** Who a session is for. Their role isn't part of it: it's looked up on every request. */
 export type Identity = Omit<SessionUser, "role">;
 
 /** Why a request may not reach a route. */
 export interface Refusal {
-  status: 401 | 415;
+  status: 401 | 403 | 415;
   error: string;
 }
+
+/** What `check` decides: who is asking (null on a public route) if the request may reach the route, else why not. */
+export type Checked = { ok: true; user: SessionUser | null } | ({ ok: false } & Refusal);
 
 export interface AuthOptions {
   /** HERALD_ADMIN_TOKEN, the token login's password. It lives in createAuth's closure and nowhere else. */
@@ -46,8 +55,8 @@ export interface Auth {
   logout(req: Request): string;
   /** Who the request's session is, with the role they have now; null without a live session, or once they have no role (which ends it). */
   sessionUser(req: Request): SessionUser | null;
-  /** Why `req` may not reach a route (public ones need no session), or null if it may. */
-  check(req: Request, route: { public?: boolean }): Refusal | null;
+  /** Whether `req` may reach `route`, going by its access (or the default for its method): who is asking, or why not. */
+  check(req: Request, route: { method: string; access?: Access }): Checked;
 }
 
 interface Session {
@@ -132,12 +141,17 @@ export function createAuth({ token, roleOf }: AuthOptions): Auth {
     },
     sessionUser,
     check(req, route) {
-      if (!route.public && !sessionUser(req)) return { status: 401, error: "Not signed in." };
-      if (MUTATIONS.has(req.method) && !isJson(req)) return { status: 415, error: "Send JSON (content-type: application/json)." };
-      return null;
+      const access = route.access ?? defaultAccess(route.method);
+      const user = access === "public" ? null : sessionUser(req);
+      if (access !== "public" && !user) return refuse(401, "Not signed in.");
+      if (access === "monarch" && user?.role !== "monarch") return refuse(403, "Only the monarch may do that.");
+      if (MUTATIONS.has(req.method) && !isJson(req)) return refuse(415, "Send JSON (content-type: application/json).");
+      return { ok: true, user };
     },
   };
 }
+
+const refuse = (status: Refusal["status"], error: string): Checked => ({ ok: false, status, error });
 
 /** The session cookie. Secure only over https: the panel is usually reached over plain http on Tailscale. */
 function cookie(value: string, maxAgeSeconds: number, secure: boolean): string {

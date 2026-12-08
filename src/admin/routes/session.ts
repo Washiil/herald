@@ -19,7 +19,7 @@ export const sessionRoutes = [
   route({
     method: "POST",
     path: "/api/login",
-    public: true,
+    access: "public",
     body: z.object({ token: z.string() }),
     run: ({ auth, herald, req, server, body }) => {
       const result = auth.login(body.token, clientAddress(req, server));
@@ -35,8 +35,9 @@ export const sessionRoutes = [
   route({
     method: "POST",
     path: "/api/logout",
+    access: "court", // anyone signed in may sign out, though it's a POST
     run: ({ auth, req }) => json({ ok: true }, 200, { "set-cookie": auth.logout(req) }),
   }),
   /** Lets the panel ask who it's signed in as (without a session, it's a 401 like every route). */
-  route({ method: "GET", path: "/api/session", run: ({ auth, req }) => signedIn(auth.sessionUser(req)!) }),
+  route({ method: "GET", path: "/api/session", run: ({ user }) => signedIn(user!) }),
 ];
