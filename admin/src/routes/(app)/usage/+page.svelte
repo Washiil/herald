@@ -97,7 +97,11 @@
 			<Card.Content>
 				<ol class="grid gap-1 text-sm">
 					{#each u?.topCommands ?? [] as c (c.id)}
-						<li class="flex gap-2"><EntityLink kind="decree" id={c.id} /><span class="truncate">{c.text}</span><span class="ml-auto tabular-nums">{usd(c.cost)}</span></li>
+						<li class="flex items-start gap-2">
+							<span class="shrink-0"><EntityLink kind="decree" id={c.id} /></span>
+							<span class="line-clamp-3 min-w-0 flex-1 wrap-anywhere" title={c.text}>{c.text}</span>
+							<span class="shrink-0 tabular-nums">{usd(c.cost)}</span>
+						</li>
 					{:else}
 						<li class="text-muted-foreground">{u ? "No decrees have cost anything yet." : "Loading…"}</li>
 					{/each}
@@ -109,7 +113,11 @@
 			<Card.Content>
 				<ol class="grid gap-1 text-sm">
 					{#each u?.topTasks ?? [] as t (t.id)}
-						<li class="flex gap-2"><EntityLink kind="task" id={t.id} /><span class="truncate">{t.description}</span><span class="ml-auto tabular-nums">{usd(t.cost)} · {count(t.calls)} calls</span></li>
+						<li class="flex items-start gap-2">
+							<span class="shrink-0"><EntityLink kind="task" id={t.id} /></span>
+							<span class="line-clamp-3 min-w-0 flex-1 wrap-anywhere" title={t.description}>{t.description}</span>
+							<span class="shrink-0 text-right tabular-nums">{usd(t.cost)}<br /><span class="text-muted-foreground">{count(t.calls)} calls</span></span>
+						</li>
 					{:else}
 						<li class="text-muted-foreground">{u ? "No task has called Claude yet." : "Loading…"}</li>
 					{/each}
