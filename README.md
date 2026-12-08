@@ -44,8 +44,8 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 | `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` (the help text and reserved order names come from that list) |
 | `src/orders/` | Order names and casting (`names.ts`), who may change or delete one (`access.ts`), plus the built-in `summary` order (`summary.ts`) |
 | `src/bot/` | The Discord side: shared state and lookups (`herald.ts`), message routing and the log of messages addressed to Herald (`router.ts`), the decree and order lifecycle (`decrees.ts`), which decree a reply follows up on (`follow-up.ts`), failure reports (`reports.ts`), DMs (`notify.ts`), boot-time task restore and inbound log pruning (`boot.ts`) and clean shutdown (`shutdown.ts`) |
-| `admin/` | The admin panel itself: a SvelteKit app in its own Bun workspace, built to `admin/build` and served by `src/admin/`. Pages in `src/routes/`; shared pieces in `src/lib/` (the API client `api.ts`, the query registry `queries.ts`, the live event stream `live.svelte.ts`, the page list `nav.ts`, the Monaco editor `monaco/`, and the table, editor and AI components in `components/`); `scripts/build-if-stale.ts` builds it when its sources change |
-| `src/admin/` | The admin panel's server (`server.ts`, only started when `admin.enabled`): sessions (`auth.ts`), the route registry (`registry.ts`) and one module of API routes per topic (`routes/`), the panel's own SQL (`queries.ts`) and the shapes rows are sent in (`views.ts`), checking code before it's saved (`code.ts`), the code editor's declarations of `ctx` and `task` (`editor/`), the AI features (`ai/`: asking the database through read-only SQL in a separate process, the code copilot and failure triage), the live event stream (`events.ts`), and the API types the panel imports (`api.ts`) |
+| `admin/` | The admin panel itself: a SvelteKit app in its own Bun workspace, built to `admin/build` and served by `src/admin/`. Pages in `src/routes/`; shared pieces in `src/lib/` (the API client `api.ts`, the query registry `queries.ts`, the live event stream `live.svelte.ts`, who's signed in `session.ts`, the page list `nav.ts`, the Monaco editor `monaco/`, and the table, editor and AI components in `components/`); `scripts/build-if-stale.ts` builds it when its sources change |
+| `src/admin/` | The admin panel's server (`server.ts`, only started when `admin.enabled`): sessions and who may call what (`auth.ts`), signing in with Discord (`oauth.ts`), the route registry (`registry.ts`) and one module of API routes per topic (`routes/`), the panel's own SQL (`queries.ts`) and the shapes rows are sent in (`views.ts`), checking code before it's saved (`code.ts`), the code editor's declarations of `ctx` and `task` (`editor/`), the AI features (`ai/`: asking the database through read-only SQL in a separate process, the code copilot and failure triage), the live event stream (`events.ts`), and the API types the panel imports (`api.ts`) |
 
 Each layer only imports the ones before it: `util` → `config` → `db` → `ai` → `discord`, `court` → `runtime` → `agent`, `orders`, `builtins` → `bot` → `admin` → `index.ts`. Configuration is loaded once in `index.ts` and passed down; no module reads settings or files when it's imported. The `admin/` app runs in the browser and takes only types from Herald (`src/admin/api.ts`, as `$api`); its build fails if any of Herald's runtime code ends up in it.
 
@@ -60,8 +60,8 @@ Each layer only imports the ones before it: `util` → `config` → `db` → `ai
 - **An attachment kind Claude can see**: add an entry to `READERS` in `src/discord/attachments.ts`.
 - **A schema change**: append a migration to `src/db/migrations.ts` (never edit a shipped one), update `src/db/schema.ts`, and add `Store` methods. Rows a fresh database should start with go in `Seeds` (`src/db/seeds.ts`), filled in by `index.ts`.
 - **A setting**: add it to `settingsSchema` in `src/config/schema.ts` and to `Config` in `src/config/index.ts`, then document it in `herald.example.toml`. Secrets belong in `.env`, not `herald.toml`.
-- **An admin API route**: add a `route({ method, path, body?, query?, run })` to the topic's module in `src/admin/routes/` (or a new module, spread into `ROUTES` in `src/admin/routes/index.ts`), with its request and response types in `src/admin/api.ts`. Every route needs a session and gets zod-checked input; SQL only the panel needs goes in `src/admin/queries.ts`, not `Store`.
-- **An admin page**: add a route under `admin/src/routes/(app)/` and an entry in `admin/src/lib/nav.ts` (the sidebar and ⌘K palette follow). Its queries go in `admin/src/lib/queries.ts`, under a key in `keys`; the live events that make them stale go in `INVALIDATES` in `admin/src/lib/live.svelte.ts`.
+- **An admin API route**: add a `route({ method, path, body?, query?, run })` to the topic's module in `src/admin/routes/` (or a new module, spread into `ROUTES` in `src/admin/routes/index.ts`), with its request and response types in `src/admin/api.ts`. Every route gets zod-checked input and, unless it says `access: "public"`, needs a session. `access` is `"public"`, `"court"` (the monarch or a courtier) or `"monarch"`; left out, a read is open to the court and anything that changes something is the monarch's alone, so a new mutation is closed to courtiers until it opts out. SQL only the panel needs goes in `src/admin/queries.ts`, not `Store`.
+- **An admin page**: add a route under `admin/src/routes/(app)/` and an entry in `admin/src/lib/nav.ts` (the sidebar and ⌘K palette follow; `monarchOnly: true` keeps a courtier's panel from showing it). Anything on a page that changes something goes inside `<MonarchOnly>` (`components/monarch-only.svelte`), so a courtier isn't offered it. Its queries go in `admin/src/lib/queries.ts`, under a key in `keys`; the live events that make them stale go in `INVALIDATES` in `admin/src/lib/live.svelte.ts`.
 
 ## Your own system prompt
 
@@ -131,6 +131,11 @@ Settings in `herald.toml` (see `herald.example.toml` for a commented copy):
 | `admin.host` | `0.0.0.0` | Address the admin panel listens on. `0.0.0.0` listens on every interface (Tailscale, LAN, and the internet if the machine is exposed); set it to the machine's Tailscale IP or `127.0.0.1` to narrow it. |
 | `admin.port` | `8787` | Port the admin panel listens on |
 | `admin.inbox_retention_days` | `30` | Days to keep the log of DMs and @mentions sent to Herald, and of the DMs it sends (applies even with the panel off) |
+| `admin.public_url` | *(unset)* | The panel's public address: an https origin with no path, such as the one `tailscale serve` gives it (`https://herald.your-tailnet.ts.net`). Discord sends people back to it after they sign in |
+| `admin.discord.client_id` | *(unset)* | Your Discord application's client id. Turns on "Sign in with Discord" (see [the admin panel](#signing-in-with-discord-and-https)) |
+| `admin.discord.scopes` | `["identify"]` | What Discord asks people to allow when they sign in. Only `identify` is used, so it has to stay in the list; anything more just lengthens the consent screen |
+
+Signing in with Discord needs `admin.public_url`, `admin.discord.client_id` and `DISCORD_CLIENT_SECRET` (in `.env`, never in `herald.toml`) together: with the panel on and only some of them set, Herald lists what's missing and doesn't start.
 
 `HERALD_CONFIG` in the environment points Herald at a different settings file.
 
@@ -153,7 +158,7 @@ echo "HERALD_ADMIN_TOKEN=$(openssl rand -hex 32)" >> .env
 enabled = true
 ```
 
-Then open `http://<the machine's address>:8787` and log in with the token. A session lasts 7 days, in an HttpOnly cookie; after 5 wrong tokens an address has to wait, longer each time. `admin.host` defaults to `0.0.0.0`, which listens on every interface: on Tailscale that means your tailnet, but on a LAN or a machine with a public address it means everyone who can reach it. Set `admin.host` to the machine's Tailscale IP or `127.0.0.1` to narrow it.
+Then open `http://<the machine's address>:8787` and log in with the token, which makes you the monarch. To let the court sign in with Discord too, and to serve the panel over HTTPS, see [Signing in with Discord, and HTTPS](#signing-in-with-discord-and-https). A session lasts 7 days, in an HttpOnly cookie; after 5 wrong tokens an address has to wait, longer each time. `admin.host` defaults to `0.0.0.0`, which listens on every interface: on Tailscale that means your tailnet, but on a LAN or a machine with a public address it means everyone who can reach it. Set `admin.host` to the machine's Tailscale IP or `127.0.0.1` to narrow it.
 
 The pages:
 
@@ -164,10 +169,48 @@ The pages:
 - **Decrees**: each decree's text, outcome, cost, the code it ran, the tasks it started and the message that gave it. A failed one has "Why did this fail?".
 - **Tasks**: active, dormant and recently ended tasks, with restart and cancel. A task's page edits its code and `task.state` in Monaco, with type hints for `ctx` and `task`, Herald's checks as you type, and a warning if the task changed elsewhere (say, Claude updated it) while you were editing. Saving swaps the code in live; if the new setup fails, the task keeps its previous code.
 - **Orders**: the saved orders, each editable the same way.
-- **Ask**: questions about Herald's data in plain English ("who spent the most this week?"), answered with a table and sometimes a chart.
+- **Ask**: questions about Herald's data in plain English ("who spent the most this week?"), answered with a table and sometimes a chart. The monarch only.
 - **Logs**: a live tail of Herald's log. **Settings**: blocked channels.
 
-The AI features (Ask, the code copilot on task and order pages, and failure triage) use Herald's own Claude connection, model and effort, and their spend is recorded as source `admin`, shown under each answer and in Usage. Cancelling one stops the Claude call.
+The AI features (Ask, the code copilot on task and order pages, and failure triage) use Herald's own Claude connection, model and effort, and their spend is recorded as source `admin`, shown under each answer and in Usage. Cancelling one stops the Claude call. They are the monarch's alone.
+
+### Signing in with Discord, and HTTPS
+
+The token is one way in. With Discord login on, you and the court can sign in with your Discord accounts too:
+
+- **The monarch** signs in with Discord and gets the whole panel, as with the token. The token login stays as the way in when Discord is down, and counts as the monarch.
+- **Courtiers** get a read-only panel: every page opens, and everything that changes something is hidden (Ask, saving code, restarting or cancelling tasks, blocking channels, appointing or removing courtiers), with a "Read-only" badge in the header. Herald refuses those requests from a courtier as well (403), so the hiding is a courtesy and the refusal is the protection. A courtier can read everything the panel shows, the inbox, logs and everyone's code included.
+- **Anyone else** is sent back to the login page, told their account isn't in the court.
+- Roles are looked up on every request: removing someone from the court ends their session at once, and closes their live stream at its next heartbeat (within 15 seconds).
+
+To set it up:
+
+1. In the [Discord developer portal](https://discord.com/developers/applications), open your application and go to *OAuth2*. Copy the **Client ID**, reset and copy the **Client Secret**, and under *Redirects* add `<public_url>/api/auth/discord/callback`, for example `https://herald.your-tailnet.ts.net/api/auth/discord/callback`. Herald prints the exact URL when it starts.
+2. Put the secret in `.env`, and the client id and the panel's address in `herald.toml`:
+
+   ```sh
+   echo "DISCORD_CLIENT_SECRET=<the client secret>" >> .env
+   ```
+
+   ```toml
+   [admin]
+   enabled = true
+   public_url = "https://herald.your-tailnet.ts.net"
+
+   [admin.discord]
+   client_id = "123456789012345678"
+   ```
+
+3. Put HTTPS in front of the panel. Discord only sends people back to an https address, and the sign-in's cookies need it. Tailscale does that without opening anything to the internet:
+
+   ```sh
+   sudo tailscale serve --bg --https=443 http://127.0.0.1:8787
+   ```
+
+   It needs HTTPS certificates and MagicDNS turned on for your tailnet (in the Tailscale admin console, under *DNS*). It serves the panel to your tailnet only: no Funnel. `tailscale serve` tells Herald who is really connecting (`X-Forwarded-For`) and that it was https (`X-Forwarded-Proto`), and Herald believes that only on connections from the machine itself. So the session cookie is `Secure`, and the login throttle counts each client rather than the proxy.
+4. Set `admin.host = "127.0.0.1"` to make `tailscale serve` the only way to the panel. With the default `0.0.0.0` the plain `http://<the machine's address>:8787` stays open as well: it still works for the token, but not for Discord (the login page greys out its button there).
+
+By default Herald asks Discord only who you are (`identify`), and revokes the access token as soon as it has read your name and avatar; it never keeps the token (the session holds just your id, name and picture). Because the token is revoked right away, Discord may show its consent screen on every sign-in. `herald.example.toml` lists, commented out, the scopes Discord grants without review. Only `identify` is used: any others you add appear on the consent screen and nothing more.
 
 What keeps the panel in bounds:
 
@@ -175,6 +218,8 @@ What keeps the panel in bounds:
 - Nothing the AI suggests is applied on its own: the copilot's code goes into the editor, and you save it.
 - Code saved from the panel passes the same code blocklist as every decree, task and order. A courtier's task still runs as that courtier, and a courtier's order keeps courtier limits (and the courtier can still change or delete it).
 - Logins are checked against the token in constant time and failed ones are throttled per address. The session cookie is `SameSite=Strict`, and changes need a JSON request, which a cross-site form can't send.
+- Only the monarch may change anything. Every route that changes something refuses a courtier unless it says otherwise (only logging out does), so a route added later is closed to courtiers until someone opens it.
+- The Discord sign-in uses the authorization-code flow with PKCE. A one-time state (ten minutes, one try) ties the way back to the browser that began it through a short-lived `HttpOnly` cookie, only a page of the panel can be returned to afterwards, and the redirect address comes from `admin.public_url`, never from the request.
 
 `bun start` builds the panel first, but only when something it's built from changed since the last build (`admin/src`, `admin/static`, the panel's `package.json`, `vite.config.ts`, `tsconfig.json` and `components.json`, `src/admin/api.ts` or `bun.lock`), so a normal start costs nothing. If the build fails, Herald starts anyway and the panel's pages say it isn't built. `bun run admin:build` rebuilds it on demand. To work on the panel itself, run Herald with the panel enabled and `bun run dev:admin`: Vite serves the pages on port 5173 (on `0.0.0.0`) with hot reload, sending API calls to Herald at `http://127.0.0.1:8787`, or at `HERALD_ADMIN_URL` if set (say, when `admin.host` is the Tailscale IP). The panel's API is covered by `bun test`, against a real server and database.
 
@@ -197,8 +242,9 @@ bun run dev:admin   # the admin panel's Vite dev server, with hot reload
 - The blocked-channel guard is the same kind of in-process check: it covers discord.js's REST calls and gateway events, but discord.js still caches the messages it receives from those channels, and generated code determined to get around it (through that cache or an existing webhook) could. Treat it as keeping Herald out of a channel, not as a security boundary.
 - Code blocklist: before any decree, task or order runs, its code is checked against a list of patterns (`src/court/code-guard.ts`): the bot token, Herald's secret names, `process`, `globalThis`, `Bun`, `require`, `import()`, `eval`, `Function` and `.constructor`. It applies to everyone, the monarch included, and catches Claude being talked into leaking the token. Deliberately obfuscated code can still get past a pattern, so it narrows the risk rather than removing it.
 - Prompt injection: when Herald reads other people's messages (for example to summarize them), their text could try to steer it. The system prompt treats that text as data, and `ctx.ai` has no tools, but stay alert.
-- The admin panel can change live code: whoever has `HERALD_ADMIN_TOKEN` can rewrite any task or order, run it as the monarch, and read everything Herald has stored. Guard the token like the bot token, and rotate it (restarting Herald) if it leaks.
-- With `admin.host` left at `0.0.0.0`, the panel answers on every network the machine is on. It has no TLS of its own: reach it over Tailscale, or put it behind something that adds HTTPS, rather than exposing it to the internet.
+- The admin panel can change live code: whoever has `HERALD_ADMIN_TOKEN`, or signs in with the monarch's Discord account, can rewrite any task or order, run it as the monarch, and read everything Herald has stored. Guard the token and `DISCORD_CLIENT_SECRET` like the bot token, and rotate them (restarting Herald) if they leak.
+- Courtiers who sign in to the panel can read everything it shows, not only their own: the inbox (strangers' DMs to Herald included), the logs, spend, and every task's and order's code. They can't change anything. Weigh the court's trust before turning Discord login on.
+- The panel speaks plain http on its own port: it has no TLS of its own. Put it behind `tailscale serve` (see [Signing in with Discord, and HTTPS](#signing-in-with-discord-and-https)), which adds HTTPS for your tailnet only, and set `admin.host = "127.0.0.1"` so that is the only way in. With `admin.host` left at `0.0.0.0` the panel also answers, unencrypted, on every network the machine is on. Don't expose it to the internet (no Funnel, no port forward).
 - The admin panel runs inside the bot process, so generated code that freezes Herald freezes the panel too. Safe mode (`HERALD_SAFE_MODE=1`) still starts the panel, with tasks not restored, so you can fix the task there.
 - The panel's AI features (Ask, the copilot, triage) cost money like decrees do, billed as `admin` spend, and Ask may run several queries and Claude calls per question.
 - Generated code stuck in a loop freezes the whole process; the time limit can't interrupt it. If a task freezes Herald while being restored at boot, Herald notes which one, and on the next start it skips that task, marks it errored and DMs you. A task that freezes Herald later, from an event or timer, freezes it again after every restart: start with `HERALD_SAFE_MODE=1`, then `@herald stop <id>`.
