@@ -6,6 +6,8 @@
 import type { BlockedChannelRow, CodeEntry, CommandRow, InboundRow, OrderRow, TaskRow, UsageTotals } from "../db/schema.ts";
 import type { EventType, HeraldEvents } from "../util/events.ts";
 
+export type { CommandStatus, HandledAs, InboundRow, TaskStatus } from "../db/schema.ts";
+
 /**
  * Every error response's body. `issues` lists what was wrong with a request body or query that failed
  * validation; `problems`, what's wrong with code sent to be saved.
@@ -76,8 +78,12 @@ export interface OverviewResponse {
   spendByDay: DaySpend[];
 }
 
-/** GET /api/usage?from&to (ms; the last 30 days by default) */
+/**
+ * GET /api/usage?days=N, or ?from=YYYY-MM-DD&to=YYYY-MM-DD (both included): days as Herald counts them, in its
+ * own time zone. The last 30 days by default.
+ */
 export interface UsageResponse {
+  /** The range resolved, in ms: Herald's midnight starting the first day, and the one ending the last. */
   from: number;
   to: number;
   byDay: DaySpend[];
@@ -140,8 +146,11 @@ export interface CourtChange {
   cancelledTasks?: number;
 }
 
-/** GET /api/inbox?userId&isDm&handledAs&before&limit */
-export type InboxResponse = InboundRow[];
+/** GET /api/inbox?userId&isDm&handledAs&before&limit (`before` is a message id). */
+export type InboxResponse = (InboundRow & {
+  /** The channel's name, if Herald can see it (null for a DM, or a channel it can't see). */
+  channelName: string | null;
+})[];
 
 /** GET /api/decrees?before&limit (`before` is a decree id) */
 export type DecreesResponse = DecreeSummary[];

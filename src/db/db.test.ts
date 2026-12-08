@@ -111,7 +111,7 @@ test("inbound messages are listed newest first by any mix of filters, and pruned
   expect(ats({ userId: "x", limit: 10 })).toEqual([200, 100]);
   expect(ats({ isDm: true, limit: 10 })).toEqual([300, 100]);
   expect(ats({ isDm: false, handledAs: "decree", limit: 10 })).toEqual([200]);
-  expect(ats({ before: 300, limit: 10 })).toEqual([200, 100]);
+  expect(ats({ before: 3, limit: 10 })).toEqual([200, 100]); // ids, in the order they were logged
   expect(store.inbound({ handledAs: "decree", limit: 1 })[0]).toMatchObject({ guild_id: "g1", command_id: 7, is_dm: 0 });
 
   expect(store.pruneInbound(250)).toBe(2);

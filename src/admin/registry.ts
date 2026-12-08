@@ -52,12 +52,24 @@ export function route<Body = undefined, Query = undefined>(r: ApiRoute<Body, Que
   return r;
 }
 
+/** Whether YYYY-MM-DD names a day that exists (Date.parse lets 2026-02-31 through, as March 3). */
+function isRealDate(text: string): boolean {
+  const [year, month, day] = text.split("-").map(Number);
+  const date = new Date(Date.UTC(year!, month! - 1, day!));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month! - 1 && date.getUTCDate() === day;
+}
+
 /** Query-string parameters routes share. */
 export const param = {
   /** A page size: at most `max`, `fallback` when not given. */
   limit: (max: number, fallback: number) => z.coerce.number().int().min(1).max(max).default(fallback),
-  /** A time in ms since the epoch. */
-  time: () => z.coerce.number().int().nonnegative().optional(),
+  /** A day, YYYY-MM-DD (in Herald's time zone, where it matters). */
+  date: () =>
+    z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "a date, YYYY-MM-DD")
+      .refine(isRealDate, "not a real date")
+      .optional(),
   /** `true` or `false`. */
   flag: () =>
     z

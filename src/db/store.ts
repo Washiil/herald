@@ -20,12 +20,12 @@ import type {
 type Params = SQLQueryBindings[];
 
 type InboundFilter = Exclude<keyof InboundQuery, "limit">;
-/** The condition each inbound filter adds. Each is a plain comparison, so the (at) and (user_id, at) indexes apply. */
+/** The condition each inbound filter adds. Each is a plain comparison, so the primary key and the (user_id, ...) index apply. */
 const INBOUND_FILTERS: Record<InboundFilter, string> = {
   userId: "user_id = ?",
   isDm: "is_dm = ?",
   handledAs: "handled_as = ?",
-  before: "at < ?",
+  before: "id < ?",
 };
 
 /** Typed access to Herald's own tables. Generated code gets the raw `db` (and `kv`) instead. */
@@ -346,7 +346,7 @@ export class Store {
     const filters = (Object.keys(INBOUND_FILTERS) as InboundFilter[]).filter((key) => q[key] !== undefined);
     const where = filters.length ? `WHERE ${filters.map((key) => INBOUND_FILTERS[key]).join(" AND ")}` : "";
     return this.all<InboundRow>(
-      `SELECT * FROM inbound_messages ${where} ORDER BY at DESC, id DESC LIMIT ?`,
+      `SELECT * FROM inbound_messages ${where} ORDER BY id DESC LIMIT ?`,
       ...filters.map((key) => q[key]!),
       q.limit,
     );

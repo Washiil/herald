@@ -82,15 +82,31 @@ beforeAll(async () => {
 afterAll(() => fixture.stop());
 
 test("spend is charged to whoever gave the decree, else the task's owner, else the monarch", async () => {
-  const { byUser } = await get<UsageResponse>(`/api/usage?from=0&to=${Date.now() + 1}`);
+  const { byUser } = await get<UsageResponse>("/api/usage?from=2000-01-01&to=2999-12-31");
   expect(byUser).toEqual([
     { userId: COURTIER, name: "Colden", cost: 1.5, calls: 2 },
     { userId: MONARCH, name: "queen", cost: 0.4, calls: 3 },
   ]);
 });
 
+test("usage ranges are Herald's own days, in its time zone, whatever the browser's", async () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "Pacific/Auckland";
+  try {
+    const { from, to } = await get<UsageResponse>("/api/usage?from=2026-03-01&to=2026-03-02");
+    expect([from, to]).toEqual([+new Date(2026, 2, 1), +new Date(2026, 2, 3)]); // Herald's midnights
+    expect(from).toBe(Date.UTC(2026, 1, 28, 11)); // which in UTC is the evening before
+    const week = await get<UsageResponse>("/api/usage?days=7");
+    const today = new Date();
+    expect(week.from).toBe(+new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6));
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});
+
 test("spend is bucketed by local day and split by source; models are totalled", async () => {
-  const { byDay, byModel } = await get<UsageResponse>(`/api/usage?from=${+LATE - 1}&to=${+EARLY + 1}`);
+  const { byDay, byModel } = await get<UsageResponse>("/api/usage?from=2026-11-30&to=2026-12-01");
   expect(byDay).toEqual([
     { day: "2026-11-30", source: "ai", cost: 0.5, calls: 1 },
     { day: "2026-11-30", source: "decree", cost: 1, calls: 1 },
@@ -117,21 +133,47 @@ test("users come from messages, decrees and the court, with the monarch always l
   expect((await call(`/api/users/${"5".repeat(18)}`)).status).toBe(404);
 });
 
+test("the inbox names the channel a message came from, when Herald can see it", async () => {
+  client.channels.cache.set("c1", { id: "c1", name: "town-square" });
+  try {
+    const messages = await get<InboxResponse>("/api/inbox");
+    expect(messages.map((m) => [m.user_id, m.channelName])).toEqual([
+      [COURTIER, "town-square"],
+      [STRANGER, "town-square"],
+    ]);
+  } finally {
+    client.channels.cache.delete("c1");
+  }
+  expect((await get<InboxResponse>("/api/inbox"))[0]!.channelName).toBeNull();
+});
+
 test("the inbox filters by user, kind and handling, and checks its query", async () => {
   expect((await get<InboxResponse>("/api/inbox")).map((m) => m.user_id)).toEqual([COURTIER, STRANGER]);
   expect((await get<InboxResponse>("/api/inbox?isDm=true")).map((m) => m.user_id)).toEqual([STRANGER]);
   expect((await get<InboxResponse>(`/api/inbox?handledAs=decree&userId=${COURTIER}`)).map((m) => m.command_id)).toEqual([
     ids.courtierDecree,
   ]);
-  expect((await get<InboxResponse>("/api/inbox?before=2000&limit=1")).map((m) => m.at)).toEqual([1000]);
+  const [newest] = await get<InboxResponse>("/api/inbox?limit=1");
+  expect((await get<InboxResponse>(`/api/inbox?before=${newest!.id}&limit=1`)).map((m) => m.at)).toEqual([1000]);
 
   for (const bad of ["limit=0", "limit=201", "limit=ten", "isDm=yes", "handledAs=shouted", "before=-1"]) {
     const { status, data } = await call<{ error: string; issues: { path: string[] }[] }>(`/api/inbox?${bad}`);
     expect([bad, status, data.error]).toEqual([bad, 400, "The query isn't valid."]);
     expect(data.issues[0]!.path).toEqual([bad.split("=")[0]!]);
   }
-  expect((await call("/api/usage?from=5&to=1")).status).toBe(400);
-  expect((await call("/api/usage?to=1")).status).toBe(400); // before the default start, 30 days ago
+  for (const bad of [
+    "from=2026-03-05&to=2026-03-01",
+    "to=2026-03-01",
+    "from=2026-03-01",
+    "days=7&from=2026-03-01&to=2026-03-02",
+    "from=&to=",
+    "days=0",
+    "from=2026-02-31&to=2026-03-01",
+    "from=5&to=1",
+  ]) {
+    const { status, data } = await call<{ error: string }>(`/api/usage?${bad}`);
+    expect([bad, status, data.error.length > 0]).toEqual([bad, 400, true]);
+  }
 });
 
 test("a decree's page has its code, cost, the tasks it started and the message that gave it", async () => {

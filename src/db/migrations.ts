@@ -136,6 +136,11 @@ const MIGRATIONS: Migration[] = [
   CREATE INDEX commands_user ON commands (user_id, id);
   CREATE INDEX inbound_command ON inbound_messages (command_id);
   `,
+  // The inbox pages one user's messages by id (the order they were logged), not by time.
+  `
+  DROP INDEX inbound_user;
+  CREATE INDEX inbound_user ON inbound_messages (user_id, id);
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

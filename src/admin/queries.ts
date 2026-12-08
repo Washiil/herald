@@ -35,7 +35,23 @@ const range = ({ from, to }: Range) => ({ $from: from, $to: to });
 export function lastDays(days: number, now = new Date()): Range {
   const from = new Date(startOfDay(now));
   from.setDate(from.getDate() - (days - 1));
-  return { from: +from, to: ALL_TIME.to };
+  const to = new Date(startOfDay(now));
+  to.setDate(to.getDate() + 1);
+  return { from: +from, to: +to };
+}
+
+/** The local days `from` to `to` (YYYY-MM-DD), both included: from Herald's midnight starting the first to the one ending the last. */
+export function daysBetween(from: string, to: string): Range {
+  const start = localDay(from);
+  const end = localDay(to);
+  end.setDate(end.getDate() + 1);
+  return { from: +start, to: +end };
+}
+
+/** Midnight starting a YYYY-MM-DD day, in Herald's time zone. */
+function localDay(text: string): Date {
+  const [year, month, day] = text.split("-").map(Number);
+  return new Date(year!, month! - 1, day!);
 }
 
 /** Spend per local day and source, oldest first; just one user's if `userId` is given. */
@@ -89,7 +105,7 @@ export function userFacts(db: Database, monarchId: string, opts: { userId?: stri
          UNION SELECT user_id FROM courtiers UNION SELECT $monarch
        )
        SELECT ids.id, c.name AS courtier_name,
-              (SELECT user_name FROM inbound_messages WHERE user_id = ids.id ORDER BY at DESC LIMIT 1) AS seen_name,
+              (SELECT user_name FROM inbound_messages WHERE user_id = ids.id ORDER BY id DESC LIMIT 1) AS seen_name,
               COALESCE(d.decrees, 0) AS decrees, COALESCE(t.active_tasks, 0) AS active_tasks, COALESCE(s.spend, 0) AS spend,
               NULLIF(MAX(COALESCE(d.last_decree, 0), COALESCE(m.last_message, 0)), 0) AS last_seen
        FROM ids

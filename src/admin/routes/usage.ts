@@ -1,22 +1,27 @@
 import { z } from "zod";
 import type { UsageResponse } from "../api.ts";
-import { lastDays, spendByDay, spendByModel, spendByUser } from "../queries.ts";
+import { daysBetween, lastDays, spendByDay, spendByModel, spendByUser } from "../queries.ts";
 import { apiError, param, route } from "../registry.ts";
 import { nameOf } from "../views.ts";
 
 const DEFAULT_DAYS = 30;
 const TOP_ITEMS = 10;
 
-/** Where the money went in a time range. */
+/**
+ * Where the money went: over the last `days` days, or the days `from` to `to`. Days are Herald's own
+ * (its time zone), as spend is bucketed by them, whatever time zone the browser is in.
+ */
 export const usageRoutes = [
   route({
     method: "GET",
     path: "/api/usage",
-    query: z.object({ from: param.time(), to: param.time() }),
-    run: ({ herald, query }): UsageResponse | Response => {
+    query: z.object({ days: z.coerce.number().int().min(1).max(3660).optional(), from: param.date(), to: param.date() }),
+    run: ({ herald, query: { days, from, to } }): UsageResponse | Response => {
       const { store, monarchId } = herald;
-      const range = { from: query.from ?? lastDays(DEFAULT_DAYS).from, to: query.to ?? Date.now() + 1 };
-      if (range.from >= range.to) return apiError("from must be before to (from defaults to 30 days ago).", 400);
+      if (days !== undefined && (from || to)) return apiError("Give either days, or from and to.", 400);
+      if (!from !== !to) return apiError("Give both from and to (YYYY-MM-DD).", 400);
+      if (from && to && from > to) return apiError("from must not be after to.", 400);
+      const range = from && to ? daysBetween(from, to) : lastDays(days ?? DEFAULT_DAYS);
       return {
         ...range,
         byDay: spendByDay(store.db, monarchId, range),

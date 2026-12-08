@@ -121,7 +121,7 @@ export interface InboundQuery {
   userId?: string;
   isDm?: boolean;
   handledAs?: HandledAs;
-  /** Only messages from before this time, for paging back. */
+  /** Only messages logged before this one (its id), for paging back: ids are in the order they were logged. */
   before?: number;
   limit: number;
 }
