@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
-	import type { OrderDetail } from "$api";
+	import type { OrderDetail, OrderEditRequest } from "$api";
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
 	import CodeWorkbench from "#lib/components/code-workbench.svelte";
@@ -21,7 +21,7 @@
 	const editing = new CodeEditing(() => order.data?.code);
 
 	const save = action({
-		run: (code: string) => api.send<OrderDetail>("PUT", `/api/orders/${name}`, { code }),
+		run: (code: string) => api.send<OrderDetail>("PUT", `/api/orders/${name}`, { code } satisfies OrderEditRequest),
 		affects: ["orders"],
 		done: (_saved, code) => {
 			editing.saved(code);

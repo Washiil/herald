@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { CourtChange, UserDetail } from "$api";
+	import type { AppointRequest, CourtChange, UserDetail } from "$api";
 	import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
@@ -16,7 +16,7 @@
 	let name = $state("");
 
 	const appoint = action({
-		run: (courtName: string) => api.send<CourtChange>("POST", `/api/users/${user.id}/court`, { name: courtName }),
+		run: (courtName: string) => api.send<CourtChange>("POST", `/api/users/${user.id}/court`, { name: courtName } satisfies AppointRequest),
 		affects: ["users"],
 		done: (change, courtName) => (change.changed ? `${courtName} joins the court.` : `Renamed them ${courtName}.`),
 	});

@@ -1,6 +1,6 @@
 /** A typed fetch for Herald's admin API. A 401 sends the browser to the login page. */
 import { goto } from "$app/navigation";
-import type { ApiError as ApiErrorBody } from "$api";
+import type { ApiError as ApiErrorBody, LoginRequest } from "$api";
 
 /** A failed API call: its status and the body Herald sent ({error, issues?, problems?}). */
 export class ApiError extends Error {
@@ -54,5 +54,5 @@ export const api = {
 	send: <T>(method: Exclude<Method, "GET">, path: string, body?: unknown, opts: { signal?: AbortSignal } = {}) =>
 		request<T>(method, path, body, opts),
 	/** Logging in: a wrong token is an error to show, not a reason to go to the login page. */
-	login: <T>(token: string) => request<T>("POST", "/api/login", { token }, { onUnauthorized: "throw" }),
+	login: <T>(token: string) => request<T>("POST", "/api/login", { token } satisfies LoginRequest, { onUnauthorized: "throw" }),
 };

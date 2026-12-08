@@ -2,7 +2,7 @@
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import type { AnyColumn } from "#lib/columns.ts";
 	import { version } from "$app/env";
-	import type { BlockChange, BlockedChannelsResponse } from "$api";
+	import type { BlockChange, BlockedChannelsResponse, BlockRequest } from "$api";
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
 	import { when } from "#lib/columns.ts";
@@ -25,7 +25,7 @@
 	let confirming = $state(false);
 
 	const block = action({
-		run: (query: string) => api.send<BlockChange>("POST", "/api/channels/blocked", { channel: query }),
+		run: (query: string) => api.send<BlockChange>("POST", "/api/channels/blocked", { channel: query } satisfies BlockRequest),
 		affects: ["channels"],
 		done: (c) => (c.changed ? `Blocked #${c.name ?? c.id}.` : `#${c.name ?? c.id} was already blocked.`),
 	});
