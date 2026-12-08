@@ -3,12 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "bun src/index.ts",
+    "start": "bun run admin:ensure && bun src/index.ts",
+    "admin:build": "bun admin/scripts/build-if-stale.ts --force",
+    "admin:ensure": "bun admin/scripts/build-if-stale.ts",
+    "dev:admin": "bun run --cwd admin dev",
     "typecheck": "tsc --noEmit",
     "lint": "biome check src",
     "format": "biome check --write src",
     "test": "bun test",
-    "check": "bun run typecheck && bun run lint && bun test"
+    "check": "bun run typecheck && bun run lint && bun test && bun run --cwd admin check"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -19,5 +22,8 @@
     "@biomejs/biome": "^2.6.10",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
-  }
+  },
+  "workspaces": [
+    "admin"
+  ]
 }

@@ -1,0 +1,16 @@
+{
+	// The build scripts and the panel's unit tests run on Bun, not in the browser, so they're checked on their own.
+	"compilerOptions": {
+		"target": "ESNext",
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"lib": ["ESNext"],
+		"types": ["bun"],
+		"strict": true,
+		"noEmit": true,
+		"skipLibCheck": true,
+		"verbatimModuleSyntax": true,
+		"allowImportingTsExtensions": true
+	},
+	"include": [".", "../src/**/*.test.ts"]
+}

@@ -3,3 +3,7 @@ node_modules/
 *.db
 *.db-*
 herald.toml
+
+# The admin panel's build and SvelteKit's generated files
+admin/build/
+admin/.svelte-kit/

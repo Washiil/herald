@@ -1,0 +1,11 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"strict": true,
+		// Herald's API types, imported as types only (a value import fails the build, as vite can't resolve it).
+		"paths": { "$api": ["../src/admin/api.ts"] }
+	},
+	"include": ["src", "vite.config.ts"],
+	// Tests run on Bun, so they're checked with the build scripts (scripts/tsconfig.json).
+	"exclude": ["src/**/*.test.ts"]
+}
