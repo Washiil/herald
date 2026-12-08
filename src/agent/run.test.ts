@@ -1,0 +1,28 @@
+import { expect, test } from "bun:test";
+import type Anthropic from "@anthropic-ai/sdk";
+import { outcomeOf } from "./run.ts";
+
+/** A final message with this text that ended normally. */
+function final(text: string): Anthropic.Beta.BetaMessage {
+  return { content: [{ type: "text", text }], stop_reason: "end_turn" } as unknown as Anthropic.Beta.BetaMessage;
+}
+
+test("a reply without FAILED: succeeds", () => {
+  expect(outcomeOf(final("Renamed 4 members."))).toEqual({ ok: true, text: "Renamed 4 members." });
+});
+
+test("a reply starting with FAILED: fails with the explanation", () => {
+  expect(outcomeOf(final("FAILED: only the monarch may delete channels."))).toEqual({
+    ok: false,
+    text: "only the monarch may delete channels.",
+  });
+});
+
+test("a FAILED: line later in the reply still fails, keeping what came before", () => {
+  const outcome = outcomeOf(final("Posted the tone check.\n\nFAILED: Herald doesn't discuss itself."));
+  expect(outcome).toEqual({ ok: false, text: "Posted the tone check.\n\nHerald doesn't discuss itself." });
+});
+
+test("FAILED: inside a sentence is not a failure", () => {
+  expect(outcomeOf(final("The last run said FAILED: nothing, so all is well.")).ok).toBe(true);
+});

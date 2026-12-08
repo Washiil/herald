@@ -8,8 +8,8 @@ import type { AgentDeps, AgentSetup } from "./types.ts";
 const MAX_TOKENS = 16000;
 /** Claude rounds (tool calls and retries) per decree. */
 const MAX_ITERATIONS = 8;
-/** A final reply starting with this marks the decree as failed. */
-const FAILED = /^FAILED:\s*([\s\S]*)$/;
+/** A line starting with this marks the decree as failed, wherever it appears in the final reply. */
+const FAILED = /^FAILED:[^\S\n]*/m;
 
 /** The user turn: attachments, the context block, then the command and who gave it. */
 function userContent(command: string, context: string, deps: AgentDeps, attachments: Anthropic.Beta.BetaContentBlockParam[]) {
@@ -18,7 +18,7 @@ function userContent(command: string, context: string, deps: AgentDeps, attachme
 }
 
 /** Turns Claude's last message into the decree's outcome. */
-function outcomeOf(final: Anthropic.Beta.BetaMessage): Outcome {
+export function outcomeOf(final: Anthropic.Beta.BetaMessage): Outcome {
   const text = textOf(final);
   if (final.stop_reason === "refusal") {
     return { ok: false, text: `The herald declines this decree (${final.stop_details?.category ?? "policy"}).` };
@@ -26,9 +26,11 @@ function outcomeOf(final: Anthropic.Beta.BetaMessage): Outcome {
   if (final.stop_reason === "tool_use") {
     return { ok: false, text: text || "I ran out of attempts before finishing. Check `@herald code` for what ran." };
   }
-  const failed = text.match(FAILED);
-  if (failed) return { ok: false, text: failed[1]!.trim() || "The decree failed." };
-  return { ok: true, text: text || "Done." };
+  const failed = FAILED.exec(text);
+  if (!failed) return { ok: true, text: text || "Done." };
+  // FAILED: after the first line still fails the decree, keeping what was done before it.
+  const rest = (text.slice(0, failed.index) + text.slice(failed.index + failed[0].length)).trim();
+  return { ok: false, text: rest || "The decree failed." };
 }
 
 /**
