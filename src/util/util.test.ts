@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { describeError, errorMessage, formatError } from "./errors.ts";
 import { EventBus } from "./events.ts";
+import { RingBuffer } from "./ring-buffer.ts";
 import { channelIdFrom, userIdFrom } from "./snowflake.ts";
 import { chunk, clip, listOr, show, truncate } from "./text.ts";
 
@@ -73,4 +74,13 @@ test("the event bus delivers to listeners until they unsubscribe, and a failing 
     "Error: async listener broke",
   ]);
   quiet.mockRestore();
+});
+
+test("a ring buffer keeps only the newest items, oldest first", () => {
+  const ring = new RingBuffer<number>(3);
+  expect(ring.toArray()).toEqual([]);
+  for (const n of [1, 2]) ring.push(n);
+  expect(ring.toArray()).toEqual([1, 2]);
+  for (const n of [3, 4, 5, 6, 7]) ring.push(n);
+  expect(ring.toArray()).toEqual([5, 6, 7]);
 });
