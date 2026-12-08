@@ -20,7 +20,11 @@ interface CodeRule {
 const BLOCKED_CODE: CodeRule[] = [
   { pattern: /\.\s*token\b/, what: "reading Herald's bot token" },
   { pattern: /\[\s*(["'`])token\1\s*\]/, what: "reading Herald's bot token", inText: true },
-  { pattern: /\b(DISCORD_TOKEN|ANTHROPIC_API_KEY|HERALD_ADMIN_TOKEN)\b/, what: "naming Herald's secrets", inText: true },
+  {
+    pattern: /\b(DISCORD_TOKEN|ANTHROPIC_API_KEY|HERALD_ADMIN_TOKEN|DISCORD_CLIENT_SECRET)\b/,
+    what: "naming Herald's secrets",
+    inText: true,
+  },
   { pattern: /\bprocess\b/, what: "the host process (environment variables, exiting)" },
   { pattern: /\b(globalThis|global)\b/, what: "the global scope" },
   { pattern: /\bBun\b|\brequire\s*\(|\bimport\s*\(|\bimport\.meta\b/, what: "loading modules or the runtime" },

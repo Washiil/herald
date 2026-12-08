@@ -92,6 +92,84 @@ test("admin settings are checked: unknown keys, ports out of range and retention
   expect(problems(withAdmin("inbox_retention_days = 1.5"))).toContain("- admin.inbox_retention_days");
 });
 
+const ADMIN_ENV = { ...ENV, HERALD_ADMIN_TOKEN: "a".repeat(24) };
+const DISCORD_ENV = { ...ADMIN_ENV, DISCORD_CLIENT_SECRET: "the-secret" };
+const CLIENT_ID = "223456789012345678";
+const PUBLIC_URL = 'public_url = "https://herald.example.ts.net"';
+/** [admin.discord] with a client id: it goes after the other [admin] keys, as its header ends them. */
+const CLIENT = ["[admin.discord]", `client_id = "${CLIENT_ID}"`];
+
+/** An enabled panel whose [admin] section also holds `lines`. */
+const withDiscord = (...lines: string[]) => withAdmin("enabled = true", ...lines);
+
+/** The settings a ConfigError message says Discord login is missing. */
+const missingForDiscord = (message: string | null) =>
+  [...(message ?? "").matchAll(/^- (\S+): missing, but Discord login needs/gm)].map((m) => m[1]);
+
+test("Discord login is on only when its client id, secret and public address are all set; a partial setup is a problem", () => {
+  const message = problems(withDiscord(PUBLIC_URL), ADMIN_ENV);
+  expect(message).toContain(
+    "- DISCORD_CLIENT_SECRET: missing, but Discord login needs admin.discord.client_id, DISCORD_CLIENT_SECRET, admin.public_url together",
+  );
+  expect(missingForDiscord(message)).toEqual(["admin.discord.client_id", "DISCORD_CLIENT_SECRET"]);
+  expect(missingForDiscord(problems(withDiscord(...CLIENT), ADMIN_ENV))).toEqual(["DISCORD_CLIENT_SECRET", "admin.public_url"]);
+  expect(missingForDiscord(problems(withDiscord(), DISCORD_ENV))).toEqual(["admin.discord.client_id", "admin.public_url"]);
+  expect(missingForDiscord(problems(withDiscord(PUBLIC_URL, ...CLIENT), ADMIN_ENV))).toEqual(["DISCORD_CLIENT_SECRET"]);
+  expect(problems(withDiscord("port = 0", PUBLIC_URL), ADMIN_ENV)).toContain("- admin.port"); // listed with the other problems
+  expect(problems(withAdmin(PUBLIC_URL), ADMIN_ENV)).toBeNull(); // nothing to set up while the panel is off
+
+  // None of it: the token login alone. All of it: Discord login too, with the default scopes.
+  expect(parseConfig(withDiscord(), ADMIN_ENV).admin).not.toHaveProperty("discord");
+  expect(parseConfig(withDiscord(PUBLIC_URL, ...CLIENT), DISCORD_ENV).admin).toEqual({
+    enabled: true,
+    host: "0.0.0.0",
+    port: 8787,
+    inboxRetentionDays: 30,
+    token: "a".repeat(24),
+    discord: {
+      clientId: CLIENT_ID,
+      clientSecret: "the-secret",
+      scopes: ["identify"],
+      redirectUri: "https://herald.example.ts.net/api/auth/discord/callback",
+    },
+  });
+});
+
+test("public_url must be an https origin, and the redirect URI is built from it", () => {
+  for (const bad of [
+    "http://herald.example.ts.net",
+    "https://herald.example.ts.net/panel",
+    "herald.example.ts.net",
+    "https://me:pw@herald.example.ts.net",
+    "https://herald.example.ts.net?x=1",
+  ]) {
+    expect([bad, problems(withAdmin(`public_url = "${bad}"`))?.includes("- admin.public_url: must be an https origin")]).toEqual([
+      bad,
+      true,
+    ]);
+  }
+  for (const [given, origin] of [
+    ["https://herald.example.ts.net/", "https://herald.example.ts.net"],
+    ["https://Herald.Example.ts.net:8443", "https://herald.example.ts.net:8443"],
+  ]) {
+    const config = parseConfig(withDiscord(`public_url = "${given}"`, ...CLIENT), DISCORD_ENV);
+    expect(config.admin).toMatchObject({ discord: { redirectUri: `${origin}/api/auth/discord/callback` } });
+  }
+});
+
+test("Discord scopes default to identify and may be widened, but must be scope names that include it", () => {
+  const scoped = (...lines: string[]) => parseConfig(withDiscord(PUBLIC_URL, ...CLIENT, ...lines), DISCORD_ENV).admin;
+  expect(scoped()).toMatchObject({ discord: { scopes: ["identify"] } });
+  expect(scoped('scopes = ["identify", "guilds.members.read"]')).toMatchObject({
+    discord: { scopes: ["identify", "guilds.members.read"] },
+  });
+  for (const bad of ["[]", '["email"]', '["identify email"]', '["Identify"]']) {
+    expect([bad, problems(withAdmin("[admin.discord]", `scopes = ${bad}`))?.includes("- admin.discord.scopes")]).toEqual([bad, true]);
+  }
+  const message = problems(withAdmin("[admin.discord]", 'client_id = "abc"', 'secret = "x"'))!;
+  for (const field of ["admin.discord.client_id", "admin.discord.secret"]) expect(message).toContain(`- ${field}`);
+});
+
 test("invalid TOML is a ConfigError", () => {
   expect(() => parseConfig("monarch_id = ", ENV)).toThrow(ConfigError);
 });

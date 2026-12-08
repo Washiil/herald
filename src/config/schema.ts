@@ -6,6 +6,21 @@ export type Effort = (typeof EFFORTS)[number];
 
 const snowflake = z.string().regex(/^\d{15,25}$/, "must be a Discord id (Developer Mode → right-click → Copy ID)");
 
+/** An https origin like https://herald.example.ts.net (a port is fine): no path, query or login. */
+function isHttpsOrigin(text: string): boolean {
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" && url.href === `${url.origin}/`;
+  } catch {
+    return false;
+  }
+}
+
+const httpsOrigin = z.string().refine(isHttpsOrigin, "must be an https origin like https://herald.example.ts.net (no path)");
+
+/** A Discord OAuth2 scope name, like `identify` or `guilds.members.read`. */
+const oauthScope = z.string().regex(/^[a-z][a-z0-9_.]*$/, "must be a Discord OAuth2 scope like identify or guilds.members.read");
+
 /** The settings in herald.toml. Secrets (the Discord token, the Anthropic key) stay in .env. */
 export const settingsSchema = z
   .object({
@@ -41,6 +56,24 @@ export const settingsSchema = z
         port: z.number().int().min(1).max(65535).default(8787),
         /** Days to keep messages addressed to Herald in the inbound log, whether or not the panel is on. */
         inbox_retention_days: z.number().int().positive().default(30),
+        /**
+         * The panel's public address: an https origin such as https://herald.example.ts.net, where `tailscale serve` puts it.
+         * Discord sends people back to it after they sign in, so Herald never takes it from a request. Empty: not set.
+         */
+        public_url: z.union([httpsOrigin, z.literal("")]).default(""),
+        /** Signing in with Discord, beside the token: on when client_id, public_url and DISCORD_CLIENT_SECRET (in .env) are all set. */
+        discord: z
+          .object({
+            /** The Discord application's client id (developer portal → OAuth2). Empty: not set. */
+            client_id: z.union([snowflake, z.literal("")]).default(""),
+            /** What people are asked to allow. Only `identify` is used (it says who signed in), so it must be listed. */
+            scopes: z
+              .array(oauthScope)
+              .refine((scopes) => scopes.includes("identify"), "must include identify: it's how Herald learns who signed in")
+              .default(["identify"]),
+          })
+          .strict()
+          .prefault({}),
       })
       .strict()
       .prefault({}),

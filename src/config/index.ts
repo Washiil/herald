@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { z } from "zod";
 import type { LogLevel } from "../util/log.ts";
 import { loadEnv } from "./env.ts";
-import { type Effort, settingsSchema } from "./schema.ts";
+import { type Effort, type Settings, settingsSchema } from "./schema.ts";
 
 export type { Effort } from "./schema.ts";
 
@@ -35,13 +35,28 @@ interface AdminSettings {
   inboxRetentionDays: number;
 }
 
-/** The admin panel's settings. Only an enabled panel has a token, and it's checked to be long enough. */
+/** Where Discord sends people back after they sign in: the panel serves its callback at this path. */
+export const DISCORD_CALLBACK_PATH = "/api/auth/discord/callback";
+
+/** Signing in to the panel with Discord. */
+export interface DiscordLogin {
+  clientId: string;
+  /** DISCORD_CLIENT_SECRET. */
+  clientSecret: string;
+  scopes: string[];
+  /** Where Discord sends people back: public_url plus the callback path, never taken from a request. */
+  redirectUri: string;
+}
+
+/** The admin panel's settings. Only an enabled panel has a token (checked to be long enough), and maybe Discord login. */
 export type AdminConfig =
   | (AdminSettings & { enabled: false })
   | (AdminSettings & {
       enabled: true;
       /** HERALD_ADMIN_TOKEN: the panel's login password. */
       token: string;
+      /** Set when client_id, DISCORD_CLIENT_SECRET and public_url all are; the token login works either way. */
+      discord?: DiscordLogin;
     });
 
 /** The shortest HERALD_ADMIN_TOKEN accepted, so the panel's password can't be guessed. */
@@ -73,6 +88,34 @@ function adminTokenProblem(token: string | undefined): string | null {
   return null;
 }
 
+/** The admin settings read before validation, so their problems are listed even when other settings are wrong too. */
+type RawAdmin = { enabled?: unknown; public_url?: unknown; discord?: { client_id?: unknown } };
+
+const isSet = (value: unknown) => typeof value === "string" && value !== "";
+
+/**
+ * The problems when Discord login is only partly set up (it needs all of these together), one per missing
+ * piece; none when it's all there or not started.
+ */
+function discordLoginProblems(admin: RawAdmin | undefined, env: Env): string[] {
+  const given = Object.entries({
+    "admin.discord.client_id": isSet(admin?.discord?.client_id),
+    DISCORD_CLIENT_SECRET: !!env.DISCORD_CLIENT_SECRET,
+    "admin.public_url": isSet(admin?.public_url),
+  });
+  const missing = given.filter(([, isGiven]) => !isGiven).map(([name]) => name);
+  if (missing.length === 0 || missing.length === given.length) return [];
+  const needs = given.map(([name]) => name).join(", ");
+  return missing.map((name) => `- ${name}: missing, but Discord login needs ${needs} together`);
+}
+
+/** Discord login's settings, or nothing when it isn't set up (a half-set-up one was reported before this is reached). */
+function discordLogin({ public_url, discord }: Settings["admin"], secret: string | undefined): { discord?: DiscordLogin } {
+  if (!discord.client_id || !public_url || !secret) return {};
+  const redirectUri = `${new URL(public_url).origin}${DISCORD_CALLBACK_PATH}`;
+  return { discord: { clientId: discord.client_id, clientSecret: secret, scopes: discord.scopes, redirectUri } };
+}
+
 /** Builds the config from herald.toml's text and the environment, listing every problem at once. */
 export function parseConfig(toml: string, env: Env, root = ROOT): Config {
   let raw: unknown;
@@ -84,10 +127,12 @@ export function parseConfig(toml: string, env: Env, root = ROOT): Config {
   const parsed = settingsSchema.safeParse(raw);
   const problems = parsed.success ? [] : parsed.error.issues.flatMap(describeIssue);
   if (!env.DISCORD_TOKEN) problems.push("- DISCORD_TOKEN: missing; set it in .env (see .env.example)");
-  // Read from the raw file, so a missing token is listed even when other settings are wrong too.
-  const adminEnabled = (raw as { admin?: { enabled?: unknown } }).admin?.enabled === true;
+  // Read from the raw file, so a missing token or half-set-up Discord login is listed even when other settings are wrong too.
+  const rawAdmin = (raw as { admin?: RawAdmin }).admin;
+  const adminEnabled = rawAdmin?.enabled === true;
   const tokenProblem = adminEnabled ? adminTokenProblem(env.HERALD_ADMIN_TOKEN) : null;
   if (tokenProblem) problems.push(tokenProblem);
+  if (adminEnabled) problems.push(...discordLoginProblems(rawAdmin, env));
   if (!parsed.success || problems.length) throw new ConfigError(`Herald's configuration has problems:\n${problems.join("\n")}`);
 
   const s = parsed.data;
@@ -104,7 +149,9 @@ export function parseConfig(toml: string, env: Env, root = ROOT): Config {
     logLevel: s.log_level,
     blockedByDefault: s.channels.blocked_by_default,
     // An enabled panel's token was checked above.
-    admin: s.admin.enabled ? { ...adminSettings, enabled: true, token: env.HERALD_ADMIN_TOKEN! } : { ...adminSettings, enabled: false },
+    admin: s.admin.enabled
+      ? { ...adminSettings, enabled: true, token: env.HERALD_ADMIN_TOKEN!, ...discordLogin(s.admin, env.DISCORD_CLIENT_SECRET) }
+      : { ...adminSettings, enabled: false },
   };
 }
 
