@@ -10,6 +10,8 @@ import { type AdminServer, startAdmin } from "./server.ts";
 
 export const TOKEN = "a-long-enough-admin-token-for-tests";
 export const MONARCH = "100000000000000001";
+/** In the court from the start, as Colden. */
+export const COURTIER = "200000000000000002";
 export const GENERAL = { id: "400000000000000004", name: "general" };
 
 export interface Fixture {
@@ -27,10 +29,10 @@ export interface Fixture {
   stop(): Promise<void>;
 }
 
-/** `dbPath` for a file database (the AI's SQL process needs one); `claude` for a fake Claude. */
-export async function startFixture(opts: { dbPath?: string; claude?: Claude } = {}): Promise<Fixture> {
-  const dbPath = opts.dbPath ?? ":memory:";
-  const store = new Store(openDb(dbPath));
+/** A Herald on a real database (in memory unless `dbPath`) and a fake Discord client, with COURTIER in the court. */
+export function fixtureHerald(opts: { dbPath?: string; claude?: Claude } = {}) {
+  const store = new Store(openDb(opts.dbPath ?? ":memory:"));
+  store.addCourtier(COURTIER, "Colden");
   const guild = {
     id: "g1",
     channels: { cache: new Collection([[GENERAL.id, GENERAL]]) },
@@ -45,6 +47,13 @@ export async function startFixture(opts: { dbPath?: string; claude?: Claude } = 
     users: { cache: new Collection([[MONARCH, { username: "queen" }]]) },
   }) as any;
   const herald = new Herald({ client, store, monarchId: MONARCH, agent: { claude: opts.claude ?? ({} as Claude), systemPrompt: "" } });
+  return { store, client, herald };
+}
+
+/** `dbPath` for a file database (the AI's SQL process needs one); `claude` for a fake Claude. */
+export async function startFixture(opts: { dbPath?: string; claude?: Claude } = {}): Promise<Fixture> {
+  const dbPath = opts.dbPath ?? ":memory:";
+  const { store, client, herald } = fixtureHerald({ dbPath, claude: opts.claude });
   const admin = startAdmin(herald, { host: "127.0.0.1", port: 0, token: TOKEN, staticDir: "/nonexistent", dbPath });
   const login = await fetch(`${admin.url}/api/login`, {
     method: "POST",

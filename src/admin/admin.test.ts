@@ -9,8 +9,8 @@ import { createAuth } from "./auth.ts";
 import { createEventHub, type EventHub } from "./events.ts";
 import { type AdminServer, startAdmin } from "./server.ts";
 import { pickEncoding } from "./static.ts";
+import { fixtureHerald, TOKEN } from "./test-fixture.ts";
 
-const TOKEN = "a-long-enough-admin-token-for-tests";
 const JSON_HEADERS = { "content-type": "application/json" };
 
 // A built panel, with a secret beside it that must never be served.
@@ -28,8 +28,8 @@ writeFileSync(join(build, "_app", "immutable", "start.abc123.js.br"), brotliComp
 writeFileSync(join(dir, "secret.txt"), "do not serve");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/** Enough of Herald for the routes these tests reach; the data routes are tested in routes.test.ts. */
-const herald = {} as any;
+/** A Herald on an empty database: these tests reach who is in the court and the monarch, not the data routes (see routes.test.ts). */
+const { herald } = fixtureHerald();
 
 const running: (AdminServer | EventHub)[] = [];
 afterEach(async () => {

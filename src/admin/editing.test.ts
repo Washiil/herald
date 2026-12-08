@@ -8,9 +8,8 @@ import { buildCtx } from "../runtime/ctx.ts";
 import { TaskRun } from "../runtime/tasks/run.ts";
 import { bus, type HeraldEvents } from "../util/events.ts";
 import type { CodeProblem, OrderDetail, TaskEditResponse, ValidateResponse } from "./api.ts";
-import { MONARCH, nextEvent, startFixture } from "./test-fixture.ts";
+import { COURTIER, MONARCH, nextEvent, startFixture } from "./test-fixture.ts";
 
-const COURTIER = "200000000000000002";
 const TYPES_FILE = resolve(import.meta.dir, "editor/herald-env.d.ts");
 
 const fixture = await startFixture();
@@ -189,7 +188,6 @@ test("restart reruns the same code keeping progress; cancel stops it, once", asy
 });
 
 test("a courtier's task changed from the panel still runs its setup as that courtier", async () => {
-  store.addCourtier(COURTIER, "Colden");
   const seen: (string | undefined)[] = [];
   const build = herald.buildCtx.bind(herald);
   herald.buildCtx = async (input) =>

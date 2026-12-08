@@ -14,9 +14,8 @@ import type {
   UserSummary,
 } from "./api.ts";
 import { lastDays } from "./queries.ts";
-import { type Fixture, GENERAL as general, MONARCH, nextEvent, startFixture } from "./test-fixture.ts";
+import { COURTIER, type Fixture, GENERAL as general, MONARCH, nextEvent, startFixture } from "./test-fixture.ts";
 
-const COURTIER = "200000000000000002";
 const STRANGER = "300000000000000003";
 
 const fixture: Fixture = await startFixture();
@@ -40,7 +39,6 @@ const LATE = new Date(2026, 10, 30, 23, 30);
 const EARLY = new Date(2026, 11, 1, 0, 30);
 
 beforeAll(async () => {
-  store.addCourtier(COURTIER, "Colden");
   ids.monarchDecree = store.insertCommand({ channelId: "c1", text: "ring the bell", userId: MONARCH });
   ids.courtierDecree = store.insertCommand({ channelId: "c1", text: "count the sheep", userId: COURTIER });
   ids.oldDecree = store.insertCommand({ channelId: "c1", text: "from before givers were recorded" });
