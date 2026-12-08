@@ -3,8 +3,10 @@
 	import { useQueryClient } from "@tanstack/svelte-query";
 	import { page } from "$app/state";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
+	import StatusBadge from "#lib/components/status-badge.svelte";
+	import UserAvatar from "#lib/components/user-avatar.svelte";
 	import { BRAND, pageOf, PAGES } from "#lib/nav.ts";
-	import { logout } from "#lib/session.ts";
+	import { logout, session } from "#lib/session.ts";
 
 	const client = useQueryClient();
 	const current = $derived(pageOf(page.url.pathname));
@@ -47,6 +49,23 @@
 	</Sidebar.Content>
 	<Sidebar.Footer>
 		<Sidebar.Menu>
+			{#if session.user}
+				{@const user = session.user}
+				<Sidebar.MenuItem>
+					<!-- who's signed in: a label, not a button -->
+					<Sidebar.MenuButton size="lg" class="cursor-default hover:bg-transparent">
+						{#snippet child({ props })}
+							<div {...props}>
+								<UserAvatar {user} />
+								<div class="grid min-w-0 flex-1 justify-items-start gap-0.5 leading-tight">
+									<span class="max-w-full truncate font-medium">{user.name}</span>
+									<StatusBadge kind="role" status={user.role} />
+								</div>
+							</div>
+						{/snippet}
+					</Sidebar.MenuButton>
+				</Sidebar.MenuItem>
+			{/if}
 			<Sidebar.MenuItem>
 				<Sidebar.MenuButton onclick={() => logout(client)} tooltipContent="Log out">
 					<LogOut />
