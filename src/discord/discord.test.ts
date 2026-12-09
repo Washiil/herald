@@ -48,6 +48,19 @@ test("findMember ranks exact, prefix and substring matches, and resolves ids and
   expect(await findMember(guild, "100000000000000009")).toEqual([]);
 });
 
+test("callers asking for every member at once share one full fetch", async () => {
+  const guild = fakeGuild([member("1", "zed")]);
+  const results = await Promise.all([allMembers(guild, 0), allMembers(guild, 0), findMember(guild, "zed")]);
+  expect(guild.fullFetches).toBe(1);
+  expect(results[0]).toBe(results[1]);
+  expect(results[2].map((m) => m.id)).toEqual(["1"]);
+  const failing = fakeGuild([], { fullFetchError: new Error("rate limited") });
+  await Promise.all([allMembers(failing, 0), allMembers(failing, 0)]);
+  expect(failing.fullFetches).toBe(1);
+  await allMembers(failing, 1); // a failed fetch isn't remembered: the next caller tries again
+  expect(failing.fullFetches).toBe(2);
+});
+
 test("allMembers fetches the full list at most once per TTL and serves the cache in between", async () => {
   const guild = fakeGuild([member("1", "zed")]);
   await allMembers(guild, 0);

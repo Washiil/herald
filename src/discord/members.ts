@@ -32,21 +32,33 @@ function matchScore(m: GuildMember, q: string): number {
 export const FULL_FETCH_TTL_MS = 10 * 60_000;
 const fullFetchedAt = new Map<string, number>();
 
+/** Full fetches under way, by guild: callers that ask meanwhile share one instead of starting their own. */
+const fetching = new Map<string, Promise<Collection<string, GuildMember>>>();
+
 /**
- * Every member of `guild`. Fetches the full list at most once per FULL_FETCH_TTL_MS and serves the
- * cache in between, and falls back to the cache when Discord refuses the fetch (usually a rate limit).
+ * Every member of `guild`. Fetches the full list at most once per FULL_FETCH_TTL_MS (one fetch at a time, shared by
+ * whoever asks while it runs) and serves the cache in between, and falls back to the cache when Discord refuses the
+ * fetch (usually a rate limit).
  */
 export async function allMembers(guild: Guild, now = Date.now()): Promise<Collection<string, GuildMember>> {
   const last = fullFetchedAt.get(guild.id);
   if (last !== undefined && now - last < FULL_FETCH_TTL_MS) return guild.members.cache;
-  try {
-    const members = await guild.members.fetch();
-    fullFetchedAt.set(guild.id, now);
-    return members;
-  } catch (e) {
-    log.warn(`Couldn't fetch every member of ${guild.id}, using the ${guild.members.cache.size} cached: ${formatError(e)}`);
-    return guild.members.cache;
-  }
+  const running = fetching.get(guild.id);
+  if (running) return running;
+  const fetch = (async () => {
+    try {
+      const members = await guild.members.fetch();
+      fullFetchedAt.set(guild.id, now);
+      return members;
+    } catch (e) {
+      log.warn(`Couldn't fetch every member of ${guild.id}, using the ${guild.members.cache.size} cached: ${formatError(e)}`);
+      return guild.members.cache;
+    } finally {
+      fetching.delete(guild.id);
+    }
+  })();
+  fetching.set(guild.id, fetch);
+  return fetch;
 }
 
 /** Fuzzy member lookup by id, mention, username, global name or nickname. Best matches first. */
