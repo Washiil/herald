@@ -31,12 +31,17 @@ export interface RunBindings {
 export const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_LOG_LINES = 200;
 
-function captureConsole(logs: string[]) {
+/** The console methods generated code gets. */
+export type ConsoleLevel = "log" | "info" | "warn" | "error" | "debug";
+
+/** A console that keeps lines in `logs` (up to MAX_LOG_LINES), and hands every line to `onLog` too, if given. */
+function captureConsole(logs: string[], onLog?: (level: ConsoleLevel, line: string) => void) {
   const push =
-    (level: string) =>
+    (level: ConsoleLevel) =>
     (...args: unknown[]) => {
-      if (logs.length >= MAX_LOG_LINES) return;
       const line = args.map(show).join(" ");
+      onLog?.(level, line);
+      if (logs.length >= MAX_LOG_LINES) return;
       logs.push(level === "log" ? line : `[${level}] ${line}`);
     };
   return { log: push("log"), info: push("info"), warn: push("warn"), error: push("error"), debug: push("debug") };
@@ -111,8 +116,15 @@ function positionIn(code: string, position: BuildMessage["position"]): { line?: 
   return line === codeLine ? { line, column: position.column } : { line };
 }
 
-/** Runs generated code, capturing its return value, console output and any error. */
-export async function runCode(code: string, bindings: RunBindings, opts: { timeoutMs?: number; logs?: string[] } = {}): Promise<RunResult> {
+/**
+ * Runs generated code, capturing its return value, console output and any error. `onLog` also gets each console line,
+ * including those written later by callbacks the code set up (a task's handlers).
+ */
+export async function runCode(
+  code: string,
+  bindings: RunBindings,
+  opts: { timeoutMs?: number; logs?: string[]; onLog?: (level: ConsoleLevel, line: string) => void } = {},
+): Promise<RunResult> {
   const started = performance.now();
   const logs = opts.logs ?? [];
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -120,7 +132,7 @@ export async function runCode(code: string, bindings: RunBindings, opts: { timeo
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const fn = compile(code);
-    const run = fn(bindings.ctx, bindings.task, bindings.discord, captureConsole(logs), undefined, undefined, undefined);
+    const run = fn(bindings.ctx, bindings.task, bindings.discord, captureConsole(logs, opts.onLog), undefined, undefined, undefined);
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new TimeoutError(timeoutMs)), timeoutMs);
     });

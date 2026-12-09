@@ -351,3 +351,30 @@ test("a task only sees events from its own server, plus events from no server", 
   expect(guildsInEvent([{ message: { guildId: "g3" } }, { guild: { id: "g4" } }])).toEqual(["g3", "g4"]);
   expect(fromOtherGuild([{ guildId: "g2" }], null)).toBe(false); // a task with no server sees everything
 });
+
+test("a task's console output reaches Herald's log, scoped to it, at most twenty lines a run", async () => {
+  const { client, manager } = setup();
+  const lines: { scope: string | null; level: string; text: string }[] = [];
+  const off = bus.on("log", (e) => void lines.push({ scope: e.scope, level: e.level, text: e.text }));
+  try {
+    const { id } = await manager.create({
+      description: "chatty",
+      code: `console.log("set up"); task.on("messageCreate", (m) => { console.warn("got", m.id); for (let i = 0; i < 30; i++) console.log("line", i); });`,
+      commandId: null,
+      ctx: {},
+    });
+    expect(lines).toEqual([{ scope: `task ${id}`, level: "info", text: "set up" }]);
+
+    for (const run of [1, 2]) {
+      lines.length = 0;
+      client.emit("messageCreate", { id: `m${run}`, author: { id: "z" } });
+      await tick();
+      expect(lines[0]).toEqual({ scope: `task ${id}`, level: "warn", text: `got m${run}` });
+      expect(lines).toHaveLength(21); // twenty, then a note; each run counts afresh
+      expect(lines.at(-2)!.text).toBe("line 18");
+      expect(lines.at(-1)).toEqual({ scope: `task ${id}`, level: "info", text: "(more console lines dropped from this run)" });
+    }
+  } finally {
+    off();
+  }
+});

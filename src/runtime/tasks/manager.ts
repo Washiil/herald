@@ -223,7 +223,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       done: () => this.stop(run, "done"),
     });
     this.running.set(row.id, run);
-    const result = await this.runAs(row, () => runCode(row.code, { ctx, task: run.handle, discord }));
+    const result = await this.runAs(row, () => runCode(row.code, { ctx, task: run.handle, discord }, { onLog: run.output.write }));
     return { run, result };
   }
 
@@ -232,6 +232,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     return async (...args: A): Promise<void> => {
       if (r.stopped) return;
       this.deps.store.recordTaskRun(r.row.id);
+      r.output.newRun();
       const started = performance.now();
       let error: string | null = null;
       try {

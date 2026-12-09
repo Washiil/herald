@@ -1,4 +1,5 @@
 import type { TaskRow } from "../../db/index.ts";
+import { TaskConsole } from "./console.ts";
 import { scheduleAt } from "./schedule.ts";
 import type { Emitter, TaskHandle } from "./types.ts";
 
@@ -21,6 +22,8 @@ export class TaskRun {
   savedState: string;
   failures = 0;
   stopped = false;
+  /** Where its code's console output goes, besides the setup's result. */
+  readonly output: TaskConsole;
   private readonly listeners: { event: string; fn: (...args: any[]) => void }[] = [];
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly intervals = new Set<ReturnType<typeof setInterval>>();
@@ -31,6 +34,7 @@ export class TaskRun {
     hooks: RunHooks,
   ) {
     this.savedState = row.state;
+    this.output = new TaskConsole(row.id);
     const run = this;
     this.handle = {
       id: row.id,
