@@ -1,0 +1,175 @@
+/**
+ * The Studio's chat: Claude builds one task with the monarch, turn by turn. Each turn is asked after the conversation so
+ * far and the editor's code as it is now, and its reply streams back as it's written.
+ */
+import type Anthropic from "@anthropic-ai/sdk";
+import { describeApiError, fence, withMonarchPrompt } from "../../agent/index.ts";
+import { textOf } from "../../ai/index.ts";
+import type { Herald } from "../../bot/herald.ts";
+import type { StudioMessageInput, StudioMessageRow, StudioSessionRow } from "../../db/index.ts";
+import { truncate } from "../../util/text.ts";
+import type { StudioMessage, StudioTurnEvent, StudioTurnRequest } from "../api.ts";
+import { validateCode } from "../code.ts";
+import { codeDocs, codeScope, readReply } from "./coding.ts";
+import { meter } from "./shared.ts";
+
+/** Room for a long reply: a summary and a whole task's code. */
+const MAX_TOKENS = 32000;
+/** How many earlier messages a turn is asked after at most, and how much of each one's text. */
+const HISTORY_MESSAGES = 30;
+const MESSAGE_CHARS = 6000;
+/** A suggested name for the task, as the first line of a first reply. */
+const TITLE_LINE = /^[^\S\n]*Title:[^\S\n]*(.+?)[^\S\n]*\n/;
+/** How long a first line may get before it's taken not to be a title. */
+const TITLE_MAX_CHARS = 200;
+
+type Message = Anthropic.Beta.BetaMessageParam;
+
+/**
+ * The Studio's instructions: how task code works, in the decree prompt's own words, then the monarch's standing
+ * instructions (prompt.md).
+ */
+export function studioSystemPrompt(herald: Herald): string {
+  const base = `You are the Studio in the admin panel of Herald, a Discord bot: the monarch builds one task with you, turn by turn. A task's code is ${codeScope("task")}: its setup, which runs when the task starts and again on every boot.
+
+Each turn you get the monarch's request and the task's code as it is now (they may have changed it by hand since your last reply). When the code should change, reply with a short markdown summary of what you changed, then the complete new code in one \`\`\`js block, and nothing after it. When they only ask a question, answer it in markdown without a code block.
+
+${codeDocs("task")}`;
+  return withMonarchPrompt(base, herald.agent.monarchPrompt ?? "");
+}
+
+/** How an earlier message reads to Claude: its words, and (for the latest replies) its code. */
+function earlier(m: StudioMessageRow, withCode: boolean): Message {
+  const text = truncate(m.text, MESSAGE_CHARS);
+  if (m.role === "user") return { role: "user", content: text };
+  if (m.status === "stopped" && !text) return { role: "assistant", content: "(The monarch stopped this reply before it wrote anything.)" };
+  const ending = m.status === "stopped" ? "\n\n(The monarch stopped this reply before it finished.)" : "";
+  const code =
+    m.code === null
+      ? ""
+      : withCode
+        ? `\n\n\`\`\`js\n${m.code}\n\`\`\``
+        : "\n\n(Its code is left out here: the current code comes with the latest request.)";
+  return { role: "assistant", content: `${text || "(No words, only code.)"}${code}${ending}` };
+}
+
+/**
+ * The messages a turn sends: the latest earlier messages (failed replies left out), the latest reply with code keeping
+ * its code (older ones keep their words: the current code comes with every turn), then the request with the editor's
+ * code fenced as data. Bounded however long the session gets.
+ */
+export function conversation(history: StudioMessageRow[], turn: StudioTurnRequest & { untitled: boolean }): Message[] {
+  const usable = history.filter((m) => m.role === "user" || m.status !== "failed");
+  const recent = usable.slice(-HISTORY_MESSAGES);
+  const first = recent.findIndex((m) => m.role === "user"); // a conversation starts with the monarch
+  const kept = first < 0 ? [] : recent.slice(first);
+  const coded = kept.findLast((m) => m.role === "assistant" && m.code !== null);
+  const messages = kept.map((m) => earlier(m, m === coded));
+  const naming = turn.untitled ? "\n\nThe task has no name yet: start your reply with one line `Title: <a short name for it>`." : "";
+  return [
+    ...messages,
+    { role: "user", content: `${fence("data", turn.code, ' about="the current code"')}\n\n${turn.instruction}${naming}` },
+  ];
+}
+
+/** A reply's first line, if it names the task (see TITLE_LINE), and the rest. */
+export function splitTitle(text: string): { title: string | null; rest: string } {
+  const line = TITLE_LINE.exec(text);
+  return line ? { title: line[1]!, rest: text.slice(line[0].length).trimStart() } : { title: null, rest: text };
+}
+
+/**
+ * Takes a reply's suggested name off its first line as it streams (when one was asked for): the first line is held back
+ * until it's whole, then comes out as a title or, if it isn't one, as text. Everything after streams straight through.
+ */
+export class TitleLine {
+  private held = "";
+  private deciding: boolean;
+
+  constructor(asked: boolean) {
+    this.deciding = asked;
+  }
+
+  /** The events a new piece of text makes. */
+  push(delta: string): StudioTurnEvent[] {
+    if (!this.deciding) return text(delta);
+    this.held += delta;
+    if (!this.held.includes("\n") && this.held.length < TITLE_MAX_CHARS) return [];
+    return this.release();
+  }
+
+  /** Whatever is still held back, once the reply has ended. */
+  end(): StudioTurnEvent[] {
+    return this.deciding ? this.release() : [];
+  }
+
+  private release(): StudioTurnEvent[] {
+    this.deciding = false;
+    const { title, rest } = splitTitle(this.held);
+    this.held = "";
+    return [...(title ? [{ type: "title" as const, title }] : []), ...text(rest)];
+  }
+}
+
+const text = (piece: string): StudioTurnEvent[] => (piece ? [{ type: "text", text: piece }] : []);
+
+/** A stored message as the panel shows it: a reply's code with Herald's problems with it. */
+export function shown(m: StudioMessageRow): StudioMessage {
+  return { ...m, problems: m.role === "assistant" && m.code !== null ? validateCode(m.code) : [] };
+}
+
+/**
+ * One turn of a session's chat: stores the monarch's message (with the code it was sent with), streams Claude's reply
+ * through `emit`, then stores the reply with its code and cost and emits it. A reply stopped part way (`signal`, when the
+ * monarch presses Stop or leaves) is kept as far as it got, marked stopped and with no code, since its cost was spent and
+ * its words were seen; a failed one is kept saying why. Its spend is recorded as source "admin" either way. A turn whose
+ * session is deleted meanwhile (which aborts `signal` too) keeps nothing.
+ */
+export async function studioTurn(
+  herald: Herald,
+  session: StudioSessionRow,
+  turn: StudioTurnRequest,
+  emit: (event: StudioTurnEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const { store, agent } = herald;
+  const history = store.studioMessages(session.id);
+  // Until the task has a name, each reply suggests one; the panel takes it only if the monarch hasn't typed one meanwhile.
+  const untitled = !session.title.trim();
+  const sent = store.addStudioMessage({ session_id: session.id, role: "user", text: turn.instruction, code: turn.code, cost_usd: 0 });
+  emit({ type: "sent", message: shown(sent) });
+
+  const spend = meter(store);
+  const titles = new TitleLine(untitled);
+  let seen = "";
+  const pass = (events: StudioTurnEvent[]) => {
+    for (const event of events) {
+      if (event.type === "text") seen += event.text;
+      emit(event);
+    }
+  };
+  const choice = { model: session.model ?? undefined, effort: session.effort ?? undefined };
+  const reply = { session_id: session.id, role: "assistant" as const, model: choice.model ?? agent.claude.model };
+  let stored: StudioMessageInput;
+  try {
+    const response = await agent.claude.stream(
+      {
+        max_tokens: MAX_TOKENS,
+        system: studioSystemPrompt(herald),
+        messages: conversation(history, { ...turn, untitled }),
+      },
+      { onText: (delta) => pass(titles.push(delta)), onUsage: spend.onUsage, signal, choice },
+    );
+    pass(titles.end());
+    const { summary, code } = readReply(untitled ? splitTitle(textOf(response)).rest : textOf(response));
+    const cut = response.stop_reason === "max_tokens" ? "\n\n(The reply was cut off at its length limit.)" : "";
+    stored = { ...reply, model: response.model, text: summary + cut, code, cost_usd: spend.spent().cost };
+  } catch (err) {
+    const stopped = signal.aborted;
+    const text = stopped ? seen.trim() : `Claude couldn't answer: ${describeApiError(err)}`;
+    stored = { ...reply, status: stopped ? "stopped" : "failed", text, code: null, cost_usd: spend.spent().cost };
+  }
+  // The session may have been deleted meanwhile (which stops the turn): then there's nothing to add the reply to.
+  if (!store.getStudioSession(session.id)) return;
+  emit({ type: "reply", message: shown(store.addStudioMessage(stored)) });
+}

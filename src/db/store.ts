@@ -446,19 +446,22 @@ export class Store {
       return this.run("DELETE FROM studio_sessions WHERE id = ?", id).changes > 0;
     })();
   }
-  /** Adds a message to a session's chat, touching the session; returns the message's id. */
-  addStudioMessage(m: StudioMessageInput, at = Date.now()): number {
+  /** Adds a message to a session's chat (done, unless it says otherwise), touching the session; returns the message as stored. */
+  addStudioMessage(m: StudioMessageInput, at = Date.now()): StudioMessageRow {
     return this.db.transaction(() => {
       this.run("UPDATE studio_sessions SET updated_at = ? WHERE id = ?", at, m.session_id);
-      return this.one<{ id: number }>(
-        "INSERT INTO studio_messages (session_id, at, role, text, code, cost_usd) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+      return this.one<StudioMessageRow>(
+        `INSERT INTO studio_messages (session_id, at, role, text, code, cost_usd, status, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         RETURNING *`,
         m.session_id,
         at,
         m.role,
         m.text,
         m.code,
         m.cost_usd,
-      )!.id;
+        m.status ?? "done",
+        m.model ?? null,
+      )!;
     })();
   }
   /** A session's chat, oldest first. */

@@ -8,6 +8,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import { modelName } from "#lib/format.ts";
+	import { offeredModels } from "#lib/models.ts";
 	import { queries } from "#lib/queries.ts";
 	import { session } from "#lib/session.ts";
 
@@ -20,12 +21,7 @@
 	const choice = $derived(picked ?? s?.current);
 	const dirty = $derived(!!s && !!picked && (picked.model !== s.current.model || picked.effort !== s.current.effort));
 	const isDefault = (c: ModelChoice | undefined, d: ModelChoice) => c?.model === d.model && c?.effort === d.effort;
-	/** The offered models, and herald.toml's own when it isn't one of them. */
-	const models = $derived(
-		s && !s.models.some((m) => m.id === s.defaults.model)
-			? [...s.models, { id: s.defaults.model, label: modelName(s.defaults.model), note: "herald.toml's model", input: Number.NaN, output: Number.NaN }]
-			: (s?.models ?? []),
-	);
+	const models = $derived(s ? offeredModels(s) : []);
 
 	const done = (next: ModelSettings) => `Herald now uses ${modelName(next.current.model)} at ${next.current.effort} effort.`;
 	const apply = action({

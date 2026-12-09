@@ -2,10 +2,11 @@ import { z } from "zod";
 import type { Herald } from "../../bot/herald.ts";
 import { EFFORTS } from "../../config/index.ts";
 import type { StudioSessionRow } from "../../db/index.ts";
-import type { StudioSessionDetail, StudioSessionHead, StudioSessionsResponse } from "../api.ts";
+import { shown, studioTurn } from "../ai/studio.ts";
+import type { StudioSessionDetail, StudioSessionHead, StudioSessionsResponse, StudioTurnEvent } from "../api.ts";
 import { codeSchema } from "../code.ts";
 import { studioSessions } from "../queries.ts";
-import { apiError, param, route } from "../registry.ts";
+import { apiError, ndjson, param, route } from "../registry.ts";
 import { choosable } from "./settings.ts";
 
 /** A task's name, as tasks take it. */
@@ -15,6 +16,9 @@ const idOf = (params: Record<string, string>) => Number(params.id);
 
 /** A session without its code (its draft and base). */
 const head = ({ draft: _draft, base: _base, ...rest }: StudioSessionRow): StudioSessionHead => rest;
+
+/** The turn under way in each session (one at a time), to stop it if the session is deleted. */
+const turns = new Map<number, AbortController>();
 
 /** A session's row, or the 404 saying there's none. */
 function sessionOr404(herald: Herald, id: number): StudioSessionRow | Response {
@@ -72,7 +76,7 @@ export const studioRoutes = [
     run: ({ herald, params }): StudioSessionDetail | Response => {
       const row = sessionOr404(herald, idOf(params));
       if (row instanceof Response) return row;
-      return { ...row, messages: herald.store.studioMessages(row.id) };
+      return { ...row, messages: herald.store.studioMessages(row.id).map(shown) };
     },
   }),
   route({
@@ -96,10 +100,39 @@ export const studioRoutes = [
     },
   }),
   route({
+    method: "POST",
+    path: "/api/studio/sessions/:id/turn",
+    access: "monarch",
+    timeout: 0, // Claude may think a long while before the first word
+    body: z.object({ instruction: z.string().trim().min(1).max(4000), code: codeSchema }),
+    run: ({ herald, params, body, req }) => {
+      const session = sessionOr404(herald, idOf(params));
+      if (session instanceof Response) return session;
+      if (turns.has(session.id)) return apiError("Claude is still answering in this session.", 409);
+      const turn = new AbortController();
+      turns.set(session.id, turn);
+      return ndjson<StudioTurnEvent>(
+        req,
+        async (emit, signal) => {
+          try {
+            await studioTurn(herald, session, body, emit, signal);
+          } finally {
+            if (turns.get(session.id) === turn) turns.delete(session.id); // a newer turn's lock isn't this one's to release
+          }
+        },
+        { ping: { type: "ping" }, stop: turn.signal },
+      );
+    },
+  }),
+  route({
     method: "DELETE",
     path: "/api/studio/sessions/:id",
     access: "monarch",
-    run: ({ herald, params }) =>
-      herald.store.deleteStudioSession(idOf(params)) ? { deleted: true } : apiError("No such Studio session.", 404),
+    // A turn under way stops first; it keeps nothing once its session is gone.
+    run: ({ herald, params }) => {
+      const id = idOf(params);
+      turns.get(id)?.abort();
+      return herald.store.deleteStudioSession(id) ? { deleted: true } : apiError("No such Studio session.", 404);
+    },
   }),
 ];

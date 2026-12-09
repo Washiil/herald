@@ -198,9 +198,17 @@ export interface StudioMessageRow {
   code: string | null;
   /** What a reply cost (it's in usage too, as source "admin"); 0 for the monarch's. */
   cost_usd: number;
+  /** How a reply ended: done, stopped part way (its text is what came before; it has no code), or failed (its text says why). */
+  status: StudioMessageStatus;
+  /** The model that wrote a reply; null for the monarch's messages. */
+  model: string | null;
 }
 
-export type StudioMessageInput = Pick<StudioMessageRow, "session_id" | "role" | "text" | "code" | "cost_usd">;
+export const STUDIO_MESSAGE_STATUSES = ["done", "stopped", "failed"] as const;
+export type StudioMessageStatus = (typeof STUDIO_MESSAGE_STATUSES)[number];
+
+export type StudioMessageInput = Pick<StudioMessageRow, "session_id" | "role" | "text" | "code" | "cost_usd"> &
+  Partial<Pick<StudioMessageRow, "status" | "model">>;
 
 export interface UsageInput {
   /** A decree's own turns, a ctx.ai call, or the admin panel's AI features. */

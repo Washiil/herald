@@ -99,6 +99,43 @@ export function apiError(
   return json({ error, ...extra } satisfies ApiError, status, headers);
 }
 
+/** How often a streaming response says it's alive, so proxies don't cut it off while there's nothing else to send. */
+const PING_MS = 15_000;
+
+/**
+ * A response that streams newline-delimited JSON: `work` emits events (one line each) until it's done, then the response
+ * ends; `ping`, if given, goes out every `pingMs` (15 seconds) meanwhile. The signal `work` gets aborts when the client goes away (or
+ * `stop` does), so it can stop early.
+ */
+export function ndjson<Event>(
+  request: Request,
+  work: (emit: (event: Event) => void, signal: AbortSignal) => Promise<void>,
+  { ping, pingMs = PING_MS, stop }: { ping?: Event; pingMs?: number; stop?: AbortSignal } = {},
+): Response {
+  const gone = new AbortController();
+  const signal = AbortSignal.any([request.signal, gone.signal, ...(stop ? [stop] : [])]);
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const emit = (event: Event) => {
+        if (!signal.aborted) controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      };
+      const pinging = ping === undefined ? undefined : setInterval(() => emit(ping), pingMs);
+      try {
+        await work(emit, signal);
+      } catch (err) {
+        log.error(`streaming ${new URL(request.url).pathname} failed`, err);
+      } finally {
+        clearInterval(pinging);
+        // Ends the response, unless the client has already gone (stopped by `stop`, it's still there to be told).
+        if (!gone.signal.aborted && !request.signal.aborted) controller.close();
+      }
+    },
+    cancel: () => gone.abort(),
+  });
+  return new Response(body, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
+}
+
 /** A 302 to `to` (a page of this site, or Discord), setting these cookies. */
 export function redirect(to: string, cookies: string[] = []): Response {
   const headers = new Headers({ location: to });

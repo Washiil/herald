@@ -22,19 +22,26 @@
 
 	/** Below this width (in px) the panes become tabs: three side by side need room. */
 	const PANES_FROM = 1024;
+	/** From this width (in px) a pane shows a diff side by side, else one version above the other. */
+	const SIDE_BY_SIDE_FROM = 700;
 </script>
 
 <script lang="ts">
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { type Snippet, untrack } from "svelte";
 	import { beforeNavigate, goto } from "$app/navigation";
-	import type { StudioSessionDetail, StudioSessionHead, StudioSessionPatch } from "$api";
+	import type { Effort, StudioSessionDetail, StudioSessionHead, StudioSessionPatch } from "$api";
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
 	import { Autosave } from "#lib/autosave.svelte.ts";
+	import Undo2 from "@lucide/svelte/icons/undo-2";
+	import X from "@lucide/svelte/icons/x";
+	import CodeDiff from "#lib/components/code-diff.svelte";
 	import CodeEditor from "#lib/components/code-editor.svelte";
+	import { Button } from "#lib/components/ui/button/index.js";
 	import ProblemsBadge from "#lib/components/problems-badge.svelte";
 	import ChatPane from "#lib/components/studio/chat-pane.svelte";
+	import ModelChoice from "#lib/components/studio/model-choice.svelte";
 	import RunPane from "#lib/components/studio/run-pane.svelte";
 	import SaveStatus from "#lib/components/studio/save-status.svelte";
 	import SessionPicker from "#lib/components/studio/session-picker.svelte";
@@ -44,12 +51,15 @@
 	import { CodeEditing } from "#lib/editing.svelte.ts";
 	import { IsMobile } from "#lib/hooks/is-mobile.svelte.ts";
 	import { keys, queries } from "#lib/queries.ts";
+	import { StudioChat } from "#lib/studio/chat.svelte.ts";
+	import { sentWith, versionNumbers } from "#lib/studio/versions.ts";
+	import type { PaneView } from "#lib/studio/views.ts";
 	import type { StudioVisit } from "#lib/studio/visit.svelte.ts";
 
 	/**
 	 * Building one task with Claude: the chat on the left, the code in the middle and the task as it runs on the right.
 	 * `start` is the session as it was opened (null for a new task's, which gets a session once something is typed);
-	 * from then on this keeps it, saving the draft and title as they're typed.
+	 * from then on this keeps it, saving the draft, title and model as they change, and holds its chat with Claude.
 	 */
 	let { visit, start }: { visit: StudioVisit; start: StudioSessionDetail | null } = $props();
 	const opened = untrack(() => start);
@@ -66,11 +76,16 @@
 		guardLeave: false,
 	});
 	let title = $state(opened?.title ?? "");
+	let model = $state(opened?.model ?? null);
+	let effort = $state<Effort | null>(opened?.effort ?? null);
 	// The top bar names the session after "Studio", except on a phone, where it shows only that name: the title bar has it already.
 	const phone = new IsMobile(640);
 	nameDetail(() => (visit.id === null ? null : phone.current ? "Studio" : title.trim() || "Untitled task"));
 
-	const saver = new Autosave<StudioSessionPatch>({ save, saved: { title: opened?.title ?? "", draft: opened?.draft ?? "", base: opened?.base ?? null } });
+	const saver = new Autosave<StudioSessionPatch>({
+		save,
+		saved: { title: opened?.title ?? "", draft: opened?.draft ?? "", base: opened?.base ?? null, model: opened?.model ?? null, effort: opened?.effort ?? null },
+	});
 	// The draft saves as it's typed, and so does the live code it matches, when it loads or the task changes.
 	$effect(() => {
 		const changes = { draft: editing.draft, base: editing.base };
@@ -79,17 +94,51 @@
 	/** Set once this visit is over (leaving, or the session deleted): nothing more may start a session or move the URL. */
 	let over = false;
 
+	/** A new task's session, while it's being started: whoever needs it first (a save, a chat turn) starts it, once. */
+	let starting: Promise<number> | null = null;
+
+	/** The session's id, starting a new task's session (with its title, draft and model as they are now) if it has none. */
+	function sessionId(how: { keepalive?: boolean } = {}): Promise<number> {
+		if (visit.id !== null) return Promise.resolve(visit.id);
+		starting ??= (async () => {
+			const made = await api.send<StudioSessionHead>("POST", "/api/studio/sessions", { title, draft: editing.draft }, how);
+			visit.id = made.id;
+			void client.invalidateQueries({ queryKey: keys.studio });
+			if (!over) await goto(`/studio/${made.id}`, { replace: true, reset: false });
+			return made.id;
+		})().finally(() => (starting = null));
+		return starting;
+	}
+
 	/** Saves what changed; a new task's first change starts its session, which the URL then names. */
 	async function save(changes: StudioSessionPatch, { unloading }: { unloading: boolean }) {
 		const how = { keepalive: unloading }; // so it outlives a closing page, if it's small enough to (see api.ts)
-		if (visit.id !== null) {
-			await api.send<StudioSessionHead>("PATCH", `/api/studio/sessions/${visit.id}`, changes, how);
-			return;
-		}
-		const made = await api.send<StudioSessionHead>("POST", "/api/studio/sessions", { title, draft: editing.draft }, how);
-		visit.id = made.id;
-		void client.invalidateQueries({ queryKey: keys.studio });
-		if (!over) await goto(`/studio/${made.id}`, { replace: true, reset: false });
+		const fresh = visit.id === null && starting === null; // starting it here sends the title and draft as they are now
+		const id = await sessionId(how);
+		if (fresh && changes.model === undefined && changes.effort === undefined) return;
+		await api.send<StudioSessionHead>("PATCH", `/api/studio/sessions/${id}`, changes, how);
+	}
+
+	const chat = new StudioChat(opened?.messages ?? [], {
+		// A turn goes out with what's been changed saved first, the model included.
+		session: async () => {
+			const id = await sessionId();
+			await saver.flush();
+			return id;
+		},
+		code: () => editing.draft,
+		load: (code) => (editing.draft = code),
+		named: (suggested) => {
+			if (title.trim()) return; // the monarch's own name stays
+			title = suggested;
+			saver.change({ title });
+		},
+	});
+	$effect(() => () => chat.stop()); // leaving stops the reply being written (Herald keeps it as far as it got)
+
+	function chooseModel(choice: { model: string | null; effort: Effort | null }) {
+		({ model, effort } = choice);
+		saver.change(choice);
 	}
 
 	// Leaving saves what's waiting first, as a request that outlives the page if it's closing. Unsaved changes after a
@@ -126,17 +175,34 @@
 
 	const narrow = new IsMobile(PANES_FROM);
 	let tab = $state<PaneId>("chat");
-	const bodies: Record<PaneId, Snippet> = { chat, code, run };
+	const bodies: Record<PaneId, Snippet> = { chat: chatPane, code: codePane, run: runPane };
+
+	/** What each pane shows for a while instead of its own body, if anything (see PaneView), and the bodies of each kind. */
+	const views = $state<Partial<Record<PaneId, PaneView>>>({});
+	const PANE_VIEWS: Record<PaneView["kind"], Snippet<[PaneView, PaneId]>> = { changes: changesView };
+	/** Shows `view` in `pane`, bringing that pane forward on a narrow screen. */
+	function show(pane: PaneId, view: PaneView) {
+		views[pane] = view;
+		if (narrow.current) tab = pane;
+	}
+	function close(pane: PaneId) {
+		delete views[pane];
+	}
+	const versions = $derived(versionNumbers(chat.messages));
+	/** How wide a pane's view is: a diff goes side by side from SIDE_BY_SIDE_FROM px. */
+	let viewWidth = $state(0);
 </script>
 
 <!-- Hidden (a phone locking, the tab switched away): save now, in case the page never comes back. It's still alive, so as usual. -->
 <svelte:document onvisibilitychange={() => document.visibilityState === "hidden" && void saver.flush()} />
 
-{#snippet chat()}
-	<ChatPane {linked} />
+{#snippet chatPane()}
+	<ChatPane {chat} {linked} draft={editing.draft} onchanges={(reply) => show("code", { kind: "changes", reply: reply.id })} changing={views.code?.reply ?? null}>
+		{#snippet tools()}<ModelChoice {model} {effort} onchange={chooseModel} />{/snippet}
+	</ChatPane>
 {/snippet}
 
-{#snippet code()}
+{#snippet codePane()}
 	<CodeEditor
 		bind:value={editing.draft}
 		problems={editing.problems}
@@ -147,7 +213,35 @@
 	/>
 {/snippet}
 
-{#snippet run()}
+{#snippet changesView(view: PaneView, pane: PaneId)}
+	{@const reply = chat.messages.find((m) => m.id === view.reply)}
+	{@const sent = reply ? sentWith(chat.messages, reply.id) : null}
+	{#if reply?.code != null && sent !== null}
+		{@const version = versions.get(reply.id)}
+		<div class="flex min-h-0 flex-1 flex-col" bind:clientWidth={viewWidth}>
+			<div class="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-3 py-1.5">
+				<span class="text-xs font-medium">v{version} compared with the code you sent</span>
+				<span class="ml-auto flex flex-wrap gap-1">
+					{#if reply.code !== editing.draft}<Button size="xs" onclick={() => (chat.load(reply), close(pane))}><Undo2 /> Load v{version}</Button>{/if}
+					{#if sent !== editing.draft}
+						<Button size="xs" variant="outline" onclick={() => ((editing.draft = sent), close(pane))}>Load the code it was sent with</Button>
+					{/if}
+					<Button size="xs" variant="ghost" onclick={() => close(pane)}><X /> Back to editor</Button>
+				</span>
+			</div>
+			<CodeDiff original={sent} modified={reply.code} height="auto" layout={viewWidth >= SIDE_BY_SIDE_FROM ? "side-by-side" : "inline"} class="min-h-0 flex-1 rounded-none border-0" />
+		</div>
+	{/if}
+{/snippet}
+
+<!-- A pane's own body, with what it shows for a while on top (the body stays, hidden: the editor keeps its undo history). -->
+{#snippet paneBody(id: PaneId)}
+	{@const view = views[id]}
+	{#if view}{@render PANE_VIEWS[view.kind](view, id)}{/if}
+	<div class={["flex min-h-0 flex-1 flex-col", view && "hidden"]}>{@render bodies[id]()}</div>
+{/snippet}
+
+{#snippet runPane()}
 	<RunPane {linked} task={t} failed={task.error?.message} />
 {/snippet}
 
@@ -175,7 +269,7 @@
 			</Tabs.List>
 		</div>
 		{#each PANES as pane (pane.id)}
-			<Tabs.Content value={pane.id} class="flex min-h-0 flex-1 flex-col">{@render bodies[pane.id]()}</Tabs.Content>
+			<Tabs.Content value={pane.id} class="flex min-h-0 flex-1 flex-col">{@render paneBody(pane.id)}</Tabs.Content>
 		{/each}
 	</Tabs.Root>
 {:else}
@@ -187,7 +281,7 @@
 				<h2 class="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-xs font-medium text-muted-foreground">
 					<pane.icon class="size-3.5" />{pane.title}
 				</h2>
-				{@render bodies[pane.id]()}
+				{@render paneBody(pane.id)}
 			</Resizable.Pane>
 		{/each}
 	</Resizable.PaneGroup>

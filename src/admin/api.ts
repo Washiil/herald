@@ -22,7 +22,16 @@ import type { EventType, HeraldEvents } from "../util/events.ts";
 
 export type { Effort, ModelChoice } from "../config/schema.ts";
 
-export type { CommandStatus, HandledAs, InboundRow, OutboundDmRow, StudioMessageRow, StudioSessionRow, TaskStatus } from "../db/schema.ts";
+export type {
+  CommandStatus,
+  HandledAs,
+  InboundRow,
+  OutboundDmRow,
+  StudioMessageRow,
+  StudioMessageStatus,
+  StudioSessionRow,
+  TaskStatus,
+} from "../db/schema.ts";
 
 /**
  * Every error response's body. `issues` lists what was wrong with a request body or query that failed
@@ -402,8 +411,31 @@ export type StudioSessionHead = Omit<StudioSessionRow, "draft" | "base">;
 /** GET /api/studio/sessions?limit: the sessions touched last first, each with how many chat messages it has and what they cost. */
 export type StudioSessionsResponse = (StudioSessionHead & { messages: number; cost: number })[];
 
+/** A message of a Studio chat as the panel shows it: a reply's code comes with Herald's problems with it. */
+export type StudioMessage = StudioMessageRow & { problems: CodeProblem[] };
+
 /** GET /api/studio/sessions/:id: the session, its draft and base, and its chat (oldest first). */
-export type StudioSessionDetail = StudioSessionRow & { messages: StudioMessageRow[] };
+export type StudioSessionDetail = StudioSessionRow & { messages: StudioMessage[] };
+
+/** POST /api/studio/sessions/:id/turn: what the monarch asks, and the code in the editor as it is now (hand edits count). */
+export interface StudioTurnRequest {
+  instruction: string;
+  code: string;
+}
+
+/**
+ * POST /api/studio/sessions/:id/turn answers with newline-delimited JSON, one event per line, as Claude writes:
+ * `sent`, the monarch's message as stored; `title`, a name for a task that has none (the panel takes it only if the
+ * monarch hasn't typed one); `text`, the next piece of the reply; and last `reply`, the reply as stored (done, stopped
+ * or failed), its code split from its words and checked; `ping` every 15 seconds says it's still going, and means nothing
+ * else. Closing the request stops Claude.
+ */
+export type StudioTurnEvent =
+  | { type: "ping" }
+  | { type: "sent"; message: StudioMessage }
+  | { type: "title"; title: string }
+  | { type: "text"; text: string }
+  | { type: "reply"; message: StudioMessage };
 
 /** POST /api/studio/sessions: a session for a new task, made once something is typed (answers with its head). */
 export interface StudioSessionCreate {

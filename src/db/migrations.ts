@@ -183,6 +183,11 @@ const MIGRATIONS: Migration[] = [
   );
   CREATE INDEX studio_messages_session ON studio_messages (session_id, id);
   `,
+  // How each Studio reply ended (done, or stopped part way by the monarch, or failed), and the model that wrote it.
+  `
+  ALTER TABLE studio_messages ADD COLUMN status TEXT NOT NULL DEFAULT 'done';
+  ALTER TABLE studio_messages ADD COLUMN model TEXT;
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */
