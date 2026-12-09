@@ -4,8 +4,8 @@
 	import { IsMobile } from "#lib/hooks/is-mobile.svelte.ts";
 	import CodeEditor from "#lib/components/code-editor.svelte";
 	import MonarchOnly from "#lib/components/monarch-only.svelte";
+	import ProblemsBadge from "#lib/components/problems-badge.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
-	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Resizable from "#lib/components/ui/resizable/index.js";
 	import type { CodeEditing } from "#lib/editing.svelte.ts";
@@ -29,7 +29,7 @@
 			{@render toolbar()}
 			<Button variant="ghost" disabled={!editing.dirty} onclick={() => editing.revert()} title="Throw away your changes"><Undo2 /> Revert</Button>
 			<span class="ml-auto flex flex-wrap items-center gap-2 pr-1 text-xs">
-				{#if editing.problems.length}<Badge variant="destructive">{editing.problems.length} problem{editing.problems.length === 1 ? "" : "s"}</Badge>{/if}
+				<ProblemsBadge problems={editing.problems} />
 				{#if editing.dirty}
 					<span class="flex items-center gap-1.5 text-amber-700 dark:text-amber-400"><span class="size-1.5 rounded-full bg-amber-500"></span>Unsaved changes</span>
 				{:else}
