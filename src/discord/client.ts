@@ -17,6 +17,8 @@ export const INTENTS: { intent: GatewayIntentBits; privileged?: true; for: strin
   { intent: GatewayIntentBits.GuildVoiceStates, for: "voiceStateUpdate and member.voice (who is in which voice channel)" },
   { intent: GatewayIntentBits.GuildPresences, privileged: true, for: "presenceUpdate and member.presence (online status and activities)" },
   { intent: GatewayIntentBits.DirectMessages, for: "decrees and built-ins sent by DM" },
+  { intent: GatewayIntentBits.GuildMessagePolls, for: "poll votes in servers (messagePollVoteAdd and messagePollVoteRemove)" },
+  { intent: GatewayIntentBits.DirectMessagePolls, for: "poll votes in DMs" },
 ];
 
 /** The names of the privileged intents, for the error shown when the portal hasn't enabled them. */
@@ -25,13 +27,22 @@ export function privilegedIntentNames(): string[] {
 }
 
 /**
- * The Discord client, with the intents and partials Herald and its generated code rely on.
- * Herald logs in as invisible, so it shows as offline while still receiving and sending everything.
+ * The Discord client, with the intents and partials Herald and its generated code rely on (the poll partials let a
+ * vote on a message from before a restart through). Herald logs in as invisible, so it shows as offline while still
+ * receiving and sending everything. Interactions (button clicks, select menus, modals) need no intent.
  */
 export function createClient(): Client {
   return new Client({
     intents: INTENTS.map((i) => i.intent),
-    partials: [Partials.Message, Partials.Reaction, Partials.User, Partials.GuildMember, Partials.Channel],
+    partials: [
+      Partials.Message,
+      Partials.Reaction,
+      Partials.User,
+      Partials.GuildMember,
+      Partials.Channel,
+      Partials.Poll,
+      Partials.PollAnswer,
+    ],
     presence: { status: PresenceUpdateStatus.Invisible },
   });
 }

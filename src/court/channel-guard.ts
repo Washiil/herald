@@ -93,13 +93,13 @@ function channelIds(o: Loose | null | undefined): string[] {
 
 /**
  * The channels an event argument is about: a channel itself, or anything with a channelId or channel
- * (messages, voice states, typing, interactions, invites), or a reaction's message.
+ * (messages, voice states, typing, interactions, invites), a reaction's message, or a poll vote's poll.
  */
 function channelsOf(arg: unknown): string[] {
   if (!arg || typeof arg !== "object") return [];
   const o = arg as Loose;
-  const ids = [...channelIds(o), ...channelIds(o.channel), ...channelIds(o.message?.channel)];
-  for (const id of [o.channelId, o.message?.channelId]) if (typeof id === "string") ids.push(id);
+  const ids = [...channelIds(o), ...channelIds(o.channel), ...channelIds(o.message?.channel), ...channelIds(o.poll?.channel)];
+  for (const id of [o.channelId, o.message?.channelId, o.poll?.channelId]) if (typeof id === "string") ids.push(id);
   return ids;
 }
 

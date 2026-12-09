@@ -172,6 +172,26 @@ test("courtiers may post through Herald's own webhooks (its personas), and no ot
   expect(courtierMayCall("GET", "/channels/1/messages")).toBe(true);
 });
 
+test("courtiers may answer interactions through Herald's own application and end polls; nothing more", () => {
+  const scope = { applicationId: "555" };
+  const may = (method: string, route: string, s: object = scope) => courtierMayCall(method, route, {}, s);
+  // reply, update, deferUpdate, deferReply, showModal: all the interaction's callback
+  expect(may("POST", Routes.interactionCallback("9", "itok"))).toBe(true);
+  expect(may("POST", Routes.webhook("555", "itok"))).toBe(true); // followUp
+  expect(may("PATCH", Routes.webhookMessage("555", "itok", "@original"))).toBe(true); // editReply
+  expect(may("PATCH", Routes.webhookMessage("555", "itok", "123"))).toBe(true); // editReply of a follow-up
+  expect(may("GET", Routes.webhookMessage("555", "itok", "@original"))).toBe(true); // fetchReply
+  expect(may("POST", Routes.expirePoll("1", "2"))).toBe(true); // poll.end()
+  // Deleting a reply stays closed, as do other apps' webhooks, and Herald's own when its id isn't known yet.
+  expect(may("DELETE", Routes.webhookMessage("555", "itok", "@original"))).toBe(false);
+  expect(may("PATCH", Routes.webhook("555", "itok"))).toBe(false); // editing the webhook itself
+  expect(may("GET", Routes.webhook("555", "itok"))).toBe(false);
+  expect(may("POST", Routes.webhook("666", "itok"))).toBe(false);
+  expect(may("PATCH", Routes.webhookMessage("666", "itok", "@original"))).toBe(false);
+  expect(may("POST", Routes.webhook("555", "itok"), {})).toBe(false);
+  expect(may("POST", "/interactions/9/itok/callback/x")).toBe(false);
+});
+
 test("the REST guard blocks courtiers only, including inside timers", async () => {
   class FakeRest {
     calls: string[] = [];
@@ -399,6 +419,8 @@ test("channelsInEvent finds the channels messages, reactions, voice states and c
   expect(channelsInEvent([thread])).toEqual(["20", "10"]);
   expect(channelsInEvent([{ channel: thread, channelId: "20" }])).toEqual(["20", "10", "20"]);
   expect(channelsInEvent([{ id: "g", name: "guild" }, "text", null, 3])).toEqual([]);
+  // A poll vote: (answer, userId), the channel only at the answer's poll.
+  expect(channelsInEvent([{ id: 1, poll: { channelId: "10", channel: thread } }, "u1"])).toEqual(["20", "10", "10"]);
 });
 
 test("events from blocked channels never reach listeners, collectors or Herald itself", async () => {

@@ -113,7 +113,11 @@ declare namespace Herald {
     readonly description: string;
     /** A JSON object kept in the database. Keep counters and progress here, never in local variables. Saved after each handler runs. */
     state: Record<string, any>;
-    /** Listens to a discord.js client event such as "messageCreate". Events caused by the bot itself (its personas' posts too) are filtered out. */
+    /**
+     * Listens to a discord.js client event such as "messageCreate", "interactionCreate" (button clicks, select menus:
+     * answer within 3 seconds) or "messagePollVoteAdd". Events caused by the bot itself (its personas' posts too) are
+     * filtered out.
+     */
     on(event: string, handler: (...args: any[]) => unknown): void;
     /** Repeats `fn` every `ms` (minimum 1000ms). */
     every(ms: number, fn: () => unknown): void;

@@ -394,6 +394,10 @@ test("a task only sees events from its own server, plus events from no server", 
   expect(ctx.seen).toEqual(["here", "dm"]);
   expect(guildsInEvent([{ message: { guildId: "g3" } }, { guild: { id: "g4" } }])).toEqual(["g3", "g4"]);
   expect(fromOtherGuild([{ guildId: "g2" }], null)).toBe(false); // a task with no server sees everything
+  // A poll vote, (answer, userId): its server is at the answer's poll, by its message or its channel.
+  expect(guildsInEvent([{ poll: { message: { guildId: "g5" } } }, "u1"])).toEqual(["g5"]);
+  expect(fromOtherGuild([{ poll: { message: {}, channel: { guildId: "g6" } } }, "u1"], "g1")).toBe(true);
+  expect(fromOtherGuild([{ poll: { message: { guildId: "g1" } } }, "u1"], "g1")).toBe(false);
 });
 
 test("a task's console output reaches Herald's log, scoped to it, at most twenty lines a run", async () => {

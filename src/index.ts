@@ -57,8 +57,14 @@ const isBlockedChannel = (id: string) => herald.isBlockedChannel(id);
 installModerationLog(client.rest);
 // Every Discord API call made while a courtier is acting is checked against their allowlist,
 // and no call from anyone may touch a blocked channel.
-// Posts through Herald's persona webhooks count as posts in their channels, and courtiers may make them.
-installRestGuard(client.rest, { protectedMembers: () => herald.protectedMembers(), isBlockedChannel, webhooks: herald.personas });
+// Posts through Herald's persona webhooks count as posts in their channels, and courtiers may make them, as they may
+// answer interactions through Herald's application webhook.
+installRestGuard(client.rest, {
+  protectedMembers: () => herald.protectedMembers(),
+  isBlockedChannel,
+  webhooks: herald.personas,
+  applicationId: () => client.application?.id,
+});
 // Events from blocked channels never reach a listener: commands there are ignored and tasks never see them.
 installChannelBlockGuard(client, isBlockedChannel);
 // ...including from event listeners and collectors a courtier's code registers, which Discord fires out of context.

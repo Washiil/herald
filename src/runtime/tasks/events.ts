@@ -35,11 +35,14 @@ export function involvesBot(args: unknown[], botId: string | undefined, ownsWebh
 
 type Loose = Record<string, any>;
 
-/** The servers an event argument belongs to: its own (a message, member, voice state, channel...), its message's (a reaction), or itself (a Guild). */
+/**
+ * The servers an event argument belongs to: its own (a message, member, voice state, channel...), its message's (a
+ * reaction), its poll's message or channel (a poll vote), or itself (a Guild).
+ */
 function guildsOf(arg: unknown): string[] {
   if (!arg || typeof arg !== "object") return [];
   const o = arg as Loose;
-  const ids: unknown[] = [o.guildId, o.guild?.id, o.message?.guildId];
+  const ids: unknown[] = [o.guildId, o.guild?.id, o.message?.guildId, o.poll?.message?.guildId, o.poll?.channel?.guildId];
   if (o instanceof discord.Guild) ids.push(o.id);
   return ids.filter((id): id is string => typeof id === "string");
 }
