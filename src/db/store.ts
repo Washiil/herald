@@ -14,6 +14,10 @@ import type {
   OrderRow,
   OutboundDmInput,
   OutboundDmRow,
+  StudioMessageInput,
+  StudioMessageRow,
+  StudioSessionChanges,
+  StudioSessionRow,
   TaskRow,
   TaskStatus,
   UsageInput,
@@ -29,6 +33,15 @@ const INBOUND_FILTERS: Record<InboundFilter, string> = {
   isDm: "is_dm = ?",
   handledAs: "handled_as = ?",
   before: "id < ?",
+};
+
+/** The column each change to a Studio session sets. */
+const STUDIO_SESSION_COLUMNS: Record<keyof StudioSessionChanges, string> = {
+  title: "title",
+  draft: "draft",
+  base: "base",
+  model: "model",
+  effort: "effort",
 };
 
 /** Typed access to Herald's own tables. Generated code gets the raw `db` (and `kv`) instead. */
@@ -394,6 +407,63 @@ export class Store {
   /** The last `limit` DMs Herald sent `userId`, newest first. */
   outboundDms(userId: string, limit: number): OutboundDmRow[] {
     return this.all<OutboundDmRow>("SELECT * FROM outbound_dms WHERE user_id = ? ORDER BY id DESC LIMIT ?", userId, limit);
+  }
+
+  // --- Studio sessions (the admin panel's: one task's draft and its chat with Claude) ---
+  /** A new session: `base` is its task's live code (null without a task), which `draft` starts out matching or not. */
+  createStudioSession(
+    s: { taskId: string | null; title: string; guildId: string | null; draft: string; base: string | null },
+    at = Date.now(),
+  ): StudioSessionRow {
+    return this.one<StudioSessionRow>(
+      `INSERT INTO studio_sessions (task_id, title, guild_id, draft, base, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+      s.taskId,
+      s.title,
+      s.guildId,
+      s.draft,
+      s.base,
+      at,
+      at,
+    )!;
+  }
+  getStudioSession(id: number): StudioSessionRow | null {
+    return this.one<StudioSessionRow>("SELECT * FROM studio_sessions WHERE id = ?", id);
+  }
+  /** The session about `taskId` touched last. */
+  latestStudioSession(taskId: string): StudioSessionRow | null {
+    return this.one<StudioSessionRow>("SELECT * FROM studio_sessions WHERE task_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1", taskId);
+  }
+  /** Applies the changes given (keys left out stay as they are) and marks the session touched. False if there's no such session. */
+  updateStudioSession(id: number, changes: StudioSessionChanges, at = Date.now()): boolean {
+    const keys = (Object.keys(STUDIO_SESSION_COLUMNS) as (keyof StudioSessionChanges)[]).filter((key) => changes[key] !== undefined);
+    const sets = [...keys.map((key) => `${STUDIO_SESSION_COLUMNS[key]} = ?`), "updated_at = ?"];
+    return this.run(`UPDATE studio_sessions SET ${sets.join(", ")} WHERE id = ?`, ...keys.map((key) => changes[key]!), at, id).changes > 0;
+  }
+  /** Deletes a session and its chat (never its task). False if there was no such session. */
+  deleteStudioSession(id: number): boolean {
+    return this.db.transaction(() => {
+      this.run("DELETE FROM studio_messages WHERE session_id = ?", id);
+      return this.run("DELETE FROM studio_sessions WHERE id = ?", id).changes > 0;
+    })();
+  }
+  /** Adds a message to a session's chat, touching the session; returns the message's id. */
+  addStudioMessage(m: StudioMessageInput, at = Date.now()): number {
+    return this.db.transaction(() => {
+      this.run("UPDATE studio_sessions SET updated_at = ? WHERE id = ?", at, m.session_id);
+      return this.one<{ id: number }>(
+        "INSERT INTO studio_messages (session_id, at, role, text, code, cost_usd) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+        m.session_id,
+        at,
+        m.role,
+        m.text,
+        m.code,
+        m.cost_usd,
+      )!.id;
+    })();
+  }
+  /** A session's chat, oldest first. */
+  studioMessages(sessionId: number): StudioMessageRow[] {
+    return this.all<StudioMessageRow>("SELECT * FROM studio_messages WHERE session_id = ? ORDER BY id", sessionId);
   }
 
   /** Names of tables created by generated code (the `x_` namespace). */

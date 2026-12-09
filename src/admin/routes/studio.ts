@@ -1,0 +1,105 @@
+import { z } from "zod";
+import type { Herald } from "../../bot/herald.ts";
+import { EFFORTS } from "../../config/index.ts";
+import type { StudioSessionRow } from "../../db/index.ts";
+import type { StudioSessionDetail, StudioSessionHead, StudioSessionsResponse } from "../api.ts";
+import { codeSchema } from "../code.ts";
+import { studioSessions } from "../queries.ts";
+import { apiError, param, route } from "../registry.ts";
+import { choosable } from "./settings.ts";
+
+/** A task's name, as tasks take it. */
+const title = z.string().trim().max(200);
+/** A session's id in the path. */
+const idOf = (params: Record<string, string>) => Number(params.id);
+
+/** A session without its code (its draft and base). */
+const head = ({ draft: _draft, base: _base, ...rest }: StudioSessionRow): StudioSessionHead => rest;
+
+/** A session's row, or the 404 saying there's none. */
+function sessionOr404(herald: Herald, id: number): StudioSessionRow | Response {
+  return herald.store.getStudioSession(id) ?? apiError("No such Studio session.", 404);
+}
+
+/**
+ * The Studio's sessions: one task being built with Claude each, kept with its draft and chat. The monarch's alone, reads
+ * included (they hold drafts of code that may not run yet). Deleting a session never touches its task.
+ */
+export const studioRoutes = [
+  route({
+    method: "GET",
+    path: "/api/studio/sessions",
+    access: "monarch",
+    query: z.object({ limit: param.limit(100, 30) }),
+    run: ({ herald, query }): StudioSessionsResponse => studioSessions(herald.store.db, query.limit),
+  }),
+  route({
+    method: "POST",
+    path: "/api/studio/sessions",
+    access: "monarch",
+    body: z.object({ title: title.optional(), draft: codeSchema.optional() }),
+    // A new task's: it acts where DM decrees do, until it's started.
+    run: ({ herald, body }): StudioSessionHead =>
+      head(
+        herald.store.createStudioSession({
+          taskId: null,
+          title: body.title ?? "",
+          guildId: herald.homeGuild()?.id ?? null,
+          draft: body.draft ?? "",
+          base: null,
+        }),
+      ),
+  }),
+  route({
+    method: "POST",
+    path: "/api/studio/open",
+    access: "monarch",
+    body: z.object({ taskId: z.string().min(1).max(64) }),
+    run: ({ herald, body }): StudioSessionHead | Response => {
+      const { store } = herald;
+      const latest = store.latestStudioSession(body.taskId);
+      if (latest) return head(latest);
+      const task = store.getTask(body.taskId);
+      if (!task) return apiError("No such task.", 404);
+      const { id, description, guild_id, code } = task;
+      return head(store.createStudioSession({ taskId: id, title: description, guildId: guild_id, draft: code, base: code }));
+    },
+  }),
+  route({
+    method: "GET",
+    path: "/api/studio/sessions/:id",
+    access: "monarch",
+    run: ({ herald, params }): StudioSessionDetail | Response => {
+      const row = sessionOr404(herald, idOf(params));
+      if (row instanceof Response) return row;
+      return { ...row, messages: herald.store.studioMessages(row.id) };
+    },
+  }),
+  route({
+    method: "PATCH",
+    path: "/api/studio/sessions/:id",
+    access: "monarch",
+    body: z
+      .object({
+        title: title.optional(),
+        draft: codeSchema.optional(),
+        base: codeSchema.nullable().optional(),
+        model: z.string().trim().min(1).nullable().optional(),
+        effort: z.enum(EFFORTS).nullable().optional(),
+      })
+      .refine((b) => Object.values(b).some((v) => v !== undefined), "Send something to change."),
+    run: ({ herald, params, body }): StudioSessionHead | Response => {
+      if (body.model && !choosable(herald, body.model)) return apiError(`${body.model} isn't one of the models Herald offers.`, 400);
+      const id = idOf(params);
+      if (!herald.store.updateStudioSession(id, body)) return apiError("No such Studio session.", 404);
+      return head(herald.store.getStudioSession(id)!);
+    },
+  }),
+  route({
+    method: "DELETE",
+    path: "/api/studio/sessions/:id",
+    access: "monarch",
+    run: ({ herald, params }) =>
+      herald.store.deleteStudioSession(idOf(params)) ? { deleted: true } : apiError("No such Studio session.", 404),
+  }),
+];

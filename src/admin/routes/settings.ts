@@ -19,7 +19,8 @@ function modelSettings({ agent: { claude } }: Herald): ModelSettings {
 }
 
 /** Whether `model` may be chosen: one the panel offers, or herald.toml's own. */
-const choosable = (herald: Herald, model: string) => MODELS.some((m) => m.id === model) || model === herald.agent.claude.defaults.model;
+export const choosable = (herald: Herald, model: string) =>
+  MODELS.some((m) => m.id === model) || model === herald.agent.claude.defaults.model;
 
 /** Herald's settings that the monarch may change while it runs: the model and effort every Claude call uses. */
 export const settingsRoutes = [

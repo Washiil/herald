@@ -177,3 +177,62 @@ test("recorded usage is announced on the event bus", () => {
   expect(seen).toEqual([usage]);
   expect(store.usageSince(0).calls).toBe(1);
 });
+
+test("a Studio session keeps its draft and chat, changes only what's given, and goes with its chat but not its task", () => {
+  const store = new Store(openDb(":memory:"));
+  store.insertTask({ id: "t1", description: "ring", code: "old", commandId: null });
+  const s = store.createStudioSession({ taskId: "t1", title: "ring", guildId: "g1", draft: "old", base: "old" }, 1000);
+  expect(s).toEqual({
+    id: s.id,
+    task_id: "t1",
+    title: "ring",
+    guild_id: "g1",
+    model: null,
+    effort: null,
+    draft: "old",
+    base: "old",
+    created_at: 1000,
+    updated_at: 1000,
+  });
+
+  expect(store.updateStudioSession(s.id, { draft: "new" }, 2000)).toBe(true);
+  expect(store.updateStudioSession(s.id, { base: "live", draft: "live" }, 2500)).toBe(true); // the task changed and the draft followed
+  expect(store.getStudioSession(s.id)).toMatchObject({ draft: "live", base: "live" });
+  store.updateStudioSession(s.id, { draft: "new" }, 2600);
+  expect(store.updateStudioSession(s.id, { model: "claude-haiku-5-5", effort: "low" }, 3000)).toBe(true);
+  expect(store.getStudioSession(s.id)).toMatchObject({
+    title: "ring",
+    draft: "new",
+    model: "claude-haiku-5-5",
+    effort: "low",
+    updated_at: 3000,
+  });
+  store.updateStudioSession(s.id, { model: null, effort: null }, 3500); // back to Herald's own
+  expect(store.getStudioSession(s.id)).toMatchObject({ model: null, effort: null, draft: "new" });
+  expect(store.updateStudioSession(999, { title: "x" })).toBe(false);
+
+  store.addStudioMessage({ session_id: s.id, role: "user", text: "also ring for Colden", code: "new", cost_usd: 0 }, 4000);
+  store.addStudioMessage({ session_id: s.id, role: "assistant", text: "Done.", code: "newer", cost_usd: 0.02 }, 5000);
+  expect(store.studioMessages(s.id).map((m) => [m.role, m.code])).toEqual([
+    ["user", "new"],
+    ["assistant", "newer"],
+  ]);
+  expect(store.getStudioSession(s.id)!.updated_at).toBe(5000); // a message touches its session
+
+  expect(store.deleteStudioSession(s.id)).toBe(true);
+  expect(store.getStudioSession(s.id)).toBeNull();
+  expect(store.studioMessages(s.id)).toEqual([]);
+  expect(store.getTask("t1")!.code).toBe("old");
+  expect(store.deleteStudioSession(s.id)).toBe(false);
+});
+
+test("a task's latest Studio session is the one touched last", () => {
+  const store = new Store(openDb(":memory:"));
+  const first = store.createStudioSession({ taskId: "t1", title: "", guildId: null, draft: "", base: null }, 1000);
+  const second = store.createStudioSession({ taskId: "t1", title: "", guildId: null, draft: "", base: null }, 2000);
+  store.createStudioSession({ taskId: null, title: "", guildId: null, draft: "", base: null }, 3000);
+  expect(store.latestStudioSession("t1")!.id).toBe(second.id);
+  store.updateStudioSession(first.id, { draft: "edited" }, 4000);
+  expect(store.latestStudioSession("t1")!.id).toBe(first.id);
+  expect(store.latestStudioSession("t2")).toBeNull();
+});

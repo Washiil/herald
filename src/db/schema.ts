@@ -1,5 +1,7 @@
 /** Row shapes of Herald's own tables. Generated code keeps its own tables under the `x_` prefix. */
 
+import type { Effort } from "../config/schema.ts";
+
 export type TaskStatus = "active" | "done" | "cancelled" | "error";
 export type CommandStatus = "running" | "ok" | "error";
 
@@ -15,6 +17,8 @@ export const CORE_TABLES = [
   "herald_state",
   "inbound_messages",
   "outbound_dms",
+  "studio_sessions",
+  "studio_messages",
 ] as const;
 
 export interface TaskRow {
@@ -147,6 +151,56 @@ export interface InboundQuery {
   before?: number;
   limit: number;
 }
+
+/** A task being built in the admin panel's Studio: its draft, and the task it's linked to once there is one. */
+export interface StudioSessionRow {
+  id: number;
+  /** The task it builds on or started; null until it's started. Deleting the session leaves the task be. */
+  task_id: string | null;
+  /** What the task is called (its description once started); may be empty. */
+  title: string;
+  /** The server the task is (or will be) in. */
+  guild_id: string | null;
+  /** The model and effort its chat asks Claude with; null for whatever Herald uses. */
+  model: string | null;
+  effort: Effort | null;
+  /** The code in the Studio's editor, saved as it's typed (not what the task runs). */
+  draft: string;
+  /**
+   * The task's live code as the draft last matched it (null without a task): so a draft left untouched follows the task when
+   * it changes elsewhere, and one edited since is known to be behind.
+   */
+  base: string | null;
+  created_at: number;
+  /** When anything in it last changed, its draft included. */
+  updated_at: number;
+}
+
+/** What may be changed on a Studio session (each change also moves its updated_at). */
+export interface StudioSessionChanges {
+  title?: string;
+  draft?: string;
+  base?: string | null;
+  model?: string | null;
+  effort?: Effort | null;
+}
+
+/** One message of a Studio session's chat. */
+export interface StudioMessageRow {
+  id: number;
+  session_id: number;
+  at: number;
+  /** The monarch's or Claude's. */
+  role: "user" | "assistant";
+  /** The message, or a reply's markdown summary. */
+  text: string;
+  /** The code a message was sent with, or the code a reply wrote; null if none. */
+  code: string | null;
+  /** What a reply cost (it's in usage too, as source "admin"); 0 for the monarch's. */
+  cost_usd: number;
+}
+
+export type StudioMessageInput = Pick<StudioMessageRow, "session_id" | "role" | "text" | "code" | "cost_usd">;
 
 export interface UsageInput {
   /** A decree's own turns, a ctx.ai call, or the admin panel's AI features. */

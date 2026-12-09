@@ -5,7 +5,7 @@
 import type { Database } from "bun:sqlite";
 import type { CommandRow, CommandStatus, InboundRow, OutboundDmRow, TaskRow, UsageTotals } from "../db/index.ts";
 import { startOfDay } from "../util/time.ts";
-import type { DayDecrees, DaySpend, HistoryCounts, ModelSpend, UserSpend } from "./api.ts";
+import type { DayDecrees, DaySpend, HistoryCounts, ModelSpend, StudioSessionsResponse, UserSpend } from "./api.ts";
 
 /** A time range in ms: from inclusive, to exclusive. */
 export interface Range {
@@ -256,4 +256,16 @@ export function schemaOf(db: Database): string {
   const tables = new Map<string, string[]>();
   for (const c of columns) tables.set(c.tbl, [...(tables.get(c.tbl) ?? []), `${c.col} ${c.type}`.trim()]);
   return [...tables].map(([table, cols]) => `${table}: ${cols.join(", ")}`).join("\n");
+}
+
+/** The Studio sessions touched last, without their drafts, with how many chat messages each has and what they cost. */
+export function studioSessions(db: Database, limit: number): StudioSessionsResponse {
+  return db
+    .query(
+      `SELECT s.id, s.task_id, s.title, s.guild_id, s.model, s.effort, s.created_at, s.updated_at,
+              COUNT(m.id) AS messages, COALESCE(SUM(m.cost_usd), 0) AS cost
+       FROM studio_sessions s LEFT JOIN studio_messages m ON m.session_id = s.id
+       GROUP BY s.id ORDER BY s.updated_at DESC, s.id DESC LIMIT ?`,
+    )
+    .all(limit) as StudioSessionsResponse;
 }

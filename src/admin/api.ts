@@ -5,12 +5,24 @@
  */
 
 import type { Effort, ModelChoice } from "../config/schema.ts";
-import type { BlockedChannelRow, CodeEntry, CommandRow, InboundRow, OrderRow, OutboundDmRow, TaskRow, UsageTotals } from "../db/schema.ts";
+import type {
+  BlockedChannelRow,
+  CodeEntry,
+  CommandRow,
+  InboundRow,
+  OrderRow,
+  OutboundDmRow,
+  StudioMessageRow,
+  StudioSessionChanges,
+  StudioSessionRow,
+  TaskRow,
+  UsageTotals,
+} from "../db/schema.ts";
 import type { EventType, HeraldEvents } from "../util/events.ts";
 
 export type { Effort, ModelChoice } from "../config/schema.ts";
 
-export type { CommandStatus, HandledAs, InboundRow, OutboundDmRow, TaskStatus } from "../db/schema.ts";
+export type { CommandStatus, HandledAs, InboundRow, OutboundDmRow, StudioMessageRow, StudioSessionRow, TaskStatus } from "../db/schema.ts";
 
 /**
  * Every error response's body. `issues` lists what was wrong with a request body or query that failed
@@ -383,6 +395,35 @@ export interface OrderEditRequest {
   code: string;
   description?: string;
 }
+
+/** A Studio session without its code (draft and base): what saving one answers. */
+export type StudioSessionHead = Omit<StudioSessionRow, "draft" | "base">;
+
+/** GET /api/studio/sessions?limit: the sessions touched last first, each with how many chat messages it has and what they cost. */
+export type StudioSessionsResponse = (StudioSessionHead & { messages: number; cost: number })[];
+
+/** GET /api/studio/sessions/:id: the session, its draft and base, and its chat (oldest first). */
+export type StudioSessionDetail = StudioSessionRow & { messages: StudioMessageRow[] };
+
+/** POST /api/studio/sessions: a session for a new task, made once something is typed (answers with its head). */
+export interface StudioSessionCreate {
+  title?: string;
+  draft?: string;
+}
+
+/**
+ * POST /api/studio/open: a task's latest session, or a new one starting from the task's description and code (its draft and
+ * base both the task's code). Answers with its head.
+ */
+export interface StudioOpenRequest {
+  taskId: string;
+}
+
+/**
+ * PATCH /api/studio/sessions/:id: only what changed (answers with its head). `base` is the task's live code as the draft last
+ * matched it; a null model or effort goes back to Herald's own.
+ */
+export type StudioSessionPatch = StudioSessionChanges;
 
 /** What one AI request spent, recorded in usage with source "admin". */
 export interface AiSpend {

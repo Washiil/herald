@@ -48,6 +48,7 @@ Notes:
 - Spend belongs to whoever gave the decree (commands.user_id via usage.command_id), else to the task's owner (tasks.owner_id via usage.task_id), else to the monarch, whose id is ${monarchId}. A null user_id or owner_id also means the monarch.
 - inbound_messages logs every DM and @mention Herald got; handled_as is ignored, builtin, order or decree.
 - outbound_dms logs every DM Herald sent (user_id is who it went to; files counts its attachments). Both are pruned after a while.
+- studio_sessions and studio_messages are this panel's Studio, where the monarch builds tasks with Claude. A message's cost_usd is already in usage, so never add it to spend.
 - Tables starting x_ were made by the bot's generated code.
 - People are stored by Discord id. Always call them by name, from this list (the names the admin panel uses), never by a bare id; if someone isn't listed, say "an unknown user". Don't add a column of ids to tables you write.
 ${people}

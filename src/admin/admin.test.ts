@@ -199,7 +199,7 @@ test("the token logs in as the monarch", async () => {
   expect(change.status).toBe(200);
 });
 
-test("a courtier may read everything and change nothing, but sign out, on every route there is", async () => {
+test("a courtier may read everything not kept for the monarch and change nothing, but sign out, on every route there is", async () => {
   const f = await startFixture();
   running.push(f);
   /** The status a route answers `userId`'s session with: path parameters filled in with a placeholder, and an empty JSON body. */
@@ -223,11 +223,11 @@ test("a courtier may read everything and change nothing, but sign out, on every 
   for (const r of routes) {
     const label = `${r.method} ${r.path}`;
     const [courtier, monarch] = [await statusOf(r, COURTIER), await statusOf(r, MONARCH)];
-    const reads = r.method === "GET" || r.access === "court";
-    expect([label, courtier === 403]).toEqual([label, !reads]); // refused exactly where something changes, unless the route opts out
+    const reads = r.access === "court" || (r.access === undefined && r.method === "GET");
+    expect([label, courtier === 403]).toEqual([label, !reads]); // refused where something changes and where a read is the monarch's, unless the route opts out
     expect([label, monarch === 401 || monarch === 403]).toEqual([label, false]); // the monarch is never refused
     if (reads) expect([label, courtier]).toEqual([label, monarch]); // where the courtier isn't refused they get what the monarch gets
-    if (r.method === "GET" && !r.path.includes(":")) expect([label, courtier]).toEqual([label, 200]);
+    if (reads && r.method === "GET" && !r.path.includes(":")) expect([label, courtier]).toEqual([label, 200]);
   }
   const logout = ROUTES.find((r) => r.path === "/api/logout")!;
   expect(await statusOf(logout, COURTIER)).toBe(200);

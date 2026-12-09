@@ -154,6 +154,35 @@ const MIGRATIONS: Migration[] = [
   CREATE INDEX outbound_dms_at ON outbound_dms (at);
   CREATE INDEX outbound_dms_user ON outbound_dms (user_id, id);
   `,
+  // The admin panel's Studio: one task being built with Claude (its draft code, the task's live code the draft last matched,
+  // the linked task once it has one, and the model it's asked with, null for Herald's own), and the conversation about it.
+  // Deleting a session never touches its task.
+  `
+  CREATE TABLE studio_sessions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id    TEXT,
+    title      TEXT NOT NULL,
+    guild_id   TEXT,
+    model      TEXT,
+    effort     TEXT,
+    draft      TEXT NOT NULL,
+    base       TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX studio_sessions_updated ON studio_sessions (updated_at);
+  CREATE INDEX studio_sessions_task ON studio_sessions (task_id, updated_at);
+  CREATE TABLE studio_messages (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL,
+    at         INTEGER NOT NULL,
+    role       TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    code       TEXT,
+    cost_usd   REAL NOT NULL DEFAULT 0
+  );
+  CREATE INDEX studio_messages_session ON studio_messages (session_id, id);
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */
