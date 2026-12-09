@@ -33,15 +33,40 @@ export function channelLineage(id: string, lookup: (id: string) => Parented | un
 
 // --- REST ---
 
+/** A Discord API request as the guards see it: its route (without the query), its query and its body. */
+export interface GuardedRequest {
+  fullRoute: string;
+  query?: URLSearchParams;
+  body?: unknown;
+}
+
+/**
+ * Herald's own webhooks, which its personas post through: which webhooks are Herald's, and the channel each posts in.
+ * A post through one counts as a post in that channel.
+ */
+export interface HeraldWebhooks {
+  owns(webhookId: string): boolean;
+  channelOf(webhookId: string): string | undefined;
+}
+
 const CHANNEL_ROUTE = /^\/channels\/(\d+)/;
+const WEBHOOK_ROUTE = /^\/webhooks\/(\d+)/;
 /** Body fields that point at a channel: moving a member to voice, creating a channel in a category. */
 const CHANNEL_FIELDS = ["channel_id", "parent_id"] as const;
 
-/** The channels a Discord API request touches: the one in its route, plus any its body points at. */
-export function channelsInRequest(request: { fullRoute: string; body?: unknown }): string[] {
+/**
+ * The channels a Discord API request touches: the one in its route (or, for one of Herald's webhooks, the channel it
+ * posts in), the thread its query names (a webhook post in a thread), and any its body points at.
+ */
+export function channelsInRequest(request: GuardedRequest, webhooks?: HeraldWebhooks): string[] {
   const ids: string[] = [];
   const routed = request.fullRoute.match(CHANNEL_ROUTE)?.[1];
   if (routed) ids.push(routed);
+  const hook = request.fullRoute.match(WEBHOOK_ROUTE)?.[1];
+  const hookChannel = hook ? webhooks?.channelOf(hook) : undefined;
+  if (hookChannel) ids.push(hookChannel);
+  const thread = request.query?.get("thread_id");
+  if (thread) ids.push(thread);
   const body = request.body;
   if (!body || typeof body !== "object" || Array.isArray(body)) return ids;
   for (const field of CHANNEL_FIELDS) {
@@ -52,8 +77,8 @@ export function channelsInRequest(request: { fullRoute: string; body?: unknown }
 }
 
 /** The blocked channel a request touches, or null if it touches none. */
-export function blockedChannelIn(request: { fullRoute: string; body?: unknown }, isBlocked: IsBlocked): string | null {
-  return channelsInRequest(request).find(isBlocked) ?? null;
+export function blockedChannelIn(request: GuardedRequest, isBlocked: IsBlocked, webhooks?: HeraldWebhooks): string | null {
+  return channelsInRequest(request, webhooks).find(isBlocked) ?? null;
 }
 
 // --- gateway events ---

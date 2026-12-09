@@ -1,14 +1,15 @@
-import { blockedChannelIn, ChannelBlockedError, type IsBlocked } from "./channel-guard.ts";
+import { blockedChannelIn, ChannelBlockedError, type GuardedRequest, type HeraldWebhooks, type IsBlocked } from "./channel-guard.ts";
 import { acting, CourtierForbiddenError, isCourtier } from "./requester.ts";
 
 const SNOWFLAKE = String.raw`\d+`;
 const MESSAGE = `/channels/${SNOWFLAKE}/messages/${SNOWFLAKE}`;
 
 /**
- * Discord API calls a courtier's code may make: read anything, post, reply, react, edit or thread
- * its own messages, and open DMs. Member edits are handled separately (nicknames, timeouts, voice).
- * Everything else (kicks, bans, deletes, roles, channel and server edits, permissions, webhooks...)
- * is refused. To give courtiers a new power, add its route here.
+ * Discord API calls a courtier's code may make: read anything (but webhooks), post, reply, react, edit or thread
+ * its own messages, and open DMs. Member edits are handled separately (nicknames, timeouts, voice),
+ * and so are posts through Herald's own webhooks (personas). Everything else (kicks, bans, deletes,
+ * roles, channel and server edits, permissions, making or using other webhooks...) is refused. To
+ * give courtiers a new power, add its route here.
  */
 const COURTIER_ALLOWED: [string, RegExp][] = [
   ["GET", /^\/.*/],
@@ -20,6 +21,15 @@ const COURTIER_ALLOWED: [string, RegExp][] = [
   ["POST", new RegExp(`^(${MESSAGE})?/threads$|^/channels/${SNOWFLAKE}/threads$`)],
   ["POST", /^\/users\/@me\/channels$/],
 ];
+
+/**
+ * Reads a courtier may not make, for all they may read: webhooks, whose addresses carry the token that posts through them
+ * with a plain fetch, past every check. Herald looks up its own webhooks for personas as itself.
+ */
+const COURTIER_UNREADABLE = [new RegExp(`^/(channels|guilds)/${SNOWFLAKE}/webhooks$`), /^\/webhooks\//];
+
+/** Posting through a webhook (in a thread too: that's in the query). Courtiers may only post through Herald's own. */
+const WEBHOOK_POST = new RegExp(`^/webhooks/(${SNOWFLAKE})/[^/]+$`);
 
 /** PATCH on a guild member: nicknames, timeouts, voice (mute, deafen, move), but also roles and flags. */
 const MEMBER_EDIT = new RegExp(`^/guilds/${SNOWFLAKE}/members/(${SNOWFLAKE}|@me|%40me)$`); // discord.js encodes @me
@@ -38,14 +48,20 @@ const COURTIER_MEMBER_FIELDS = new Set([
   "channel_id",
 ]);
 
-export interface CourtierRequest {
+export interface CourtierRequest extends GuardedRequest {
   method: string;
-  fullRoute: string;
-  body?: unknown;
 }
 
 /** Members a courtier may never edit, by user id, with how to name them in the refusal. */
 export type ProtectedMembers = Readonly<Record<string, string>>;
+
+/** What a courtier's requests are checked against besides the allowlist. */
+export interface CourtierScope {
+  /** Members a courtier may never edit. */
+  protectedMembers?: ProtectedMembers;
+  /** Herald's own webhooks, which a courtier's code may post through (as a persona). */
+  webhooks?: Pick<HeraldWebhooks, "owns">;
+}
 
 /** The keys a JSON body will actually send. Keys set to undefined are dropped by JSON.stringify. */
 function sentFields(body: unknown): string[] | null {
@@ -66,30 +82,34 @@ function memberEditDenial(target: string, body: unknown, protectedMembers: Prote
 
 /**
  * Returns why a courtier may not make this request, or null if they may.
- * Herald itself (`@me`) and `protectedMembers` (the monarch, Herald's own id) can never be edited.
+ * Herald itself (`@me`) and `protectedMembers` (the monarch, Herald's own id) can never be edited,
+ * and the only webhooks a courtier may post through are Herald's own.
  */
-export function courtierDenial(request: CourtierRequest, protectedMembers: ProtectedMembers = {}): string | null {
+export function courtierDenial(request: CourtierRequest, { protectedMembers = {}, webhooks }: CourtierScope = {}): string | null {
   const method = request.method.toUpperCase();
   const route = request.fullRoute;
+  if (method === "GET" && COURTIER_UNREADABLE.some((pattern) => pattern.test(route))) return "reading webhooks";
   if (COURTIER_ALLOWED.some(([allowed, pattern]) => allowed === method && pattern.test(route))) return null;
 
   const member = method === "PATCH" ? route.match(MEMBER_EDIT) : null;
   if (member) return memberEditDenial(member[1]!, request.body, protectedMembers);
+  const hook = method === "POST" ? route.match(WEBHOOK_POST) : null;
+  if (hook) return webhooks?.owns(hook[1]!) ? null : "posting through a webhook that isn't Herald's";
   return `${method} ${route}`;
 }
 
-export function courtierMayCall(method: string, route: string, body?: unknown, protectedMembers: ProtectedMembers = {}): boolean {
-  return courtierDenial({ method, fullRoute: route, body }, protectedMembers) === null;
+export function courtierMayCall(method: string, route: string, body?: unknown, scope: CourtierScope = {}): boolean {
+  return courtierDenial({ method, fullRoute: route, body }, scope) === null;
 }
 
 /**
  * Patches discord.js's REST layer so every API request made while a courtier is acting is checked
- * against the allowlist, and no request from anyone may touch a blocked channel. All discord.js
- * calls go through `queueRequest`.
+ * against the allowlist, and no request from anyone may touch a blocked channel (a post through one
+ * of Herald's `webhooks` counts as a post in its channel). All discord.js calls go through `queueRequest`.
  */
 export function installRestGuard(
   rest: object,
-  opts: { protectedMembers?: () => ProtectedMembers; isBlockedChannel?: IsBlocked } = {},
+  opts: { protectedMembers?: () => ProtectedMembers; isBlockedChannel?: IsBlocked; webhooks?: HeraldWebhooks } = {},
 ): void {
   const proto = Object.getPrototypeOf(rest) as {
     queueRequest: (request: CourtierRequest) => Promise<unknown>;
@@ -98,10 +118,10 @@ export function installRestGuard(
   if (proto.__heraldGuarded) return;
   const original = proto.queueRequest;
   proto.queueRequest = function (this: unknown, request) {
-    const blocked = opts.isBlockedChannel ? blockedChannelIn(request, opts.isBlockedChannel) : null;
+    const blocked = opts.isBlockedChannel ? blockedChannelIn(request, opts.isBlockedChannel, opts.webhooks) : null;
     if (blocked) return Promise.reject(new ChannelBlockedError(blocked));
     if (!isCourtier(acting.getStore())) return original.call(this, request);
-    const denial = courtierDenial(request, opts.protectedMembers?.() ?? {});
+    const denial = courtierDenial(request, { protectedMembers: opts.protectedMembers?.(), webhooks: opts.webhooks });
     if (denial) return Promise.reject(new CourtierForbiddenError(denial));
     return original.call(this, request);
   };

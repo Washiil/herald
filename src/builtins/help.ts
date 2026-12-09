@@ -5,7 +5,7 @@ const INTRO = `**Herald** carries out plain-English decrees.
 **Decrees**
 In a server: \`@herald <decree>\`. In a DM: just type it.
 ⏳ working · ✅ done · ❌ failed · 🚫 declined (I'll DM you why)
-Courtiers may give only mild decrees: posting, reading, reacting, nicknames, timeouts and voice.
+Courtiers may give only mild decrees: posting (as Herald or a persona), reading, reacting, nicknames, timeouts and voice.
 
 **Orders**
 Saved decrees anyone in the court can cast by name, like \`@herald summary 6 hours\`.

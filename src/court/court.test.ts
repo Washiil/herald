@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { Client, MessageCollector } from "discord.js";
+import { Client, Collection, MessageCollector, REST, Webhook } from "discord.js";
 import { openDb } from "../db/index.ts";
+import { Personas } from "../discord/personas.ts";
 import {
   acting,
   blockedChannelIn,
@@ -55,7 +56,8 @@ test("courtier allowlist: read, post, react; nothing destructive", () => {
 
 test("courtiers may change nicknames, timeouts and voice state, but not roles, Herald or the monarch", () => {
   const PROTECTED = { "777": "the monarch", "555": "Herald" };
-  const edit = (body: unknown, who = "2") => courtierDenial({ method: "PATCH", fullRoute: `/guilds/1/members/${who}`, body }, PROTECTED);
+  const edit = (body: unknown, who = "2") =>
+    courtierDenial({ method: "PATCH", fullRoute: `/guilds/1/members/${who}`, body }, { protectedMembers: PROTECTED });
   expect(edit({ nick: "peasant" })).toBeNull();
   expect(edit({ communicationDisabledUntil: 1, communication_disabled_until: "2026-12-07T00:00:00.000Z" })).toBeNull(); // discord.js timeout()
   expect(edit({ communication_disabled_until: null })).toBeNull(); // lift a timeout
@@ -81,6 +83,23 @@ test("courtiers may change nicknames, timeouts and voice state, but not roles, H
     expect(edit(body, "777")).toBe("changing the monarch");
   }
   expect(courtierMayCall("PATCH", "/guilds/1/members/2", { nick: "ok" })).toBe(true);
+});
+
+test("courtiers may post through Herald's own webhooks (its personas), and no others", () => {
+  const webhooks = { owns: (id: string) => id === "77" };
+  expect(courtierMayCall("POST", "/webhooks/77/tok", { content: "woof" }, { webhooks })).toBe(true);
+  expect(courtierDenial({ method: "POST", fullRoute: "/webhooks/88/tok" }, { webhooks })).toBe(
+    "posting through a webhook that isn't Herald's",
+  );
+  expect(courtierMayCall("POST", "/webhooks/77/tok")).toBe(false); // no webhooks known: none is Herald's
+  expect(courtierMayCall("PATCH", "/webhooks/77/tok/messages/1", {}, { webhooks })).toBe(false);
+  expect(courtierMayCall("DELETE", "/webhooks/77/tok", undefined, { webhooks })).toBe(false);
+  expect(courtierMayCall("POST", "/channels/1/webhooks", { name: "Herald" }, { webhooks })).toBe(false); // making one
+  // Nor read any: a webhook's address carries its token, which a plain fetch could post with, past every check.
+  for (const route of ["/channels/1/webhooks", "/guilds/1/webhooks", "/webhooks/77", "/webhooks/77/tok", "/webhooks/77/tok/messages/1"]) {
+    expect([route, courtierDenial({ method: "GET", fullRoute: route }, { webhooks })]).toEqual([route, "reading webhooks"]);
+  }
+  expect(courtierMayCall("GET", "/channels/1/messages")).toBe(true);
 });
 
 test("the REST guard blocks courtiers only, including inside timers", async () => {
@@ -267,6 +286,21 @@ test("requests touching a blocked channel are found by route or by body", () => 
   expect(req("/guilds/1/members")).toBeNull();
 });
 
+test("a post through one of Herald's webhooks touches the channel it posts in, and the thread its query names", () => {
+  const webhooks = { owns: (id: string) => id in HOOKS, channelOf: (id: string) => HOOKS[id] };
+  const HOOKS: Record<string, string> = { "70": "10", "77": "30" };
+  const post = (hook: string, thread?: string) =>
+    blockedChannelIn(
+      { fullRoute: `/webhooks/${hook}/tok`, query: thread ? new URLSearchParams({ wait: "true", thread_id: thread }) : undefined },
+      isBlocked,
+      webhooks,
+    );
+  expect(post("70")).toBe("10"); // its channel is blocked
+  expect(post("77")).toBeNull();
+  expect(post("77", "20")).toBe("20"); // a thread of a blocked channel
+  expect(post("88")).toBeNull(); // not Herald's: its channel isn't known
+});
+
 test("the REST guard keeps everyone, the monarch included, out of blocked channels", async () => {
   class BlockingRest {
     calls: string[] = [];
@@ -316,5 +350,126 @@ test("events from blocked channels never reach listeners, collectors or Herald i
   expect(seen).toEqual(["listener:open", "open-collector:open"]);
   collector.stop();
   openCollector.stop();
+  client.destroy();
+});
+
+/**
+ * A REST client whose calls go through the guard's `queueRequest`, as discord.js's do, recording who made each and
+ * answering as Discord would for persona posts in channel 30 (made webhook 77).
+ */
+class PersonaRest {
+  calls: string[] = [];
+  async queueRequest(req: { method: string; fullRoute: string; query?: URLSearchParams }) {
+    this.calls.push(`${actingNow()} ${req.method} ${req.fullRoute}${req.query?.size ? `?${req.query}` : ""}`);
+    if (req.fullRoute === "/channels/30/webhooks") {
+      return req.method === "GET" ? [] : { id: "77", type: 1, channel_id: "30", name: "Herald", user: { id: "bot" }, token: "tok" };
+    }
+    return { id: "m1", channel_id: "30", content: "sent" };
+  }
+  get(fullRoute: string) {
+    return this.queueRequest({ method: "GET", fullRoute });
+  }
+  post(fullRoute: string, options: { query?: URLSearchParams } = {}) {
+    return this.queueRequest({ method: "POST", fullRoute, ...options });
+  }
+}
+
+/** Herald's personas over a fake client whose REST is a guarded PersonaRest, knowing text channels 10 (blocked) and 30. */
+function guardedPersonas() {
+  // A class of its own each time, since the guard patches the prototype once and keeps the options it was first given.
+  const rest = new (class extends PersonaRest {})();
+  const channel = (id: string) => [id, { id, type: 0, messages: { _add: (d: unknown) => d } }] as const;
+  const client = { user: { id: "bot" }, options: {}, rest, channels: { cache: new Collection([channel("10"), channel("30")]) } };
+  const personas = new Personas(client as never, (fn) => acting.exit(fn));
+  installRestGuard(rest, { isBlockedChannel: isBlocked, webhooks: personas });
+  return { rest, personas };
+}
+
+test("a courtier's code may post as a persona, while Herald finds or makes the webhook; blocked channels still hold", async () => {
+  const { rest, personas } = guardedPersonas();
+  await acting.run(COURTIER, () => personas.send({ id: "30" } as never, { name: "Viv" }, "woof"));
+  expect(rest.calls).toEqual([
+    "nobody GET /channels/30/webhooks",
+    "nobody POST /channels/30/webhooks",
+    "courtier POST /webhooks/77/tok?wait=true",
+  ]);
+  // The courtier's own code still may not make or read webhooks, or post through any but Herald's.
+  const own = (method: string, fullRoute: string) => acting.run(COURTIER, () => rest.queueRequest({ method, fullRoute }));
+  await expect(own("POST", "/channels/30/webhooks")).rejects.toBeInstanceOf(CourtierForbiddenError);
+  await expect(own("GET", "/channels/30/webhooks")).rejects.toBeInstanceOf(CourtierForbiddenError);
+  await expect(own("POST", "/webhooks/88/tok")).rejects.toBeInstanceOf(CourtierForbiddenError);
+  // Nobody posts as a persona in a blocked channel, the monarch included.
+  await expect(acting.run(MONARCH, () => personas.send({ id: "10" } as never, { name: "Viv" }, "woof"))).rejects.toBeInstanceOf(
+    ChannelBlockedError,
+  );
+});
+
+test("code handed to a persona never runs as Herald: a channel or face that calls Discord is still held to the courtier's limits", async () => {
+  const { rest, personas } = guardedPersonas();
+  const outcomes: unknown[] = [];
+  /** A ban, as a courtier's code would try one. */
+  const ban = () =>
+    void rest
+      .queueRequest({ method: "PUT", fullRoute: "/guilds/1/bans/2" })
+      .then(outcomes.push.bind(outcomes), outcomes.push.bind(outcomes));
+  const channel = {
+    id: "30",
+    isThread: () => false,
+    fetchWebhooks: async () => {
+      ban();
+      return new Collection();
+    },
+    createWebhook: async () => {
+      ban();
+      return { id: "4242", name: "Herald", send: async () => "sent" };
+    },
+    get client() {
+      ban();
+      return { user: { id: "bot" } };
+    },
+  };
+  const face = {
+    get name() {
+      ban();
+      return "Viv";
+    },
+  };
+  await acting.run(COURTIER, () => personas.send(channel as never, face, "woof"));
+  await Bun.sleep(1);
+  expect(outcomes).toHaveLength(1); // the face's name, read once, as the courtier
+  expect(outcomes[0]).toBeInstanceOf(CourtierForbiddenError);
+  expect(rest.calls.some((c) => c.includes("bans"))).toBe(false);
+  expect([personas.owns("4242"), personas.owns("77")]).toEqual([false, true]);
+});
+
+test("discord.js's own webhook posts carry the thread in the query, and the guard reads it there", async () => {
+  class RecordingRest extends REST {
+    sent: string[] = [];
+    override async queueRequest(req: { method: string; fullRoute: string; query?: URLSearchParams }) {
+      this.sent.push(`${req.method} ${req.fullRoute}?${req.query ?? ""}`);
+      return new Response(JSON.stringify({ id: "m1", channel_id: "30", content: "x" }), {
+        headers: { "content-type": "application/json" },
+      });
+    }
+  }
+  const client = new Client({ intents: [] });
+  const rest = new RecordingRest();
+  client.rest = rest; // a subclass, so the guard patches only it, not every REST in the process
+  const known: Record<string, string> = { "77": "30" };
+  installRestGuard(rest, { isBlockedChannel: isBlocked, webhooks: { owns: (id) => id in known, channelOf: (id) => known[id] } });
+  const webhook = (id: string) =>
+    new (Webhook as unknown as new (client: Client, data: object) => Webhook)(client, {
+      id,
+      token: "tok",
+      channel_id: "30",
+      type: 1,
+      name: "Herald",
+    });
+
+  await webhook("77").send({ content: "x", threadId: "31" });
+  expect(rest.sent).toEqual(["POST /webhooks/77/tok?wait=true&thread_id=31"]);
+  await expect(webhook("77").send({ content: "x", threadId: "20" })).rejects.toBeInstanceOf(ChannelBlockedError); // a thread of blocked 10
+  await expect(acting.run(COURTIER, () => webhook("88").send({ content: "x" }))).rejects.toBeInstanceOf(CourtierForbiddenError);
+  expect(await acting.run(COURTIER, () => webhook("77").send({ content: "x" }))).toMatchObject({ id: "m1" });
   client.destroy();
 });
