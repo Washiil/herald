@@ -92,6 +92,7 @@ export function userSummary(herald: Herald, f: UserFacts): UserSummary {
     role,
     courtSince: f.court_since,
     decrees: f.decrees,
+    failedDecrees: f.failed,
     activeTasks: f.active_tasks,
     spend: f.spend,
     lastSeen: f.last_seen,

@@ -2,7 +2,10 @@
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { AnyColumn } from "#lib/columns.ts";
 	import { page } from "$app/state";
-	import type { OrderSummary } from "$api";
+	import { toast } from "svelte-sonner";
+	import type { OrderSummary, UserHistory } from "$api";
+	import { api } from "#lib/api.ts";
+	import { joined } from "#lib/timeline.ts";
 	import { sortable, taskColumns, when } from "#lib/columns.ts";
 	import CourtActions from "#lib/components/court-actions.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
@@ -27,7 +30,30 @@
 	const u = $derived(user.data);
 	nameDetail(() => u?.name);
 
-	const failed = $derived(u?.recentDecrees.filter((d) => d.status === "error").length ?? 0);
+	/** Older stretches of their history, loaded on request, oldest last. */
+	let earlier = $state<UserHistory[]>([]);
+	let loadingOlder = $state(false);
+	/** Where the latest stretch ended when the older ones were loaded: if a refetch moves it, they'd leave a gap, so they go. */
+	let anchor: number | null | undefined;
+	$effect(() => {
+		const older = u?.older;
+		if (older !== anchor) earlier = [];
+		anchor = older;
+	});
+	const next = $derived(earlier.length ? earlier.at(-1)!.older : (u?.older ?? null));
+	const history = $derived(u ? joined([u, ...earlier].map((h) => ({ messages: h.messages, decrees: h.recentDecrees, dms: h.dms }))) : null);
+
+	async function loadOlder() {
+		if (next === null || loadingOlder) return;
+		loadingOlder = true;
+		try {
+			earlier.push(await api.get<UserHistory>(`/api/users/${page.params.id}/history?before=${next}`));
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Couldn't load older history.");
+		} finally {
+			loadingOlder = false;
+		}
+	}
 
 	const orderColumns: AnyColumn<OrderSummary>[] = [
 		{ accessorKey: "name", header: sortable("Order"), cell: ({ row }) => renderComponent(EntityLink, { kind: "order", id: row.original.name }) },
@@ -53,7 +79,7 @@
 	</PageHeader>
 
 	<section class="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="At a glance">
-		{#each [{ label: "Decrees", value: count(u.decrees), sub: failed ? `${failed} of the last ${u.recentDecrees.length} failed` : "none failed lately", bad: failed > 0 }, { label: "Spend", value: usd(u.spend), sub: "their decrees and tasks", bad: false }, { label: "Active tasks", value: count(u.activeTasks), sub: `${u.tasks.length} in all`, bad: false }] as stat (stat.label)}
+		{#each [{ label: "Decrees", value: count(u.decrees), sub: u.failedDecrees ? `${count(u.failedDecrees)} failed (${Math.round((u.failedDecrees / u.decrees) * 100)}%)` : "none failed", bad: u.failedDecrees > 0 }, { label: "Spend", value: usd(u.spend), sub: "their decrees and tasks", bad: false }, { label: "Active tasks", value: count(u.activeTasks), sub: `${u.tasks.length} in all`, bad: false }] as stat (stat.label)}
 			<div class="grid gap-0.5 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10">
 				<span class="text-xs text-muted-foreground">{stat.label}</span>
 				<span class="text-xl font-semibold tabular-nums">{stat.value}</span>
@@ -74,7 +100,7 @@
 			<Tabs.Trigger value="orders">Orders <span class="text-muted-foreground tabular-nums">{u.orders.length}</span></Tabs.Trigger>
 			<Tabs.Trigger value="spend">Spend</Tabs.Trigger>
 		</Tabs.List>
-		<Tabs.Content value="timeline" class="min-w-0 pt-4"><TimelineList history={{ messages: u.messages, decrees: u.recentDecrees, dms: u.dms }} /></Tabs.Content>
+		<Tabs.Content value="timeline" class="min-w-0 pt-4">{#if history}<TimelineList {history} more={next !== null} loading={loadingOlder} onolder={loadOlder} />{/if}</Tabs.Content>
 		<Tabs.Content value="tasks" class="pt-4">
 			<DataTable label="their tasks" data={u.tasks} columns={taskColumns({ owner: false, rows: u.tasks })} href={(t) => `/tasks/${t.id}`} empty="No tasks.">
 				{#snippet card(task)}<TaskRow {task} owner={false} />{/snippet}

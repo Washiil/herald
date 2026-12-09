@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowUp from "@lucide/svelte/icons/arrow-up";
 	import Search from "@lucide/svelte/icons/search";
 	import { SvelteSet } from "svelte/reactivity";
 	import type { DecreeSummary } from "$api";
@@ -8,16 +9,25 @@
 	import StatusBadge from "#lib/components/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
-	import { byDay, dayHeading } from "#lib/days.ts";
+	import { byDay, dayHeading, dayKey } from "#lib/days.ts";
 	import { clock, count, usd } from "#lib/format.ts";
 	import { TONE_DOT } from "#lib/tones.ts";
 	import { type History, itemKey, type TimelineItem, timeline } from "#lib/timeline.ts";
 
 	/**
 	 * A user's conversation with Herald, by day: what they said on the left, what Herald DMed them on the right,
-	 * and under each decree how it ended. Filtered by kind and searched by text.
+	 * and under each decree how it ended. Filtered by kind and searched by text. It holds the stretch loaded so far;
+	 * `onolder` loads the stretch before it, when `more` says there is one.
 	 */
-	let { history }: { history: History } = $props();
+	let {
+		history,
+		more = false,
+		loading = false,
+		onolder,
+	}: { history: History; more?: boolean; loading?: boolean; onolder?: () => void } = $props();
+
+	/** Past a screen or two of scrolling, a way back up. */
+	let scrolled = $state(0);
 	const items = $derived(timeline(history));
 
 	type Filter = "all" | "decrees" | "failed" | "builtin" | "dms";
@@ -81,9 +91,11 @@
 	</a>
 {/snippet}
 
+<svelte:window bind:scrollY={scrolled} />
+
 <div class="grid min-w-0 gap-4">
-	<div class="flex min-w-0 flex-wrap items-center gap-2">
-		<Segmented label="Show" bind:value={filter} {options} />
+	<div class="z-20 flex min-w-0 flex-wrap items-center gap-2 bg-background py-2 md:sticky md:top-12">
+		<Segmented label="Show" bind:value={filter} {options} wrap />
 		<div class="relative ml-auto w-full sm:w-64">
 			<Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
 			<Input class="h-8 pl-8" placeholder="Search the conversation" aria-label="Search the conversation" bind:value={search} />
@@ -92,7 +104,7 @@
 
 	{#each days as group (group.day)}
 		<section class="grid gap-3" aria-label={dayHeading(group.day)}>
-			<h3 class="sticky top-12 z-10 -mx-1 bg-background/90 px-1 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase backdrop-blur">
+			<h3 class="sticky top-12 z-10 -mx-1 bg-background px-1 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase md:top-24">
 				{dayHeading(group.day)}
 			</h3>
 			<ol class="grid gap-4">
@@ -133,6 +145,26 @@
 			</ol>
 		</section>
 	{:else}
-		<p class="py-12 text-center text-sm text-muted-foreground">{items.length ? "Nothing matches." : "Nothing yet."}</p>
+		<p class="py-12 text-center text-sm text-muted-foreground">{items.length ? "Nothing matches here yet." : "Nothing yet."}</p>
 	{/each}
+
+	<div class="flex flex-col items-center gap-2 border-t pt-4 text-xs text-muted-foreground">
+		{#if more}
+			<span>Showing back to {items.length ? dayHeading(dayKey(items.at(-1)!.at)).toLowerCase() : "now"}; the filters count what's shown.</span>
+			<Button variant="outline" size="sm" disabled={loading} onclick={() => onolder?.()}>{loading ? "Loading…" : "Load older"}</Button>
+		{:else if items.length}
+			<span>That's everything since they first wrote to Herald.</span>
+		{/if}
+	</div>
 </div>
+
+{#if scrolled > 1200}
+	<Button
+		size="icon"
+		variant="outline"
+		class="fixed right-4 bottom-4 z-30 rounded-full shadow-md md:right-6 md:bottom-6"
+		aria-label="Back to the top"
+		title="Back to the top"
+		onclick={() => window.scrollTo({ top: 0, behavior: "smooth" })}><ArrowUp /></Button
+	>
+{/if}

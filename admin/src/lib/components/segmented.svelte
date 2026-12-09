@@ -9,6 +9,7 @@
 		disabled = false,
 		onchange,
 		item,
+		wrap = false,
 	}: {
 		options: readonly { value: T; label: string; count?: number }[];
 		value: T;
@@ -18,10 +19,16 @@
 		onchange?: (value: T) => void;
 		/** Draws an option's content, in place of its label (and count). */
 		item?: Snippet<[{ value: T; label: string; count?: number }]>;
+		/** Wraps onto more lines when it doesn't fit, rather than scrolling sideways. */
+		wrap?: boolean;
 	} = $props();
 </script>
 
-<div role="radiogroup" aria-label={label} class="inline-flex h-8 w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5 text-sm">
+<div
+	role="radiogroup"
+	aria-label={label}
+	class={["inline-flex w-fit max-w-full items-center gap-0.5 rounded-lg bg-muted p-0.5 text-sm", wrap ? "flex-wrap" : "h-8 overflow-x-auto"]}
+>
 	{#each options as option (option.value)}
 		{@const chosen = option.value === value}
 		<button

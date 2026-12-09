@@ -15,9 +15,6 @@ export interface History {
 	dms: OutboundDmRow[];
 }
 
-/** How many of each the API sends (its RECENT): a list this long may have been cut short. */
-export const RECENT = 50;
-
 /** A stable key for an item, for keyed lists. */
 export function itemKey(item: TimelineItem): string {
 	if (item.kind === "message") return `message-${item.message.id}`;
@@ -25,11 +22,8 @@ export function itemKey(item: TimelineItem): string {
 	return `dm-${item.dm.id}`;
 }
 
-/**
- * Merges the lists. When any came cut short, the merge stops at the newest of the cut lists' oldest
- * entries: before that, a cut list has gaps (a decree without the message that gave it, a missing reply).
- */
-export function timeline({ messages, decrees, dms }: History, limit = RECENT): TimelineItem[] {
+/** Merges the lists, newest first. Herald sends them reaching back to the same time, so nothing is missing its pair. */
+export function timeline({ messages, decrees, dms }: History): TimelineItem[] {
 	const byId = new Map(decrees.map((d) => [d.id, d]));
 	const told = new Set<number>();
 	const items: TimelineItem[] = messages.map((message) => {
@@ -39,9 +33,10 @@ export function timeline({ messages, decrees, dms }: History, limit = RECENT): T
 	});
 	for (const decree of decrees) if (!told.has(decree.id)) items.push({ kind: "decree", at: decree.at, decree });
 	for (const dm of dms) items.push({ kind: "dm", at: dm.at, dm });
-	items.sort((a, b) => b.at - a.at);
-	const cut = [messages, decrees, dms].filter((list) => list.length >= limit);
-	if (!cut.length) return items;
-	const cutoff = Math.max(...cut.map((list) => Math.min(...list.map((x) => x.at))));
-	return items.filter((item) => item.at >= cutoff);
+	return items.sort((a, b) => b.at - a.at);
+}
+
+/** Stretches of history, newest first, as one (each list concatenated). */
+export function joined(pages: History[]): History {
+	return { messages: pages.flatMap((p) => p.messages), decrees: pages.flatMap((p) => p.decrees), dms: pages.flatMap((p) => p.dms) };
 }

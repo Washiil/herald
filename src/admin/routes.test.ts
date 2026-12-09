@@ -14,6 +14,7 @@ import type {
   TaskSummary,
   UsageResponse,
   UserDetail,
+  UserHistory,
   UserSummary,
 } from "./api.ts";
 import { lastDays } from "./queries.ts";
@@ -260,6 +261,16 @@ test("people to appoint are found by name or id among everyone Herald has heard 
   expect((await get<MemberMatch[]>(`/api/members?q=<@${MONARCH}>`)).map((m) => [m.id, m.role, m.avatar])).toEqual([
     [MONARCH, "monarch", "https://cdn.example/queen.png"],
   ]);
+});
+
+test("a user's history pages back in time, every list reaching as far as the others", async () => {
+  const detail = await get<UserDetail>(`/api/users/${COURTIER}`);
+  expect(detail.older).toBeNull(); // all of it fits on the first page
+  expect(detail.failedDecrees).toBe(0);
+  const older = await get<UserHistory>(`/api/users/${COURTIER}/history?before=${Date.now() + 1000}`);
+  expect([older.messages.length, older.recentDecrees.map((d) => d.id), older.older]).toEqual([1, [ids.courtierDecree], null]);
+  expect((await get<UserHistory>(`/api/users/${COURTIER}/history?before=1`)).messages).toEqual([]);
+  expect((await call(`/api/users/${COURTIER}/history`)).status).toBe(400);
 });
 
 test("the court can be changed, but not to include or exclude the monarch; dismissal cancels the courtier's tasks", async () => {

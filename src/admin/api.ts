@@ -171,6 +171,8 @@ export interface UserSummary {
   /** When they joined the court (courtiers only). */
   courtSince: number | null;
   decrees: number;
+  /** How many of their decrees failed. */
+  failedDecrees: number;
   activeTasks: number;
   spend: number;
   /** Their latest message to Herald or decree. */
@@ -199,12 +201,22 @@ export type TaskSummary = Omit<TaskRow, "code" | "state"> & {
 /** An order in a list: its row without the code, with its owner (the monarch, for one without). */
 export type OrderSummary = Omit<OrderRow, "code"> & { owner: Person };
 
-/** GET /api/users/:id */
-export interface UserDetail extends UserSummary {
+/**
+ * A stretch of a user's history, newest first: their messages, their decrees and the DMs Herald sent them, all reaching
+ * back to the same time (so nothing in it lacks the message or reply it goes with). GET /api/users/:id/history?before=
+ * (ms) gives the stretch before that.
+ */
+export interface UserHistory {
   messages: InboundRow[];
   /** The DMs Herald sent them. */
   dms: OutboundDmRow[];
   recentDecrees: DecreeSummary[];
+  /** Where the next, older stretch starts (its `before`), or null if this goes back to the start. */
+  older: number | null;
+}
+
+/** GET /api/users/:id: who they are, and their latest history. */
+export interface UserDetail extends UserSummary, UserHistory {
   tasks: TaskSummary[];
   orders: OrderSummary[];
   /** The last 30 days. */

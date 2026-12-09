@@ -3,14 +3,30 @@ import type { Herald } from "../../bot/herald.ts";
 import { appointCourtier, dismissCourtier } from "../../builtins/court.ts";
 import { findMember } from "../../discord/members.ts";
 import { userIdFrom } from "../../util/snowflake.ts";
-import type { CourtChange, MemberMatch, UserDetail } from "../api.ts";
-import { decreesOf, lastDays, spendByDay, tasksOf, userFacts } from "../queries.ts";
+import type { CourtChange, MemberMatch, UserDetail, UserHistory } from "../api.ts";
+import { evenPage } from "../history.ts";
+import { decreesOf, dmsOf, lastDays, messagesOf, spendByDay, tasksOf, userFacts } from "../queries.ts";
 import { apiError, param, route } from "../registry.ts";
 import { decreeSummaries, orderSummaries, roleOf, taskSummaries, userSummary } from "../views.ts";
 
 const MAX_USERS = 1000;
 /** How many people a member search answers with. */
 const MAX_MATCHES = 8;
+
+/** A stretch of a user's history before `before` (ms), or their latest. */
+function historyOf(herald: Herald, userId: string, before?: number): UserHistory {
+  const { db } = herald.store;
+  const page = evenPage(
+    {
+      messages: messagesOf(db, userId, RECENT, before),
+      decrees: decreesOf(db, herald.monarchId, userId, RECENT, before),
+      dms: dmsOf(db, userId, RECENT, before),
+    },
+    RECENT,
+  );
+  const { messages, decrees, dms } = page.lists;
+  return { messages, dms, recentDecrees: decreeSummaries(herald, decrees), older: page.older };
+}
 
 /**
  * People matching a name, mention or id: members of the server Herald acts on first (best matches first), then
@@ -35,7 +51,7 @@ async function searchMembers(herald: Herald, query: string): Promise<MemberMatch
   const heardFrom = known.map((u) => ({ id: u.id, name: u.name ?? u.id, username: null, avatar: u.avatar, role: u.role, bot: false }));
   return [...found, ...heardFrom].slice(0, MAX_MATCHES);
 }
-/** How much of a user's history their page shows. */
+/** How much of each list of a user's history a page of it reads. */
 const RECENT = 50;
 const CHART_DAYS = 30;
 
@@ -62,9 +78,7 @@ export const userRoutes = [
       if (!facts) return apiError("Herald has never heard from that user.", 404);
       return {
         ...userSummary(herald, facts),
-        messages: store.inbound({ userId: id, limit: RECENT }),
-        dms: store.outboundDms(id, RECENT),
-        recentDecrees: decreeSummaries(herald, decreesOf(store.db, monarchId, id, RECENT)),
+        ...historyOf(herald, id),
         tasks: taskSummaries(herald, tasksOf(store.db, monarchId, id, RECENT)),
         orders: orderSummaries(
           herald,
@@ -73,6 +87,12 @@ export const userRoutes = [
         spendByDay: spendByDay(store.db, monarchId, lastDays(CHART_DAYS), id),
       };
     },
+  }),
+  route({
+    method: "GET",
+    path: "/api/users/:id/history",
+    query: z.object({ before: z.coerce.number().int().positive() }),
+    run: ({ herald, params: { id }, query }): UserHistory => historyOf(herald, id, query.before),
   }),
   route({
     method: "POST",

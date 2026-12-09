@@ -3,7 +3,7 @@
  * database and runs only when the panel asks.
  */
 import type { Database } from "bun:sqlite";
-import type { CommandRow, CommandStatus, InboundRow, TaskRow, UsageTotals } from "../db/index.ts";
+import type { CommandRow, CommandStatus, InboundRow, OutboundDmRow, TaskRow, UsageTotals } from "../db/index.ts";
 import { startOfDay } from "../util/time.ts";
 import type { DayDecrees, DaySpend, ModelSpend, UserSpend } from "./api.ts";
 
@@ -101,6 +101,8 @@ export interface UserFacts {
   /** The display name on their latest message to Herald. */
   seen_name: string | null;
   decrees: number;
+  /** How many of their decrees failed. */
+  failed: number;
   active_tasks: number;
   spend: number;
   last_seen: number | null;
@@ -119,11 +121,11 @@ export function userFacts(db: Database, monarchId: string, opts: { userId?: stri
        )
        SELECT ids.id, c.name AS courtier_name, c.added_at AS court_since,
               (SELECT user_name FROM inbound_messages WHERE user_id = ids.id ORDER BY id DESC LIMIT 1) AS seen_name,
-              COALESCE(d.decrees, 0) AS decrees, COALESCE(t.active_tasks, 0) AS active_tasks, COALESCE(s.spend, 0) AS spend,
+              COALESCE(d.decrees, 0) AS decrees, COALESCE(d.failed, 0) AS failed, COALESCE(t.active_tasks, 0) AS active_tasks, COALESCE(s.spend, 0) AS spend,
               NULLIF(MAX(COALESCE(d.last_decree, 0), COALESCE(m.last_message, 0)), 0) AS last_seen
        FROM ids
        LEFT JOIN courtiers c ON c.user_id = ids.id
-       LEFT JOIN (SELECT COALESCE(user_id, $monarch) AS id, COUNT(*) AS decrees, MAX(at) AS last_decree FROM commands GROUP BY 1) d
+       LEFT JOIN (SELECT COALESCE(user_id, $monarch) AS id, COUNT(*) AS decrees, SUM(status = 'error') AS failed, MAX(at) AS last_decree FROM commands GROUP BY 1) d
          ON d.id = ids.id
        LEFT JOIN (SELECT user_id AS id, MAX(at) AS last_message FROM inbound_messages GROUP BY user_id) m ON m.id = ids.id
        LEFT JOIN (SELECT COALESCE(owner_id, $monarch) AS id, COUNT(*) AS active_tasks FROM tasks WHERE status = 'active' GROUP BY 1) t
@@ -135,11 +137,29 @@ export function userFacts(db: Database, monarchId: string, opts: { userId?: stri
     .all({ $monarch: monarchId, $user: opts.userId ?? null, $limit: opts.limit, ...range(ALL_TIME) }) as UserFacts[];
 }
 
-/** A user's decrees, newest first. */
-export function decreesOf(db: Database, monarchId: string, userId: string, limit: number): CommandRow[] {
+/** A user's decrees, newest first, from before `before` (ms) if given. */
+export function decreesOf(db: Database, monarchId: string, userId: string, limit: number, before?: number): CommandRow[] {
   return db
-    .query(`SELECT * FROM commands WHERE ${belongsTo("user_id")} ORDER BY id DESC LIMIT $limit`)
-    .all({ $monarch: monarchId, $user: userId, $limit: limit }) as CommandRow[];
+    .query(
+      `SELECT * FROM commands WHERE ${belongsTo("user_id")} AND ($before IS NULL OR at < $before) ORDER BY at DESC, id DESC LIMIT $limit`,
+    )
+    .all({ $monarch: monarchId, $user: userId, $limit: limit, $before: before ?? null }) as CommandRow[];
+}
+
+/** A user's messages to Herald, newest first, from before `before` (ms) if given. */
+export function messagesOf(db: Database, userId: string, limit: number, before?: number): InboundRow[] {
+  return db
+    .query(
+      "SELECT * FROM inbound_messages WHERE user_id = $user AND ($before IS NULL OR at < $before) ORDER BY at DESC, id DESC LIMIT $limit",
+    )
+    .all({ $user: userId, $limit: limit, $before: before ?? null }) as InboundRow[];
+}
+
+/** The DMs Herald sent a user, newest first, from before `before` (ms) if given. */
+export function dmsOf(db: Database, userId: string, limit: number, before?: number): OutboundDmRow[] {
+  return db
+    .query("SELECT * FROM outbound_dms WHERE user_id = $user AND ($before IS NULL OR at < $before) ORDER BY at DESC, id DESC LIMIT $limit")
+    .all({ $user: userId, $limit: limit, $before: before ?? null }) as OutboundDmRow[];
 }
 
 /** A user's tasks, whatever their status, newest first. */
