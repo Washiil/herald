@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import MessageSquareShare from "@lucide/svelte/icons/message-square-share";
 	import Play from "@lucide/svelte/icons/play";
@@ -6,6 +7,7 @@
 	import { useQueryClient } from "@tanstack/svelte-query";
 	import type { OrderCastRequest, OrderCastResponse, OrderDetail } from "$api";
 	import { api } from "#lib/api.ts";
+	import EmptyState from "#lib/components/empty-state.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import DeployOutcomeAlert from "#lib/components/studio/deploy-outcome.svelte";
 	import GuildPicker from "#lib/components/studio/guild-picker.svelte";
@@ -33,6 +35,7 @@
 		outcome,
 		ondismiss,
 		onsend,
+		status,
 	}: {
 		order: OrderDetail | undefined;
 		linked: boolean;
@@ -43,6 +46,8 @@
 		outcome: DeployOutcome | null;
 		ondismiss: () => void;
 		onsend: (prompt: string) => void;
+		/** Its first line: the task's or order's state and what can be done with it (the Studio's own). */
+		status: Snippet;
 	} = $props();
 	const client = useQueryClient();
 
@@ -80,6 +85,8 @@
 </script>
 
 <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-y-auto p-3">
+	<!-- Its status line first, in the pane's own flow (the panes have no title rows: what each is, is plain). -->
+	<div class="flex min-h-5 min-w-0 items-center gap-2 text-xs">{@render status()}</div>
 	{#if outcome}<DeployOutcomeAlert {outcome} {ondismiss} onsend={(text) => onsend(failurePrompt({ at: Date.now(), text }, []))} />{/if}
 
 	{#if order}
@@ -132,12 +139,6 @@
 	{:else if linked && failed === undefined}
 		<Skeleton class="h-40 w-full" />
 	{:else}
-		<div class="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
-			<empty.icon class="size-5 text-faint" />
-			<div class="grid max-w-xs gap-1">
-				<p class="font-medium">{empty.heading}</p>
-				<p class="text-sm text-muted-foreground">{empty.text}</p>
-			</div>
-		</div>
+		<EmptyState icon={empty.icon} title={empty.heading}>{empty.text}</EmptyState>
 	{/if}
 </div>

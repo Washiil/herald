@@ -315,8 +315,6 @@
 	const narrow = new IsMobile(PANES_FROM);
 	let tab = $state<PaneId>("chat");
 	const bodies: Record<PaneId, Snippet> = { chat: chatPane, code: codePane, run: runPane };
-	/** What a pane's header shows on its right, if anything: the code's problems, the task's status. */
-	const extras: Partial<Record<PaneId, Snippet>> = { code: codeExtra, run: runExtra };
 
 	/** What each pane shows for a while instead of its own body, if anything (see PaneView), and the bodies of each kind. */
 	const views = $state<Partial<Record<PaneId, PaneView>>>({});
@@ -374,6 +372,8 @@
 		height="auto"
 		class="min-h-0 flex-1 rounded-none border-0"
 	/>
+	<!-- A slim status line under the editor, as code editors have: what Herald finds wrong with the code. -->
+	<div class="flex h-6 shrink-0 items-center gap-2 border-t px-3 text-[11px] text-muted-foreground">{@render codeStatus()}</div>
 {/snippet}
 
 {#snippet changesView(view: Extract<PaneView, { kind: "changes" }>, pane: PaneId)}
@@ -422,10 +422,10 @@
 	<div class={["flex min-h-0 flex-1 flex-col", view && "hidden"]}>{@render bodies[id]()}</div>
 {/snippet}
 
-{#snippet codeExtra()}
+{#snippet codeStatus()}
 	{#if editing.problems.length}<ProblemsBadge problems={editing.problems} />{:else}<span class="text-faint">No problems</span>{/if}
 {/snippet}
-{#snippet runExtra()}
+{#snippet runStatus()}
 	{#if t}
 		<RunStatus task={t} />
 	{:else if o}
@@ -436,20 +436,10 @@
 	{/if}
 {/snippet}
 
-<!-- A pane's header: its name (left out on a phone, where its tab names it) and anything it shows on the right. -->
-{#snippet paneHeader(id: PaneId, title: string | null)}
-	{@const extra = extras[id]}
-	{#if title || extra}
-		<div class="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-xs">
-			{#if title}<h2 class="font-medium text-muted-foreground">{title}</h2>{/if}
-			{#if extra}<div class="ml-auto flex min-w-0 items-center gap-2">{@render extra()}</div>{/if}
-		</div>
-	{/if}
-{/snippet}
 
 {#snippet runPane()}
 	{#if kind === "task"}
-		<RunPane {linked} task={t} failed={task.error?.message} {feed} outcome={deployer.outcome} ondismiss={() => deployer.dismiss()} onsend={sendToChat} />
+		<RunPane {linked} task={t} failed={task.error?.message} {feed} outcome={deployer.outcome} ondismiss={() => deployer.dismiss()} onsend={sendToChat} status={runStatus} />
 	{:else}
 		<OrderRunPane
 			order={o}
@@ -461,6 +451,7 @@
 			outcome={deployer.outcome}
 			ondismiss={() => deployer.dismiss()}
 			onsend={sendToChat}
+			status={runStatus}
 		/>
 	{/if}
 {/snippet}
@@ -525,7 +516,7 @@
 			</Tabs.List>
 		</div>
 		{#each PANES as pane (pane.id)}
-			<Tabs.Content value={pane.id} class="flex min-h-0 flex-1 flex-col">{@render paneHeader(pane.id, null)}{@render paneBody(pane.id)}</Tabs.Content>
+			<Tabs.Content value={pane.id} class="flex min-h-0 flex-1 flex-col">{@render paneBody(pane.id)}</Tabs.Content>
 		{/each}
 	</Tabs.Root>
 {:else}
@@ -533,8 +524,7 @@
 		{#each PANES as pane, i (pane.id)}
 			<!-- Above the panes, or Monaco's margin covers the handle and only the header strip drags. -->
 			{#if i}<Resizable.Handle class="z-10" />{/if}
-			<Resizable.Pane id={pane.id} order={i + 1} defaultSize={pane.size} minSize={pane.min} class="flex min-h-0 flex-col">
-				{@render paneHeader(pane.id, pane.title)}
+			<Resizable.Pane id={pane.id} order={i + 1} defaultSize={pane.size} minSize={pane.min} class="flex min-h-0 flex-col" role="region" aria-label={pane.title}>
 				{@render paneBody(pane.id)}
 			</Resizable.Pane>
 		{/each}

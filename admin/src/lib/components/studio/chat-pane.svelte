@@ -3,6 +3,7 @@
 	import { tick } from "svelte";
 	import type { StudioKind, StudioMessage } from "$api";
 	import ChatComposer from "#lib/components/chat-composer.svelte";
+	import EmptyState from "#lib/components/empty-state.svelte";
 	import Markdown from "#lib/components/markdown.svelte";
 	import ChatReply from "#lib/components/studio/chat-reply.svelte";
 	import ReplyHeader from "#lib/components/studio/reply-header.svelte";
@@ -57,15 +58,9 @@
 <div class="flex min-h-0 flex-1 flex-col">
 	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-y-auto p-3" aria-live="polite">
 		{#if !chat.messages.length && !chat.live}
-			<div class="flex h-full flex-col items-center justify-center gap-4 p-3 text-center">
-				<MessagesSquare class="size-5 text-faint" />
-				<div class="grid max-w-sm gap-1">
-					<h2 class="font-medium">{linked ? "What should change?" : words.ask}</h2>
-					<p class="text-muted-foreground">
-						Describe it in plain English. Claude writes the code into the editor, and you refine it turn by turn, by asking again or by editing it yourself.
-					</p>
-				</div>
-			</div>
+			<EmptyState icon={MessagesSquare} title={linked ? "What should change?" : words.ask} class="h-full">
+				Describe it in plain English. Claude writes the code into the editor, and you refine it turn by turn, by asking again or by editing it yourself.
+			</EmptyState>
 		{:else}
 			<div class="grid gap-6">
 				{#each chat.messages as m (m.id)}

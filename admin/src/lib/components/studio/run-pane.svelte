@@ -1,8 +1,10 @@
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import Activity from "@lucide/svelte/icons/activity";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import MessageSquareShare from "@lucide/svelte/icons/message-square-share";
 	import type { TaskDetail } from "$api";
+	import EmptyState from "#lib/components/empty-state.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import DeployOutcomeAlert from "#lib/components/studio/deploy-outcome.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -14,7 +16,7 @@
 
 	/**
 	 * The task the Studio is working on, as it runs in Herald, as a log: how the last start or update went, then (once there's
-	 * a task; its status, Restart and Cancel are in the pane's header) its errors, its latest runs and log lines as they
+	 * a task; its status, Restart and Cancel are its first line, `status`) its errors, its latest runs and log lines as they
 	 * happen, and its task.state.
 	 * Each error can go to the chat as a prompt (`onsend`). `failed` says why the linked task couldn't be loaded.
 	 */
@@ -26,6 +28,7 @@
 		outcome,
 		ondismiss,
 		onsend,
+		status,
 	}: {
 		linked: boolean;
 		task: TaskDetail | undefined;
@@ -34,6 +37,8 @@
 		outcome: DeployOutcome | null;
 		ondismiss: () => void;
 		onsend: (prompt: string) => void;
+		/** Its first line: the task's or order's state and what can be done with it (the Studio's own). */
+		status: Snippet;
 	} = $props();
 
 	/** What the pane says when it has no task to show. */
@@ -58,6 +63,8 @@
 
 <!-- One column no wider than the pane: long errors and log lines wrap or truncate inside it. -->
 <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-y-auto p-3">
+	<!-- Its status line first, in the pane's own flow (the panes have no title rows: what each is, is plain). -->
+	<div class="flex min-h-5 min-w-0 items-center gap-2 text-xs">{@render status()}</div>
 	{#if outcome}<DeployOutcomeAlert {outcome} {ondismiss} onsend={(text) => send({ at: Date.now(), text })} />{/if}
 
 	{#if task}
@@ -117,12 +124,6 @@
 	{:else if linked && failed === undefined}
 		<Skeleton class="h-40 w-full" />
 	{:else}
-		<div class="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
-			<empty.icon class="size-5 text-faint" />
-			<div class="grid max-w-xs gap-1">
-				<p class="font-medium">{empty.heading}</p>
-				<p class="text-sm text-muted-foreground">{empty.text}</p>
-			</div>
-		</div>
+		<EmptyState icon={empty.icon} title={empty.heading}>{empty.text}</EmptyState>
 	{/if}
 </div>

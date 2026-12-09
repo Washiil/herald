@@ -15,4 +15,4 @@
 	<span class="text-foreground">{look.label}</span>
 </span>
 <a class="font-mono text-muted-foreground hover:text-foreground hover:underline" href={`/tasks/${task.id}`}>{task.id}</a>
-<span class="-mr-1.5 [&_[data-slot=button]]:size-6"><TaskActions {task} /></span>
+<span class="-my-1 ml-auto [&_[data-slot=button]]:size-6"><TaskActions {task} /></span>
