@@ -31,7 +31,7 @@ function bindToRequester(listener: Listener): Listener {
  */
 export function installListenerGuard(proto: object = EventEmitter.prototype): void {
   const target = proto as Record<string, (...args: any[]) => unknown> & { __heraldListenersGuarded?: boolean };
-  if (target.__heraldListenersGuarded) return;
+  if (Object.hasOwn(target, "__heraldListenersGuarded")) return;
   for (const name of REGISTER) {
     const original = target[name]!;
     target[name] = function (this: unknown, event: string | symbol, listener: Listener) {

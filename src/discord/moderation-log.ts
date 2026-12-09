@@ -37,7 +37,7 @@ export function installModerationLog(rest: object): void {
     queueRequest: (request: QueuedRequest) => Promise<unknown>;
     __heraldModerationLogged?: boolean;
   };
-  if (proto.__heraldModerationLogged) return;
+  if (Object.hasOwn(proto, "__heraldModerationLogged")) return;
   const original = proto.queueRequest;
   proto.queueRequest = async function (this: unknown, request) {
     const action = moderationAction(request);

@@ -114,7 +114,7 @@ export function channelsInEvent(args: unknown[]): string[] {
  */
 export function installChannelBlockGuard(client: object, isBlocked: IsBlocked): void {
   const target = client as { emit: (event: string | symbol, ...args: unknown[]) => boolean; __heraldChannelsGuarded?: boolean };
-  if (target.__heraldChannelsGuarded) return;
+  if (Object.hasOwn(target, "__heraldChannelsGuarded")) return;
   const original = target.emit;
   target.emit = function (this: unknown, event, ...args) {
     if (channelsInEvent(args).some(isBlocked)) return false;

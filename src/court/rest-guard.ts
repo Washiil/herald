@@ -147,7 +147,7 @@ export function installRestGuard(
     queueRequest: (request: CourtierRequest) => Promise<unknown>;
     __heraldGuarded?: boolean;
   };
-  if (proto.__heraldGuarded) return;
+  if (Object.hasOwn(proto, "__heraldGuarded")) return;
   const original = proto.queueRequest;
   proto.queueRequest = function (this: unknown, request) {
     if (!routeAsWritten(request.fullRoute)) return Promise.reject(new RouteRefusedError(request.fullRoute));

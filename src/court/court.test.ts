@@ -80,6 +80,21 @@ test("a route that wouldn't reach Discord as written is refused for everyone", a
   expect(seen).toEqual(["/api/v10/channels/1/messages"]);
 });
 
+test("a guard installed on a class doesn't stand in for one on its subclass", async () => {
+  class BaseRest {
+    async queueRequest(_req: { method: string; fullRoute: string }) {
+      return "ok";
+    }
+  }
+  class SubRest extends BaseRest {}
+  installRestGuard(new BaseRest(), { isBlockedChannel: () => false });
+  installRestGuard(new SubRest(), { isBlockedChannel: (id) => id === "1" }); // its own options, not the base's
+  await expect(new SubRest().queueRequest({ method: "GET", fullRoute: "/channels/1/messages" })).rejects.toBeInstanceOf(
+    ChannelBlockedError,
+  );
+  expect(await new BaseRest().queueRequest({ method: "GET", fullRoute: "/channels/1/messages" })).toBe("ok");
+});
+
 test("courtier allowlist: read, post, react; nothing destructive", () => {
   const allowed: [string, string][] = [
     ["GET", "/guilds/1/members"],
