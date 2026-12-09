@@ -3,7 +3,7 @@
  * database and runs only when the panel asks.
  */
 import type { Database } from "bun:sqlite";
-import type { CommandRow, InboundRow, TaskRow, UsageTotals } from "../db/index.ts";
+import type { CommandRow, CommandStatus, InboundRow, TaskRow, UsageTotals } from "../db/index.ts";
 import { startOfDay } from "../util/time.ts";
 import type { DayDecrees, DaySpend, ModelSpend, UserSpend } from "./api.ts";
 
@@ -149,11 +149,14 @@ export function tasksOf(db: Database, monarchId: string, userId: string, limit: 
     .all({ $monarch: monarchId, $user: userId, $limit: limit }) as TaskRow[];
 }
 
-/** Decrees and order casts, newest first, from before the id `before` if given. */
-export function decreesPage(db: Database, opts: { before?: number; limit: number }): CommandRow[] {
+/** Decrees and order casts, newest first, from before the id `before` and with `status` if given. */
+export function decreesPage(db: Database, opts: { before?: number; status?: CommandStatus; limit: number }): CommandRow[] {
   return db
-    .query("SELECT * FROM commands WHERE $before IS NULL OR id < $before ORDER BY id DESC LIMIT $limit")
-    .all({ $before: opts.before ?? null, $limit: opts.limit }) as CommandRow[];
+    .query(
+      `SELECT * FROM commands WHERE ($before IS NULL OR id < $before) AND ($status IS NULL OR status = $status)
+       ORDER BY id DESC LIMIT $limit`,
+    )
+    .all({ $before: opts.before ?? null, $status: opts.status ?? null, $limit: opts.limit }) as CommandRow[];
 }
 
 /** How many decrees were given in a range, and how many of them failed. */

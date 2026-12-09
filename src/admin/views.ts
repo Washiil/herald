@@ -1,7 +1,7 @@
 /** Turns rows into the shapes the API sends (see api.ts). */
 import type { Herald } from "../bot/herald.ts";
-import type { CommandRow, OrderRow, TaskRow } from "../db/index.ts";
-import type { DecreeSummary, OrderSummary, Person, Role, TaskSummary, UserSummary } from "./api.ts";
+import type { CommandRow, InboundRow, OrderRow, TaskRow } from "../db/index.ts";
+import type { DecreeSummary, InboxMessage, OrderSummary, Person, Role, TaskSummary, UserSummary } from "./api.ts";
 import type { UserFacts } from "./queries.ts";
 
 /** Decrees without their code, with what each cost and who gave it. */
@@ -51,6 +51,17 @@ export function namer(herald: Herald): (userId: string) => string | null {
 export function people(herald: Herald): (userId: string) => Person {
   const name = namer(herald);
   return (id) => ({ id, name: name(id), avatar: avatarOf(herald, id) });
+}
+
+/** A channel's name from Discord's cache; DMs and channels Herald can't see have none. */
+export function channelNameOf(herald: Herald, channelId: string): string | null {
+  const channel = herald.client.channels.cache.get(channelId);
+  return channel && "name" in channel && typeof channel.name === "string" ? channel.name : null;
+}
+
+/** A logged message with its channel's name. */
+export function inboxMessage(herald: Herald, row: InboundRow): InboxMessage {
+  return { ...row, channelName: channelNameOf(herald, row.channel_id) };
 }
 
 /** A user's Discord picture, if Discord's cache has them. */

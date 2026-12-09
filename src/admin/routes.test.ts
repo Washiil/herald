@@ -187,6 +187,11 @@ test("a decree's page has its code, cost, the tasks it started and the message t
   const page = await get<DecreeSummary[]>(`/api/decrees?before=${ids.oldDecree}&limit=1`);
   expect(page.map((d) => d.id)).toEqual([ids.courtierDecree]);
   expect("code" in page[0]!).toBe(false);
+
+  store.finishCommand(ids.monarchDecree, "error", "no bell");
+  expect((await get<DecreeSummary[]>("/api/decrees?status=error")).map((d) => d.id)).toEqual([ids.monarchDecree]);
+  expect((await call("/api/decrees?status=bad")).status).toBe(400);
+  store.finishCommand(ids.monarchDecree, "ok", "rang");
 });
 
 test("the tasks list marks which tasks are running; a task's page has its code and parsed state", async () => {

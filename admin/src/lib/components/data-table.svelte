@@ -111,7 +111,7 @@
 					{#each table.getRowModel().rows as row (row.id)}
 						<Table.Row class={href && "cursor-pointer"} onclick={(event: MouseEvent) => open(event, row.original)}>
 							{#each row.getVisibleCells() as cell (cell.id)}
-								<Table.Cell class={["align-top", ...placement(cell.column.columnDef.meta)]}>
+								<Table.Cell class={["align-middle", ...placement(cell.column.columnDef.meta)]}>
 									<FlexRender content={cell.column.columnDef.cell} context={cell.getContext()} />
 								</Table.Cell>
 							{/each}

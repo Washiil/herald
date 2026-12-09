@@ -232,13 +232,16 @@ export interface CourtChange {
   cancelledTasks?: number;
 }
 
-/** GET /api/inbox?userId&isDm&handledAs&before&limit (`before` is a message id). */
-export type InboxResponse = (InboundRow & {
+/** A message addressed to Herald, as it was logged, with its channel's name. */
+export type InboxMessage = InboundRow & {
   /** The channel's name, if Herald can see it (null for a DM, or a channel it can't see). */
   channelName: string | null;
-})[];
+};
 
-/** GET /api/decrees?before&limit (`before` is a decree id) */
+/** GET /api/inbox?userId&isDm&handledAs&before&limit (`before` is a message id). */
+export type InboxResponse = InboxMessage[];
+
+/** GET /api/decrees?before&status&limit (`before` is a decree id; `status` is running, ok or error) */
 export type DecreesResponse = DecreeSummary[];
 
 /** GET /api/decrees/:id */
@@ -247,7 +250,7 @@ export interface DecreeDetail extends DecreeSummary {
   /** Every task it started, whatever became of them. */
   tasks: TaskSummary[];
   /** The logged message that gave it, if any. */
-  message: InboundRow | null;
+  message: InboxMessage | null;
 }
 
 /**

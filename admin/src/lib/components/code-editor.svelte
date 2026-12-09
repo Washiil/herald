@@ -40,6 +40,8 @@
 				scrollBeyondLastLine: false,
 				fontSize: 13,
 				tabSize: 2,
+				// Long lines wrap rather than scroll sideways: generated code is often one long line.
+				wordWrap: "on",
 				ariaLabel: label,
 			});
 			view.onDidChangeModelContent(() => (value = view!.getValue()));

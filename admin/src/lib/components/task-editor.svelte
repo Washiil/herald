@@ -10,7 +10,11 @@
 	import EntityLink from "#lib/components/entity-link.svelte";
 	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
+	import Save from "@lucide/svelte/icons/save";
+	import PageHeader from "#lib/components/page-header.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
+	import { BADGES, TASK_STATE_HINT, taskState } from "#lib/badges.ts";
+	import { nameDetail } from "#lib/crumb.svelte.ts";
 	import TaskActions from "#lib/components/task-actions.svelte";
 	import TriagePanel from "#lib/components/triage-panel.svelte";
 	import { Alert, AlertDescription, AlertTitle } from "#lib/components/ui/alert/index.js";
@@ -26,6 +30,9 @@
 	let { id }: { id: string } = $props();
 	const task = createQuery(() => queries.task(id));
 	const t = $derived(task.data);
+	const doing = $derived(t ? taskState(t) : "running");
+	const TASK_STATE_LOOK = BADGES.taskState;
+	nameDetail(() => (t ? `Task ${t.id}` : null));
 	const editing = new CodeEditing(() => task.data?.code);
 
 	let tab = $state("details");
@@ -110,11 +117,16 @@
 {:else if !t}
 	<Skeleton class="h-96 w-full" />
 {:else}
-	<div class="mb-3 flex flex-wrap items-center gap-2">
-		<h2 class="text-xl font-semibold">Task <span class="font-mono">{t.id}</span></h2>
-		<StatusBadge kind="task" status={t.status} />
-		<span class="text-sm text-muted-foreground">{t.description}</span>
-	</div>
+	<PageHeader title={t.description} description={null}>
+		{#snippet meta()}
+			<StatusBadge kind="taskState" status={doing} title={TASK_STATE_HINT[doing]} />
+			<span class="w-full text-sm text-muted-foreground">
+				<span>Task <span class="font-mono">{t.id}</span></span>
+				<span>· owned by {t.owner.name ?? t.owner.id}</span>
+				{#if t.command_id !== null}<span>· from decree <EntityLink kind="decree" id={t.command_id} /></span>{/if}
+			</span>
+		{/snippet}
+	</PageHeader>
 
 	{#if rolledBack}
 		<Alert class="mb-3">
@@ -126,8 +138,10 @@
 
 	<CodeWorkbench {editing} thing="task" onsave={saveCode}>
 		{#snippet toolbar()}
-			<Button disabled={!editing.dirty || save.isPending || t.status !== "active"} onclick={saveCode}>{save.isPending ? "Saving…" : "Save"}</Button>
-			<TaskActions task={t} />
+			<Button disabled={!editing.dirty || save.isPending || t.status !== "active"} onclick={saveCode} title="Swap the new code in live (Ctrl+S)">
+				<Save />{save.isPending ? "Saving…" : "Save"}
+			</Button>
+			<TaskActions task={t} labelled />
 		{/snippet}
 		{#snippet side()}
 			<Tabs.Root bind:value={tab}>
@@ -140,22 +154,35 @@
 					</MonarchOnly>
 				</Tabs.List>
 				<Tabs.Content value="details" class="pt-3">
-					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-						<dt class="text-muted-foreground">Owner</dt>
-						<dd><UserCell {...t.owner} /></dd>
-						<dt class="text-muted-foreground">Running</dt>
-						<dd>{t.status !== "active" ? "no, it ended" : t.running ? "yes" : "no (dormant, e.g. safe mode)"}</dd>
-						<dt class="text-muted-foreground">Runs</dt>
-						<dd>{t.runs}{t.failures ? `, failing the last ${t.failures}` : ""}</dd>
-						<dt class="text-muted-foreground">Last run</dt>
-						<dd><RelativeTime at={t.last_run_at} /></dd>
-						<dt class="text-muted-foreground">Created</dt>
-						<dd><RelativeTime at={t.created_at} />{#if t.command_id !== null}, by decree <EntityLink kind="decree" id={t.command_id} />{/if}</dd>
+					<div class="grid gap-4">
+						<div class="grid grid-cols-3 gap-2">
+							{#each [{ label: "Runs", value: String(t.runs) }, { label: "Failing", value: t.failures ? `${t.failures}× in a row` : "no", bad: !!t.failures }, { label: "State", value: TASK_STATE_LOOK[doing].label, bad: doing === "failing" || doing === "error" }] as stat (stat.label)}
+								<div class="grid gap-0.5 rounded-lg bg-muted/50 px-3 py-2">
+									<span class="text-xs text-muted-foreground">{stat.label}</span>
+									<span class={["font-medium tabular-nums", stat.bad && "text-red-600 dark:text-red-400"]}>{stat.value}</span>
+								</div>
+							{/each}
+						</div>
+						<p class="text-xs text-muted-foreground">{TASK_STATE_HINT[doing]}</p>
+						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+							<dt class="text-muted-foreground">Owner</dt>
+							<dd><UserCell {...t.owner} /></dd>
+							<dt class="text-muted-foreground">Last run</dt>
+							<dd><RelativeTime at={t.last_run_at} /></dd>
+							<dt class="text-muted-foreground">Created</dt>
+							<dd><RelativeTime at={t.created_at} />{#if t.command_id !== null}, by decree <EntityLink kind="decree" id={t.command_id} />{/if}</dd>
+							{#if t.ended_at}
+								<dt class="text-muted-foreground">Ended</dt>
+								<dd><RelativeTime at={t.ended_at} /></dd>
+							{/if}
+						</dl>
 						{#if t.last_error}
-							<dt class="text-muted-foreground">Last error</dt>
-							<dd class="whitespace-pre-wrap text-destructive">{t.last_error}</dd>
+							<div class="grid gap-1 rounded-lg border border-red-500/25 bg-red-500/5 p-3">
+								<span class="text-xs font-medium text-red-700 dark:text-red-300">Last error</span>
+								<pre class="text-xs whitespace-pre-wrap text-red-700 dark:text-red-300">{t.last_error}</pre>
+							</div>
 						{/if}
-					</dl>
+					</div>
 				</Tabs.Content>
 				<Tabs.Content value="state" class="grid gap-2 pt-3">
 					<MonarchOnly>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Save from "@lucide/svelte/icons/save";
+	import PageHeader from "#lib/components/page-header.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { OrderDetail, OrderEditRequest } from "$api";
 	import { action } from "#lib/actions.svelte.ts";
@@ -41,10 +43,9 @@
 {:else if !o}
 	<Skeleton class="h-96 w-full" />
 {:else}
-	<div class="mb-3 flex flex-wrap items-center gap-2">
-		<h2 class="text-xl font-semibold">Order <span class="font-mono">{o.name}</span></h2>
-		<span class="text-sm text-muted-foreground">{o.description}</span>
-	</div>
+	<PageHeader title={o.name} description={o.description}>
+		{#snippet meta()}<span class="rounded-full bg-muted px-2 text-xs text-muted-foreground">cast {o.uses} time{o.uses === 1 ? "" : "s"}</span>{/snippet}
+	</PageHeader>
 
 	{#if o.owner_id}
 		<Alert class="mb-3">
@@ -57,7 +58,7 @@
 
 	<CodeWorkbench {editing} thing="order" onsave={saveCode}>
 		{#snippet toolbar()}
-			<Button disabled={!editing.dirty || save.isPending} onclick={saveCode}>{save.isPending ? "Saving…" : "Save"}</Button>
+			<Button disabled={!editing.dirty || save.isPending} onclick={saveCode} title="Save the new code (Ctrl+S)"><Save />{save.isPending ? "Saving…" : "Save"}</Button>
 		{/snippet}
 		{#snippet side()}
 			<Tabs.Root value="details">

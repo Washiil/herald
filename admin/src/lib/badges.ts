@@ -14,6 +14,15 @@ export const BADGES = {
 		cancelled: { tone: "neutral", label: "cancelled" },
 		error: { tone: "danger", label: "error" },
 	} satisfies Record<TaskStatus, Look>,
+	/** A task as it is now: an active one running, failing or dormant (not running, e.g. in safe mode), else how it ended. */
+	taskState: {
+		running: { tone: "success", label: "running" },
+		failing: { tone: "danger", label: "failing" },
+		dormant: { tone: "warning", label: "dormant" },
+		done: { tone: "neutral", label: "done" },
+		cancelled: { tone: "muted", label: "cancelled" },
+		error: { tone: "danger", label: "error" },
+	} satisfies Record<TaskState, Look>,
 	decree: {
 		running: { tone: "info", label: "running" },
 		ok: { tone: "success", label: "ok" },
@@ -31,6 +40,25 @@ export const BADGES = {
 		stranger: { tone: "muted", label: "stranger" },
 	} satisfies Record<Role, Look>,
 } as const;
+
+export type TaskState = "running" | "failing" | "dormant" | Exclude<TaskStatus, "active">;
+
+/** What a task is doing now, from its row and whether it's running. */
+export function taskState(t: { status: TaskStatus; running: boolean; failures: number | null }): TaskState {
+	if (t.status !== "active") return t.status;
+	if (!t.running) return "dormant";
+	return t.failures ? "failing" : "running";
+}
+
+/** Why a task is in its state, for a tooltip. */
+export const TASK_STATE_HINT: Record<TaskState, string> = {
+	running: "Active and running: its listeners and timers are live.",
+	failing: "Running, but its latest runs failed. Herald switches it off after repeated failures.",
+	dormant: "Active but not running, e.g. Herald started in safe mode. It runs again on the next normal start, or restart it.",
+	done: "Finished by itself.",
+	cancelled: "Cancelled by someone.",
+	error: "Switched off after it kept failing.",
+};
 
 export type BadgeKind = keyof typeof BADGES;
 

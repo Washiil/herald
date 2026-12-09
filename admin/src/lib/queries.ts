@@ -5,6 +5,7 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/svelte-query";
 import type {
 	BlockedChannelsResponse,
+	CommandStatus,
 	DecreeDetail,
 	DecreesResponse,
 	HandledAs,
@@ -84,7 +85,8 @@ export const queries = {
 	user: (id: string) =>
 		queryOptions({ queryKey: [...keys.users, id], queryFn: ({ signal }) => api.get<UserDetail>(`/api/users/${id}`, { signal }) }),
 	inbox: (filter: InboxFilter) => paged<InboxResponse[number]>([...keys.inbox, filter], "/api/inbox", { ...filter }, (m) => m.id),
-	decrees: () => paged<DecreesResponse[number]>(keys.decrees, "/api/decrees", {}, (d) => d.id),
+	/** Every decree, or just those with `status`. */
+	decrees: (status?: CommandStatus) => paged<DecreesResponse[number]>([...keys.decrees, { status }], "/api/decrees", { status }, (d) => d.id),
 	decree: (id: number) =>
 		queryOptions({ queryKey: [...keys.decrees, id], queryFn: ({ signal }) => api.get<DecreeDetail>(`/api/decrees/${id}`, { signal }) }),
 	tasks: () => queryOptions({ queryKey: keys.tasks, queryFn: ({ signal }) => api.get<TasksResponse>("/api/tasks", { signal }) }),

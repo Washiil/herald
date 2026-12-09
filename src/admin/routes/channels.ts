@@ -3,6 +3,7 @@ import { resolveChannel } from "../../discord/channels.ts";
 import { channelIdFrom } from "../../util/snowflake.ts";
 import type { BlockChange, BlockedChannelsResponse } from "../api.ts";
 import { apiError, route } from "../registry.ts";
+import { channelNameOf } from "../views.ts";
 
 /** Channels Herald stays out of, as the `blocked`, `block` and `unblock` built-ins manage them. */
 export const channelRoutes = [
@@ -11,9 +12,8 @@ export const channelRoutes = [
     path: "/api/channels/blocked",
     run: ({ herald }): BlockedChannelsResponse =>
       herald.store.blockedChannels().map((row) => {
-        const live = herald.client.channels.cache.get(row.channel_id);
-        const name = live && "name" in live && live.name ? live.name : null;
-        return { ...row, name: name ?? row.name, seen: !!live };
+        const seen = herald.client.channels.cache.has(row.channel_id);
+        return { ...row, name: channelNameOf(herald, row.channel_id) ?? row.name, seen };
       }),
   }),
   route({

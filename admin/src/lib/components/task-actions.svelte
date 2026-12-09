@@ -8,8 +8,8 @@
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
 
-	/** Restart and cancel for an active task. */
-	let { task }: { task: TaskSummary } = $props();
+	/** Restart and cancel for an active task: icons in a table row, or `labelled` buttons on the task's page. */
+	let { task, labelled = false }: { task: TaskSummary; labelled?: boolean } = $props();
 	let cancelling = $state(false);
 
 	const restart = action({
@@ -27,11 +27,26 @@
 <MonarchOnly>
 	{#if task.status === "active"}
 		<span class="flex gap-1">
-			<Button size="icon" variant="ghost" disabled={!task.running || restart.isPending} onclick={() => restart.mutate(undefined)} aria-label={`Restart task ${task.id}`} title={task.running ? "Restart" : "Not running (safe mode?)"}>
-				<RotateCw />
+			<Button
+				size={labelled ? "default" : "icon-sm"}
+				variant={labelled ? "outline" : "ghost"}
+				disabled={!task.running || restart.isPending}
+				onclick={() => restart.mutate(undefined)}
+				aria-label={`Restart task ${task.id}`}
+				title={task.running ? "Run its setup again, keeping its state" : "It isn't running (safe mode?), so it can't restart"}
+			>
+				<RotateCw />{#if labelled}Restart{/if}
 			</Button>
-			<Button size="icon" variant="ghost" disabled={cancel.isPending} onclick={() => (cancelling = true)} aria-label={`Cancel task ${task.id}`} title="Cancel">
-				<Square />
+			<Button
+				size={labelled ? "default" : "icon-sm"}
+				variant={labelled ? "destructive" : "ghost"}
+				class={labelled ? undefined : "text-destructive hover:bg-destructive/10 hover:text-destructive"}
+				disabled={cancel.isPending}
+				onclick={() => (cancelling = true)}
+				aria-label={`Cancel task ${task.id}`}
+				title="Stop it for good"
+			>
+				<Square />{#if labelled}Cancel task{/if}
 			</Button>
 		</span>
 		<ConfirmDialog

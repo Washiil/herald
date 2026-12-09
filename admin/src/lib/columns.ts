@@ -8,6 +8,7 @@ import StatusBadge from "./components/status-badge.svelte";
 import Truncated from "./components/truncated.svelte";
 import UserCell from "./components/user-cell.svelte";
 import { renderComponent } from "./components/ui/data-table/index.js";
+import { TASK_STATE_HINT, taskState } from "./badges.ts";
 import { usd } from "./format.ts";
 import type { AnyColumn } from "./table.ts";
 
@@ -27,30 +28,45 @@ export const when = <T>(key: keyof T & string, title: string): AnyColumn<T> => (
 
 export const decreeColumns: AnyColumn<DecreeSummary>[] = [
 	{ accessorKey: "id", header: sortable("Decree"), cell: ({ row }) => renderComponent(EntityLink, { kind: "decree", id: row.original.id }) },
-	when("at", "When"),
-	{ id: "by", accessorFn: (d) => d.by.name ?? d.by.id, header: sortable("Given by"), cell: ({ row }) => renderComponent(UserCell, row.original.by) },
-	{ accessorKey: "text", header: "Text", cell: ({ row }) => renderComponent(Truncated, { text: row.original.text }) },
+	{ ...when<DecreeSummary>("at", "When"), meta: { minor: true } },
+	{ id: "by", accessorFn: (d) => d.by.name ?? d.by.id, header: sortable("Given by"), cell: ({ row }) => renderComponent(UserCell, row.original.by), meta: { minor: true } },
+	{ accessorKey: "text", header: "Decree text", cell: ({ row }) => renderComponent(Truncated, { text: row.original.text, max: 90, expand: false }) },
 	{ accessorKey: "status", header: sortable("Status"), cell: ({ row }) => renderComponent(StatusBadge, { kind: "decree", status: row.original.status }) },
-	{ accessorKey: "cost", header: sortable("Cost"), cell: ({ row }) => usd(row.original.cost) },
+	{ accessorKey: "cost", header: sortable("Cost"), cell: ({ row }) => usd(row.original.cost), meta: { numeric: true, minor: true } },
 ];
 
 /** Task columns; `actions` adds a last column (restart and cancel on the tasks page). */
 export function taskColumns(actions?: AnyColumn<TaskSummary>): AnyColumn<TaskSummary>[] {
 	return [
 		{ accessorKey: "id", header: sortable("Task"), cell: ({ row }) => renderComponent(EntityLink, { kind: "task", id: row.original.id }) },
-		{ accessorKey: "description", header: "Description", cell: ({ row }) => renderComponent(Truncated, { text: row.original.description }) },
-		{ id: "owner", accessorFn: (t) => t.owner.name ?? t.owner.id, header: sortable("Owner"), cell: ({ row }) => renderComponent(UserCell, row.original.owner) },
-		{ accessorKey: "status", header: sortable("Status"), cell: ({ row }) => renderComponent(StatusBadge, { kind: "task", status: row.original.status }) },
+		{ accessorKey: "description", header: "Description", cell: ({ row }) => renderComponent(Truncated, { text: row.original.description, expand: false }) },
 		{
-			id: "running",
-			accessorFn: (t) => (t.status !== "active" ? "" : t.running ? "running" : "dormant"),
-			header: sortable("Running"),
-			cell: ({ getValue }) => getValue() as string,
+			id: "owner",
+			accessorFn: (t) => t.owner.name ?? t.owner.id,
+			header: sortable("Owner"),
+			cell: ({ row }) => renderComponent(UserCell, row.original.owner),
+			meta: { minor: true },
 		},
-		{ accessorKey: "runs", header: sortable("Runs") },
-		when("last_run_at", "Last run"),
-		{ accessorKey: "failures", header: sortable("Failing"), cell: ({ row }) => (row.original.failures ? `${row.original.failures}× in a row` : "") },
-		{ accessorKey: "last_error", header: "Last error", cell: ({ row }) => renderComponent(Truncated, { text: row.original.last_error ?? "", tone: "error" }) },
+		{
+			id: "state",
+			accessorFn: (t) => taskState(t),
+			header: sortable("State"),
+			cell: ({ row }) => renderComponent(StatusBadge, { kind: "taskState", status: taskState(row.original), title: TASK_STATE_HINT[taskState(row.original)] }),
+		},
+		{ accessorKey: "runs", header: sortable("Runs"), meta: { numeric: true, minor: true } },
+		{ ...when<TaskSummary>("last_run_at", "Last run"), meta: { minor: true } },
+		{
+			id: "error",
+			accessorFn: (t) => t.last_error ?? "",
+			header: "Last error",
+			cell: ({ row }) =>
+				renderComponent(Truncated, {
+					text: `${row.original.failures ? `${row.original.failures}× in a row: ` : ""}${row.original.last_error ?? ""}`,
+					tone: "error",
+					expand: false,
+				}),
+			meta: { minor: true },
+		},
 		...(actions ? [actions] : []),
 	];
 }

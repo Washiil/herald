@@ -2,10 +2,7 @@ import { z } from "zod";
 import { HANDLED_AS } from "../../db/index.ts";
 import type { InboxResponse } from "../api.ts";
 import { param, route } from "../registry.ts";
-
-/** A channel's name from Discord's cache; DMs and channels Herald can't see have none. */
-const channelName = (channel: unknown) =>
-  channel && typeof channel === "object" && "name" in channel && typeof channel.name === "string" ? channel.name : null;
+import { inboxMessage } from "../views.ts";
 
 /** Every DM and @mention Herald got, filtered and paged by time. */
 export const inboxRoutes = [
@@ -20,7 +17,6 @@ export const inboxRoutes = [
       before: z.coerce.number().int().positive().optional(),
       limit: param.limit(200, 50),
     }),
-    run: ({ herald, query }): InboxResponse =>
-      herald.store.inbound(query).map((m) => ({ ...m, channelName: channelName(herald.client.channels.cache.get(m.channel_id)) })),
+    run: ({ herald, query }): InboxResponse => herald.store.inbound(query).map((m) => inboxMessage(herald, m)),
   }),
 ];
