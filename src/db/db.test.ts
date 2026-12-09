@@ -22,6 +22,17 @@ test("kv round-trips JSON values", () => {
   expect(store.kvGet("scores")).toBeUndefined();
 });
 
+test("the monarch's model choice persists until forgotten, and a damaged one reads as none", () => {
+  const store = new Store(openDb(":memory:"));
+  expect(store.modelChoice()).toBeNull();
+  store.setModelChoice({ model: "claude-haiku-5-5", effort: "low" });
+  expect(store.modelChoice()).toEqual({ model: "claude-haiku-5-5", effort: "low" });
+  store.setModelChoice(null);
+  expect(store.modelChoice()).toBeNull();
+  store.db.run('INSERT INTO herald_state (key, value) VALUES (\'model_choice\', \'{"model":"x","effort":"huge"}\')');
+  expect(store.modelChoice()).toBeNull();
+});
+
 test("task state and status persist", () => {
   const store = new Store(openDb(":memory:"));
   store.insertTask({ id: "t1", description: "d", code: "c", commandId: null });

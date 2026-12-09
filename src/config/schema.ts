@@ -4,6 +4,15 @@ import { LOG_LEVELS } from "../util/log.ts";
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
 
+/**
+ * The model Herald's Claude calls use and how hard it thinks: herald.toml's `model` and `effort`, unless the
+ * monarch switched them in the admin panel.
+ */
+export interface ModelChoice {
+  model: string;
+  effort: Effort;
+}
+
 const snowflake = z.string().regex(/^\d{15,25}$/, "must be a Discord id (Developer Mode → right-click → Copy ID)");
 
 /** An https origin like https://herald.example.ts.net (a port is fine): no path, query or login. */

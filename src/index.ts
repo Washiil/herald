@@ -39,12 +39,16 @@ log.info(
 
 const client = createClient();
 const store = new Store(openDb(config.dbPath, { orders: [SUMMARY_ORDER], blockedChannels: config.blockedByDefault }));
+const claude = new Claude(config.model, config.effort);
+// The monarch may have switched the model from the admin panel; that choice outlives restarts.
+claude.choose(store.modelChoice());
+if (claude.switched) log.info(`Using ${claude.model} (effort ${claude.effort}), as chosen in the admin panel, over herald.toml's.`);
 const herald = new Herald({
   client,
   store,
   monarchId: config.monarchId,
   guildId: config.guildId,
-  agent: { claude: new Claude(config.model, config.effort), systemPrompt: systemPrompt(monarchPrompt), monarchPrompt },
+  agent: { claude, systemPrompt: systemPrompt(monarchPrompt), monarchPrompt },
 });
 
 const isBlockedChannel = (id: string) => herald.isBlockedChannel(id);

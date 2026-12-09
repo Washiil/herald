@@ -1,4 +1,5 @@
 import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
+import { EFFORTS, type Effort, type ModelChoice } from "../config/index.ts";
 import { bus } from "../util/events.ts";
 import { commandCode } from "./code-log.ts";
 import type {
@@ -64,6 +65,28 @@ export class Store {
     return this.all<{ key: string }>("SELECT key FROM kv ORDER BY key").map((r) => r.key);
   }
 
+  // --- Herald's own state (herald_state: one value per key, kept apart from generated code's kv) ---
+  private stateGet(key: string): string | null {
+    return this.one<{ value: string }>("SELECT value FROM herald_state WHERE key = ?", key)?.value ?? null;
+  }
+  /** Sets a key, or deletes it for null. */
+  private stateSet(key: string, value: string | null): void {
+    if (value === null) this.run("DELETE FROM herald_state WHERE key = ?", key);
+    else this.run("INSERT INTO herald_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value);
+  }
+  /** The model and effort the monarch chose in the admin panel over herald.toml's, or null if they haven't (or it's unreadable). */
+  modelChoice(): ModelChoice | null {
+    const stored = this.stateGet("model_choice");
+    if (!stored) return null;
+    const choice = JSON.parse(stored) as Partial<ModelChoice>;
+    const valid = typeof choice.model === "string" && choice.model !== "" && EFFORTS.includes(choice.effort as Effort);
+    return valid ? { model: choice.model!, effort: choice.effort! } : null;
+  }
+  /** Keeps the monarch's model choice across restarts; null forgets it, going back to herald.toml's. */
+  setModelChoice(choice: ModelChoice | null): void {
+    this.stateSet("model_choice", choice && JSON.stringify({ model: choice.model, effort: choice.effort }));
+  }
+
   // --- tasks ---
   insertTask(t: {
     id: string;
@@ -89,15 +112,10 @@ export class Store {
   }
   /** The task whose setup was running at boot and hasn't finished: if Herald froze there, it's the culprit. */
   restoringTask(): string | null {
-    return this.one<{ value: string }>("SELECT value FROM herald_state WHERE key = 'restoring_task'")?.value ?? null;
+    return this.stateGet("restoring_task");
   }
   setRestoringTask(id: string | null): void {
-    if (id === null) this.run("DELETE FROM herald_state WHERE key = 'restoring_task'");
-    else
-      this.run(
-        "INSERT INTO herald_state (key, value) VALUES ('restoring_task', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        id,
-      );
+    this.stateSet("restoring_task", id);
   }
   activeTasks(): TaskRow[] {
     return this.all<TaskRow>("SELECT * FROM tasks WHERE status = 'active' ORDER BY created_at");

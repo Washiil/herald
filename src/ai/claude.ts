@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { Effort } from "../config/index.ts";
+import type { Effort, ModelChoice } from "../config/index.ts";
 import type { UsageCallback } from "./usage.ts";
 
 /** Server-side refusal fallback: a declined request is retried on the model's default fallback. */
@@ -27,14 +27,40 @@ export type CreateParams = Omit<Anthropic.Beta.Messages.MessageCreateParamsNonSt
 /** What Claude.runTools takes: a tool-runner request, with the model left to the connection. */
 export type ToolRunParams = Omit<Parameters<Anthropic["beta"]["messages"]["toolRunner"]>[0], "model" | "stream">;
 
-/** Herald's Claude connection: the API client, and the model and effort decrees use. */
+/**
+ * Herald's Claude connection: the API client, and the model and effort decrees use. Those start as herald.toml's
+ * and can be switched while Herald runs (from the admin panel); each call uses whichever is chosen when it starts.
+ */
 export class Claude {
+  /** herald.toml's model and effort. */
+  readonly defaults: ModelChoice;
+  private chosen: ModelChoice;
+
   constructor(
-    readonly model: string,
-    readonly effort: Effort,
+    model: string,
+    effort: Effort,
     /** Resolves credentials from ANTHROPIC_API_KEY or an `ant auth login` profile. */
     readonly api: Anthropic = new Anthropic(),
-  ) {}
+  ) {
+    this.defaults = { model, effort };
+    this.chosen = this.defaults;
+  }
+
+  get model(): string {
+    return this.chosen.model;
+  }
+  get effort(): Effort {
+    return this.chosen.effort;
+  }
+  /** Whether the model or effort differs from herald.toml's. */
+  get switched(): boolean {
+    return this.model !== this.defaults.model || this.effort !== this.defaults.effort;
+  }
+
+  /** Switches the model and effort later calls use; null goes back to herald.toml's. Calls already running keep theirs. */
+  choose(choice: ModelChoice | null): void {
+    this.chosen = choice ? { model: choice.model, effort: choice.effort } : this.defaults;
+  }
 
   /** One plain-text Claude call with no tools. Used by generated code for heckles, summaries, etc. */
   async ask(prompt: string, opts: AskOptions = {}, onUsage?: UsageCallback): Promise<string> {

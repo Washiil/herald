@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { costOf, formatUsd, priceFor } from "./pricing.ts";
+import { costOf, formatUsd, knownPrice, MODELS, priceFor } from "./pricing.ts";
 
 test("prices input, output and cache tokens per model", () => {
   // Opus 5.5: $4 in, $20 out, $0.20 cache read, $5 cache write per million tokens.
@@ -31,4 +31,9 @@ test("an unknown model is priced as Opus 5.5, with one warning", () => {
   expect(warn).toHaveBeenCalledTimes(1);
   expect(String(warn.mock.calls[0]![0])).toContain("claude-mystery-9");
   warn.mockRestore();
+});
+
+test("every model the panel offers has a price of its own", () => {
+  for (const { id } of MODELS) expect(knownPrice(id)).not.toBeNull();
+  expect(knownPrice("claude-mystery")).toBeNull();
 });

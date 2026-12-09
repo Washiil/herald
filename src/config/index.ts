@@ -5,7 +5,7 @@ import type { LogLevel } from "../util/log.ts";
 import { loadEnv } from "./env.ts";
 import { type Effort, type Settings, settingsSchema } from "./schema.ts";
 
-export type { Effort } from "./schema.ts";
+export { EFFORTS, type Effort, type ModelChoice } from "./schema.ts";
 
 /** The herald/ directory, so relative paths don't depend on where the bot is started. */
 export const ROOT = resolve(import.meta.dir, "../..");
