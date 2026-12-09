@@ -1,17 +1,16 @@
 <script lang="ts">
-	import ArrowUp from "@lucide/svelte/icons/arrow-up";
 	import Check from "@lucide/svelte/icons/check";
 	import Copy from "@lucide/svelte/icons/copy";
 	import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
 	import SquarePen from "@lucide/svelte/icons/square-pen";
 	import Sparkles from "@lucide/svelte/icons/sparkles";
-	import Square from "@lucide/svelte/icons/square";
 	import { tick, untrack } from "svelte";
 	import type { AskRequest, AskResponse, AskTurn } from "$api";
 	import { AiRequest } from "#lib/ai.svelte.ts";
 	import AiError from "#lib/components/ai-error.svelte";
 	import AskAnswer from "#lib/components/ask-answer.svelte";
 	import BrandMark from "#lib/components/brand-mark.svelte";
+	import ChatComposer from "#lib/components/chat-composer.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { usd } from "#lib/format.ts";
@@ -66,10 +65,7 @@
 		bottom?.scrollIntoView({ behavior: "smooth", block: "end" });
 	}
 
-	function ask(event?: SubmitEvent) {
-		event?.preventDefault();
-		const text = question.trim();
-		if (!text || pending) return;
+	function ask(text: string) {
 		question = "";
 		void send(text, historyBefore(turns.length));
 	}
@@ -96,12 +92,6 @@
 		await navigator.clipboard.writeText(turn.request.result.answer);
 		copied = turn.id;
 		setTimeout(() => copied === turn.id && (copied = null), 1500);
-	}
-
-	function onkeydown(event: KeyboardEvent) {
-		if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-		event.preventDefault();
-		ask();
 	}
 </script>
 
@@ -176,24 +166,17 @@
 	</div>
 	</div>
 
-	<form class="mx-auto w-full max-w-[calc(48rem+2rem)] px-4 pt-2 pb-3 md:max-w-[calc(48rem+3rem)] md:px-6 md:pb-4" onsubmit={ask}>
-		<div class="flex items-end gap-2 rounded-2xl border bg-card p-2 pl-4 shadow-sm focus-within:border-primary/40 focus-within:ring-3 focus-within:ring-primary/15">
-			<textarea
-				bind:this={composer}
-				bind:value={question}
-				{onkeydown}
-				rows="1"
-				placeholder={answered ? "Ask a follow-up…" : "Ask about Herald's data…"}
-				aria-label="Your question"
-				maxlength={4000}
-				class="max-h-48 min-h-9 flex-1 resize-none bg-transparent py-2 text-sm outline-none field-sizing-content placeholder:text-muted-foreground"
-			></textarea>
-			{#if pending}
-				<Button type="button" size="icon" class="rounded-full" onclick={() => turns.at(-1)?.request.cancel()} aria-label="Stop"><Square class="fill-current" /></Button>
-			{:else}
-				<Button type="submit" size="icon" class="rounded-full" disabled={!question.trim()} aria-label="Ask"><ArrowUp /></Button>
-			{/if}
-		</div>
-		<p class="mt-2 text-center text-xs text-muted-foreground">Read-only: Claude can look, never change. Each answer costs a little, shown under it.</p>
-	</form>
+	<ChatComposer
+		class="mx-auto w-full max-w-[calc(48rem+2rem)] px-4 pt-2 pb-3 md:max-w-[calc(48rem+3rem)] md:px-6 md:pb-4"
+		bind:value={question}
+		bind:textarea={composer}
+		label="Your question"
+		placeholder={answered ? "Ask a follow-up…" : "Ask about Herald's data…"}
+		sendLabel="Ask"
+		{pending}
+		onsend={ask}
+		onstop={() => turns.at(-1)?.request.cancel()}
+	>
+		{#snippet hint()}Read-only: Claude can look, never change. Each answer costs a little, shown under it.{/snippet}
+	</ChatComposer>
 </div>
