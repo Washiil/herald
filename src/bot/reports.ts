@@ -1,27 +1,28 @@
 import type { Message } from "discord.js";
-import type { EndStatus } from "../util/outcome.ts";
+import { END_ICON, type EndStatus } from "../util/outcome.ts";
 
-/** A way a decree can end other than done. */
+/** A way a decree can end other than ok. */
 type Undone = Exclude<EndStatus, "ok">;
 
-/** How a private report on each way a decree can end undone starts. */
-const HEAD: Record<Undone, { icon: string; verb: string }> = {
-  error: { icon: "❌", verb: "failed" },
-  declined: { icon: "🚫", verb: "declined" },
-};
+/** The verb the private report uses for each way a decree can end other than ok. */
+const VERB: Record<Undone, string> = { error: "failed", declined: "declined" };
 
-/** How a server decree's report starts, failed or declined, so a reply to the report can find the decree again. */
-const REPORT_HEAD = /^(?:❌ #(\d+) failed|🚫 #(\d+) declined):/;
+/** How the private report from a server starts for each way a decree can end other than ok: "❌ #12 failed:". */
+const head = (status: Undone, id: string) => `${END_ICON[status]} #${id} ${VERB[status]}:`;
+
+/** Any server report's start, the decree's id captured, so a reply to the report can find the decree again. */
+const REPORT_HEAD = new RegExp(`^(?:${(Object.keys(VERB) as Undone[]).map((status) => head(status, "(\\d+)")).join("|")})`);
 
 /** The DM sent when a decree given in a server failed or was declined; inside a DM, the reason alone is enough. */
 export function privateReport(commandId: number, message: Message, command: string, status: Undone, reason: string): string {
-  const { icon, verb } = HEAD[status];
-  if (!message.inGuild()) return `${icon} ${reason}`;
-  return `${icon} #${commandId} ${verb}: ${message.url}\n> ${command.slice(0, 300)}\n${reason}`;
+  if (!message.inGuild()) return `${END_ICON[status]} ${reason}`;
+  return `${head(status, String(commandId))} ${message.url}\n> ${command.slice(0, 300)}\n${reason}`;
 }
 
 /** The decree a failure or decline report is about, or null if `text` isn't one. */
 export function reportedCommandId(text: string): number | null {
-  const head = text.match(REPORT_HEAD);
-  return head ? Number(head[1] ?? head[2]) : null;
+  const id = REPORT_HEAD.exec(text)
+    ?.slice(1)
+    .find((group) => group !== undefined);
+  return id === undefined ? null : Number(id);
 }

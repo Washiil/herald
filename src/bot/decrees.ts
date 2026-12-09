@@ -10,14 +10,14 @@ import { type RunResult, runCode } from "../runtime/sandbox.ts";
 import { errorLine, errorMessage } from "../util/errors.ts";
 import { bus } from "../util/events.ts";
 import { workScope } from "../util/log.ts";
-import type { EndStatus, Outcome } from "../util/outcome.ts";
+import { END_ICON, type EndStatus, type Outcome } from "../util/outcome.ts";
 import { repliedDecree } from "./follow-up.ts";
 import type { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
 import { privateReport } from "./reports.ts";
 
 /** The reaction a decree's message gets while it runs, then for how it ended. */
-const REACT: Record<"pending" | EndStatus, string> = { pending: "⏳", ok: "✅", error: "❌", declined: "🚫" };
+const REACT: Record<"pending" | EndStatus, string> = { pending: "⏳", ...END_ICON };
 /** What Herald's guards throw: an order stopped by one was declined by rule rather than failed. */
 const DECLINING_ERRORS = new Set([CourtierForbiddenError, ChannelBlockedError, CodeBlockedError].map((e) => e.name));
 

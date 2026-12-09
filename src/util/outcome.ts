@@ -4,6 +4,9 @@
  */
 export type EndStatus = "ok" | "error" | "declined";
 
+/** The mark of each way work can end: the reaction on a decree's message, and its icon in reports and history. */
+export const END_ICON: Record<EndStatus, string> = { ok: "✅", error: "❌", declined: "🚫" };
+
 /** How a piece of work ended, and what to log or report. */
 export interface Outcome {
   status: EndStatus;
