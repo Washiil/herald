@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
 	import { page } from "$app/state";
-	import BrandMark from "#lib/components/brand-mark.svelte";
 	import UserMenu from "#lib/components/user-menu.svelte";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
 	import { groupsFor, pageOf } from "#lib/nav.ts";
@@ -16,13 +15,12 @@
 </script>
 
 <Sidebar.Root collapsible="icon">
-	<Sidebar.Header>
+	<Sidebar.Header class="group-data-[collapsible=icon]:hidden">
 		<Sidebar.Menu>
 			<Sidebar.MenuItem>
-				<Sidebar.MenuButton size="lg" class="group-data-[collapsible=icon]:p-0!">
+				<Sidebar.MenuButton size="lg">
 					{#snippet child({ props })}
 						<a href="/" {...props} onclick={() => sidebar.setOpenMobile(false)}>
-							<BrandMark />
 							<span class="grid leading-tight">
 								<span class="font-semibold tracking-tight">Herald</span>
 								<span class="text-xs text-muted-foreground">Admin panel</span>
