@@ -39,7 +39,10 @@ export interface SessionUser {
   role: Exclude<Role, "stranger">;
 }
 
-/** POST /api/login (which also sets the session cookie) and GET /api/session; without a session (or with a wrong token) both answer 401. */
+/**
+ * POST /api/login (which also sets the session cookie) and GET /api/session; without a session (or with a wrong token) both
+ * answer 401. GET /api/session names the user as the rest of the panel does (a courtier by their court name).
+ */
 export interface SessionResponse {
   authenticated: true;
   user: SessionUser;
@@ -236,6 +239,8 @@ export interface CourtChange {
 export type InboxMessage = InboundRow & {
   /** The channel's name, if Herald can see it (null for a DM, or a channel it can't see). */
   channelName: string | null;
+  /** Who sent it, named as everywhere in the panel; `user_name` is what they were called on Discord when they sent it. */
+  from: Person;
 };
 
 /** GET /api/inbox?userId&isDm&handledAs&before&limit (`before` is a message id). */

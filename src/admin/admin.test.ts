@@ -215,7 +215,7 @@ test("a courtier dismissed from the court is refused on their next request, and 
     const res = await fetch(`${f.admin.url}/api/session`, { headers: { cookie } });
     return [res.status, await res.json()];
   };
-  expect(await session()).toEqual([200, { authenticated: true, user: { id: COURTIER, name: COURTIER, avatar: null, role: "courtier" } }]);
+  expect(await session()).toEqual([200, { authenticated: true, user: { id: COURTIER, name: "Colden", avatar: null, role: "courtier" } }]);
 
   expect((await f.call(`/api/users/${COURTIER}/court`, { method: "DELETE" })).status).toBe(200); // the monarch dismisses them
   expect((await session())[0]).toBe(401);

@@ -148,6 +148,14 @@ test("the inbox names the channel a message came from, when Herald can see it", 
   expect((await get<InboxResponse>("/api/inbox"))[0]!.channelName).toBeNull();
 });
 
+test("the inbox names senders as the rest of the panel does: a courtier by their court name, not how they signed", async () => {
+  const [courtier, stranger] = await get<InboxResponse>("/api/inbox");
+  expect([courtier!.user_name, courtier!.from]).toEqual(["colden_", { id: COURTIER, name: "Colden", avatar: null }]);
+  expect(stranger!.from.name).toBe("Zed");
+  const users = await get<UserSummary[]>("/api/users");
+  expect(users.find((u) => u.id === COURTIER)!.name).toBe(courtier!.from.name);
+});
+
 test("the inbox filters by user, kind and handling, and checks its query", async () => {
   expect((await get<InboxResponse>("/api/inbox")).map((m) => m.user_id)).toEqual([COURTIER, STRANGER]);
   expect((await get<InboxResponse>("/api/inbox?isDm=true")).map((m) => m.user_id)).toEqual([STRANGER]);

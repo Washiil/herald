@@ -3,7 +3,7 @@ import { commandCode } from "../../db/index.ts";
 import type { DecreeDetail, DecreesResponse } from "../api.ts";
 import { decreesPage, messageOf, tasksStartedBy } from "../queries.ts";
 import { apiError, param, route } from "../registry.ts";
-import { decreeSummaries, inboxMessage, taskSummaries } from "../views.ts";
+import { decreeSummaries, inboxMessages, taskSummaries } from "../views.ts";
 
 /** Decrees and order casts: what was asked, what ran, what it cost. */
 export const decreeRoutes = [
@@ -29,7 +29,7 @@ export const decreeRoutes = [
         ...summary!,
         code: commandCode(row),
         tasks: taskSummaries(herald, tasksStartedBy(herald.store.db, row.id)),
-        message: message && inboxMessage(herald, message),
+        message: message && inboxMessages(herald, [message])[0]!,
       };
     },
   }),

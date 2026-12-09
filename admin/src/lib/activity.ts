@@ -8,15 +8,18 @@ export interface FeedLine {
 	tone?: "ok" | "error";
 }
 
-type Describe<K extends AdminEvent["type"]> = (data: Extract<AdminEvent, { type: K }>["data"]) => FeedLine;
+/** A user's name as the panel calls them, if it knows them. */
+export type NameOf = (userId: string) => string | null | undefined;
+
+type Describe<K extends AdminEvent["type"]> = (data: Extract<AdminEvent, { type: K }>["data"], nameOf: NameOf) => FeedLine;
 
 const DESCRIBE: { [K in AdminEvent["type"]]: Describe<K> } = {
-	message: (m) => ({
-		text: `${m.userName} ${m.isDm ? "DMed" : "mentioned"} Herald: “${m.text.slice(0, 80)}” (${m.handledAs})`,
+	message: (m, nameOf) => ({
+		text: `${nameOf(m.userId) ?? m.userName} ${m.isDm ? "DMed" : "mentioned"} Herald: “${m.text.slice(0, 80)}” (${m.handledAs})`,
 		href: m.commandId ? `/decrees/${m.commandId}` : `/users/${m.userId}`,
 	}),
-	dm: (d) => ({
-		text: `Herald DMed ${d.userName ?? d.userId}: “${d.text.slice(0, 80)}”${d.files ? ` (${d.files} ${d.files === 1 ? "file" : "files"})` : ""}`,
+	dm: (d, nameOf) => ({
+		text: `Herald DMed ${nameOf(d.userId) ?? d.userName ?? d.userId}: “${d.text.slice(0, 80)}”${d.files ? ` (${d.files} ${d.files === 1 ? "file" : "files"})` : ""}`,
 		href: `/users/${d.userId}`,
 	}),
 	"command.start": (c) => ({ text: `Decree #${c.id} started: “${c.text.slice(0, 80)}”`, href: `/decrees/${c.id}` }),
@@ -42,7 +45,8 @@ const DESCRIBE: { [K in AdminEvent["type"]]: Describe<K> } = {
 	log: (l) => ({ text: `${l.level}: ${l.text.slice(0, 120)}`, href: "/logs", tone: l.level === "error" ? "error" : undefined }),
 };
 
-export function describe(event: AdminEvent): FeedLine {
+/** How the feed reads `event`, naming people with `nameOf` (the panel's own names for them) where it can. */
+export function describe(event: AdminEvent, nameOf: NameOf = () => null): FeedLine {
 	// TypeScript can't pair a union's tag with its data through an index, so the cast says what the table guarantees.
-	return (DESCRIBE[event.type] as Describe<AdminEvent["type"]>)(event.data as never);
+	return (DESCRIBE[event.type] as Describe<AdminEvent["type"]>)(event.data as never, nameOf);
 }

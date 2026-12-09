@@ -83,7 +83,12 @@ export const sessionRoutes = [
     run: ({ auth, req }) => json({ ok: true }, 200, { "set-cookie": auth.logout(req) }),
   }),
   /** Lets the panel ask who it's signed in as (without a session, it's a 401 like every route). */
-  route({ method: "GET", path: "/api/session", run: ({ user }) => signedIn(user!) }),
+  // Named as the rest of the panel names them (a courtier by their court name), whatever Discord called them at sign-in.
+  route({
+    method: "GET",
+    path: "/api/session",
+    run: ({ herald, user }) => signedIn({ ...user!, name: nameOf(herald, user!.id, undefined, user!.name) ?? user!.name }),
+  }),
   /** Which other ways to sign in there are, so the login page knows what to offer. */
   route({
     method: "GET",

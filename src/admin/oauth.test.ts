@@ -344,7 +344,7 @@ test("a courtier signs in with Discord, and may look but not change", async () =
   const cookie = sent(back.headers.getSetCookie()[0]!);
   expect((await session(cookie)).body).toEqual({
     authenticated: true,
-    user: { id: COURTIER, name: "colden_", avatar: null, role: "courtier" },
+    user: { id: COURTIER, name: "Colden", avatar: null, role: "courtier" }, // named by their court name, as across the panel
   });
   expect((await call("/api/users", { headers: { cookie } })).status).toBe(200);
   const change = await call("/api/code/validate", {

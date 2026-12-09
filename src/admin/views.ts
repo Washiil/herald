@@ -30,12 +30,19 @@ export function orderSummaries(herald: Herald, rows: OrderRow[]): OrderSummary[]
 }
 
 /** The name to show for a user: their court name, else the one they last wrote to Herald with, else Discord's cached username. */
-export function nameOf(herald: Herald, userId: string, facts?: Pick<UserFacts, "courtier_name" | "seen_name">): string | null {
+export function nameOf(
+  herald: Herald,
+  userId: string,
+  facts?: Pick<UserFacts, "courtier_name" | "seen_name">,
+  /** A name Discord gave just now (at sign-in), better than the cache's when there's no other. */
+  discordName?: string,
+): string | null {
   const known = facts ?? {
     courtier_name: herald.store.getCourtier(userId)?.name ?? null,
     seen_name: herald.store.inbound({ userId, limit: 1 })[0]?.user_name ?? null,
   };
-  return known.courtier_name ?? known.seen_name ?? herald.client.users.cache.get(userId)?.username ?? null;
+  const cached = herald.client.users.cache.get(userId);
+  return known.courtier_name ?? known.seen_name ?? discordName ?? cached?.globalName ?? cached?.username ?? null;
 }
 
 /** Looks names up as nameOf does, each user once: a list names the same few people over and over. */
@@ -59,9 +66,10 @@ export function channelNameOf(herald: Herald, channelId: string): string | null 
   return channel && "name" in channel && typeof channel.name === "string" ? channel.name : null;
 }
 
-/** A logged message with its channel's name. */
-export function inboxMessage(herald: Herald, row: InboundRow): InboxMessage {
-  return { ...row, channelName: channelNameOf(herald, row.channel_id) };
+/** Logged messages with their channel's name and who sent them, named as everywhere else (not as they signed that message). */
+export function inboxMessages(herald: Herald, rows: InboundRow[]): InboxMessage[] {
+  const person = people(herald);
+  return rows.map((row) => ({ ...row, channelName: channelNameOf(herald, row.channel_id), from: person(row.user_id) }));
 }
 
 /** A user's Discord picture, if Discord's cache has them. */
