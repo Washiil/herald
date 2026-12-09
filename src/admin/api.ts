@@ -376,7 +376,7 @@ export interface ValidateResponse {
   problems: CodeProblem[];
 }
 
-/** PUT /api/tasks/:id: new code, state keys, or both (state alone reruns the current code with those keys set). */
+/** PUT /api/tasks/:id: new code, state keys, or both (state alone reruns the current code with those keys set); a description alone renames it. */
 export interface TaskEditRequest {
   code?: string;
   description?: string;
@@ -386,8 +386,11 @@ export interface TaskEditRequest {
 
 /** PUT /api/tasks/:id and POST /api/tasks/:id/restart */
 export interface TaskEditResponse {
-  /** "live": the new setup ran now. "saved": the task isn't running (e.g. safe mode), so it takes effect on the next start. */
-  applied: "live" | "saved";
+  /**
+   * "live": the new setup ran now. "saved": the task isn't running (e.g. safe mode), so it takes effect on the next start.
+   * "renamed": only the description changed, and nothing ran.
+   */
+  applied: "live" | "saved" | "renamed";
   /** The new setup failed, so the task went back to its previous code and state (see `running` for whether it runs). */
   rolledBack: boolean;
   /** The setup run's outcome and console output, as text (live only). */
@@ -395,6 +398,37 @@ export interface TaskEditResponse {
   /** Whether the task is running afterwards (a setup may finish it). */
   running: boolean;
 }
+
+/** POST /api/tasks: a new task of the monarch's, from code, in a server (the one DM decrees act on, if left out). */
+export interface TaskCreateRequest {
+  code: string;
+  description: string;
+  guildId?: string;
+}
+
+/**
+ * POST /api/tasks: the new task's id and how its setup went: it's running; it ran and finished (task.done()); or it
+ * failed, and the task is kept as errored (as a decree's would be), not running. `result` is the setup's outcome and
+ * console output, as text.
+ */
+export interface TaskCreateResponse {
+  id: string;
+  outcome: "running" | "finished" | "failed";
+  result: string;
+}
+
+/** POST /api/studio/sessions/:id/start: a task from the session's code, as POST /api/tasks makes one. */
+export type StudioStartRequest = TaskCreateRequest;
+
+/**
+ * POST /api/studio/sessions/:id/start: how its setup went. Started (running or finished), the session is linked to it
+ * (`session`: its task, the code it runs as the draft's base, and its server); failed, it's gone (`id` null) and the
+ * session stays as it was. A session whose task is still running is refused (409): update it instead.
+ */
+export type StudioStartResponse = { outcome: TaskCreateResponse["outcome"]; id: string | null; result: string; session: StudioSessionHead };
+
+/** GET /api/guilds: the servers Herald is in; `home` is the one DM decrees (and new Studio tasks) act on. */
+export type GuildsResponse = { id: string; name: string; home: boolean }[];
 
 /**
  * PUT /api/orders/:name: answers with the saved order. The order keeps its owner, so a courtier's keeps

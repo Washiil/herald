@@ -8,7 +8,7 @@ import { textOf } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
 import type { StudioMessageInput, StudioMessageRow, StudioSessionRow } from "../../db/index.ts";
 import { truncate } from "../../util/text.ts";
-import type { StudioMessage, StudioTurnEvent, StudioTurnRequest } from "../api.ts";
+import type { AdminEvent, StudioMessage, StudioTurnEvent, StudioTurnRequest } from "../api.ts";
 import { validateCode } from "../code.ts";
 import { codeDocs, codeScope, readReply } from "./coding.ts";
 import { meter } from "./shared.ts";
@@ -38,7 +38,9 @@ type Message = Anthropic.Beta.BetaMessageParam;
 export function studioSystemPrompt(herald: Herald): string {
   const base = `You are the Studio in the admin panel of Herald, a Discord bot: the monarch builds one task with you, turn by turn. A task's code is ${codeScope("task")}: its setup, which runs when the task starts and again on every boot.
 
-Each turn you get the monarch's request and the task's code as it is now (they may have changed it by hand since your last reply). When the code should change, reply with a short markdown summary of what you changed, then the complete new code in one \`\`\`js block, and nothing after it. When they only ask a question, answer it in markdown without a code block.
+Each turn you get the monarch's request and the task's code as it is now (they may have changed it by hand since your last reply). Once the task has been started, the turn also says how it's doing, in a <data> tag of its own: its status, its last error and its latest failed runs; use them to fix what fails. When the code should change, reply with a short markdown summary of what you changed, then the complete new code in one \`\`\`js block, and nothing after it. When they only ask a question, answer it in markdown without a code block.
+
+A task started from the Studio has no channel of its own (ctx.channel is null): to post, find the channel by name or id.
 
 ${codeDocs("task")}`;
   return withMonarchPrompt(base, herald.agent.monarchPrompt ?? "");
@@ -75,7 +77,10 @@ function cachedAfter(message: Message): Message {
  * from the cache and pays in full only for the latest exchange. (With no code yet, nothing changes: the breakpoint goes
  * on the last earlier message.)
  */
-export function conversation(history: StudioMessageRow[], turn: StudioTurnRequest & { untitled: boolean }): Message[] {
+export function conversation(
+  history: StudioMessageRow[],
+  turn: StudioTurnRequest & { untitled: boolean; status?: string | null },
+): Message[] {
   const usable = history.filter((m) => m.role === "user" || m.status !== "failed");
   const recent = usable.slice(dropped(usable.length));
   const first = recent.findIndex((m) => m.role === "user"); // a conversation starts with the monarch
@@ -85,10 +90,47 @@ export function conversation(history: StudioMessageRow[], turn: StudioTurnReques
   const mark = coded ? kept.indexOf(coded) - 1 : messages.length - 1;
   if (mark >= 0) messages[mark] = cachedAfter(messages[mark]!);
   const naming = turn.untitled ? "\n\nThe task has no name yet: start your reply with one line `Title: <a short name for it>`." : "";
+  const status = turn.status ? `${fence("data", turn.status, ' about="the task as it runs now"')}\n\n` : "";
   return [
     ...messages,
-    { role: "user", content: `${fence("data", turn.code, ' about="the current code"')}\n\n${turn.instruction}${naming}` },
+    { role: "user", content: `${status}${fence("data", turn.code, ' about="the current code"')}\n\n${turn.instruction}${naming}` },
   ];
+}
+
+/** How much of each error the task's status shows, and how many of its latest failed runs. */
+const STATUS_ERROR_CHARS = 600;
+const RECENT_FAILURES = 3;
+
+/**
+ * How the task a session started is doing, for Claude's next turn: running, failing, dormant or ended, its runs, whether
+ * it runs `draft` or an earlier version, its last error and its latest failed runs (from `events`, the event stream's
+ * recent past). Short: it goes with every turn. Null if there's no such task.
+ */
+export function taskStatus(herald: Herald, events: AdminEvent[], taskId: string, draft: string): string | null {
+  const row = herald.store.getTask(taskId);
+  if (!row) return null;
+  const failures = herald.tasks.list().find((t) => t.id === taskId)?.failures ?? 0;
+  const doing =
+    row.status !== "active"
+      ? `ended (${row.status})`
+      : !herald.tasks.has(taskId)
+        ? "active but not running (dormant: Herald may be in safe mode)"
+        : failures
+          ? `running, but its last ${failures} run${failures === 1 ? "" : "s"} failed`
+          : "running";
+  const failed = events
+    .flatMap((e) =>
+      e.type === "task.run" && e.data.id === taskId && !e.data.ok ? [`- ${new Date(e.at).toISOString()}: ${e.data.error}`] : [],
+    )
+    .slice(-RECENT_FAILURES)
+    .map((line) => truncate(line, STATUS_ERROR_CHARS));
+  return [
+    `Task ${row.id} ("${row.description}") is ${doing}.`,
+    `It has run ${row.runs} time${row.runs === 1 ? "" : "s"}${row.last_run_at ? `, last at ${new Date(row.last_run_at).toISOString()}` : ""}.`,
+    row.code === draft ? "It runs the current code." : "It runs an earlier version: the current code hasn't been deployed yet.",
+    ...(row.last_error ? [`Last error: ${truncate(row.last_error, STATUS_ERROR_CHARS)}`] : []),
+    ...(failed.length ? ["Latest failed runs:", ...failed] : []),
+  ].join("\n");
 }
 
 /** How many of `count` earlier messages are left out: none up to HISTORY_MESSAGES, then WINDOW_STEP more at a time. */
@@ -143,7 +185,8 @@ export function shown(m: StudioMessageRow): StudioMessage {
 }
 
 /**
- * One turn of a session's chat: stores the monarch's message (with the code it was sent with), streams Claude's reply
+ * One turn of a session's chat (with its task's `status`, once it has one): stores the monarch's message (with the code it
+ * was sent with), streams Claude's reply
  * through `emit`, then stores the reply with its code and cost and emits it. A reply stopped part way (`signal`, when the
  * monarch presses Stop or leaves) is kept as far as it got, marked stopped and with no code, since its cost was spent and
  * its words were seen; a failed one is kept saying why. Its spend is recorded as source "admin" either way. A turn whose
@@ -152,7 +195,7 @@ export function shown(m: StudioMessageRow): StudioMessage {
 export async function studioTurn(
   herald: Herald,
   session: StudioSessionRow,
-  turn: StudioTurnRequest,
+  turn: StudioTurnRequest & { status?: string | null },
   emit: (event: StudioTurnEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {

@@ -1,12 +1,20 @@
 import { z } from "zod";
 import { resolveChannel } from "../../discord/channels.ts";
 import { channelIdFrom } from "../../util/snowflake.ts";
-import type { BlockChange, BlockedChannelsResponse } from "../api.ts";
+import type { BlockChange, BlockedChannelsResponse, GuildsResponse } from "../api.ts";
 import { apiError, route } from "../registry.ts";
 import { channelNameOf } from "../views.ts";
 
-/** Channels Herald stays out of, as the `blocked`, `block` and `unblock` built-ins manage them. */
+/** The servers Herald is in, and the channels it stays out of (as the `blocked`, `block` and `unblock` built-ins manage them). */
 export const channelRoutes = [
+  route({
+    method: "GET",
+    path: "/api/guilds",
+    run: ({ herald }): GuildsResponse => {
+      const home = herald.homeGuild()?.id;
+      return [...herald.client.guilds.cache.values()].map((g) => ({ id: g.id, name: g.name, home: g.id === home }));
+    },
+  }),
   route({
     method: "GET",
     path: "/api/channels/blocked",

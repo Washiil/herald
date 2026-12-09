@@ -5,7 +5,7 @@ import type { TaskRow, TaskStatus } from "../../db/index.ts";
 import { formatResult } from "../../runtime/sandbox.ts";
 import type { TaskChange } from "../../runtime/tasks/index.ts";
 import { DAY_MS } from "../../util/time.ts";
-import type { TaskDetail, TaskEditResponse, TasksResponse } from "../api.ts";
+import type { TaskCreateResponse, TaskDetail, TaskEditResponse, TasksResponse } from "../api.ts";
 import { codeRefusal, codeSchema } from "../code.ts";
 import { apiError, route } from "../registry.ts";
 import { taskSummaries } from "../views.ts";
@@ -36,6 +36,34 @@ async function applyLive(herald: Herald, id: string, change: TaskChange): Promis
   return { applied: "live", rolledBack: update.rolledBack, result: formatResult(update.result), running: herald.tasks.has(id) };
 }
 
+/** What a new task is made from. */
+export const newTask = z.object({
+  code: codeSchema,
+  description: z.string().trim().min(1).max(200),
+  guildId: z.string().max(64).optional(),
+});
+
+/** A new task as the panel made it, and the server it went in (null if Herald is in none). */
+export type CreatedTask = TaskCreateResponse & { guildId: string | null };
+
+/**
+ * Makes a task of the monarch's as a decree would (TaskManager.create): checked like any code, saved, then its setup runs
+ * now, in `guildId`'s server (the home one if left out); a failed setup leaves it errored. The refusal, if it can't.
+ */
+export async function createTask(herald: Herald, { code, description, guildId }: z.infer<typeof newTask>): Promise<CreatedTask | Response> {
+  const refused = codeRefusal(code);
+  if (refused) return refused;
+  const guild = guildId === undefined ? herald.homeGuild() : herald.client.guilds.cache.get(guildId);
+  if (guildId !== undefined && !guild) return apiError("Herald isn't in that server.", 400);
+  const owner = admin(herald);
+  const ctx = await herald.buildCtx({ requester: owner, guild: guild ?? null, channel: null });
+  const { id, result } = await acting.run(owner, () =>
+    herald.tasks.create({ description, code, commandId: null, ctx, guildId: guild?.id ?? null }),
+  );
+  const outcome = !result.ok ? "failed" : herald.tasks.has(id) ? "running" : "finished";
+  return { id, outcome, result: formatResult(result), guildId: guild?.id ?? null };
+}
+
 /** Tasks: running, dormant and recently ended; their code can be changed, and they can be restarted or cancelled. */
 export const taskRoutes = [
   route({
@@ -44,6 +72,13 @@ export const taskRoutes = [
     // Active rows are the running tasks plus the dormant ones; taskSummaries marks which are running.
     run: ({ herald: h }): TasksResponse =>
       taskSummaries(h, [...h.store.activeTasks(), ...h.store.endedTasks(Date.now() - ENDED_WINDOW_MS, null, MAX_ENDED, ENDED)]),
+  }),
+  route({
+    method: "POST",
+    path: "/api/tasks",
+    access: "monarch",
+    body: newTask,
+    run: ({ herald, body }) => createTask(herald, body),
   }),
   route({
     method: "GET",
@@ -58,17 +93,25 @@ export const taskRoutes = [
   route({
     method: "PUT",
     path: "/api/tasks/:id",
-    // Code, state keys, or both: setting state alone reruns the task's current code with those keys set.
+    // Code, state keys, or both: setting state alone reruns the task's current code with those keys set. A description
+    // alone renames it, without running anything.
     body: z
       .object({
         code: codeSchema.optional(),
         description: z.string().trim().min(1).max(200).optional(),
         state: z.record(z.string(), z.unknown()).optional(),
       })
-      .refine((b) => b.code !== undefined || b.state !== undefined, "Send the code, state keys, or both."),
+      .refine(
+        (b) => b.code !== undefined || b.state !== undefined || b.description !== undefined,
+        "Send the code, state keys or a description.",
+      ),
     run: async ({ herald, params, body }): Promise<TaskEditResponse | Response> => {
       const row = editable(herald, params.id!);
       if (row instanceof Response) return row;
+      if (body.code === undefined && body.state === undefined) {
+        herald.store.renameTask(row.id, body.description!);
+        return { applied: "renamed", rolledBack: false, result: null, running: herald.tasks.has(row.id) };
+      }
       const refused = body.code === undefined ? null : codeRefusal(body.code);
       if (refused) return refused;
       const code = body.code ?? row.code;

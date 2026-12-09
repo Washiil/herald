@@ -40,6 +40,8 @@ const STUDIO_SESSION_COLUMNS: Record<keyof StudioSessionChanges, string> = {
   title: "title",
   draft: "draft",
   base: "base",
+  taskId: "task_id",
+  guildId: "guild_id",
   model: "model",
   effort: "effort",
 };
@@ -140,6 +142,18 @@ export class Store {
   /** Replaces a task's code and description, clearing the last error the old code left. */
   updateTask(id: string, t: { code: string; description: string }): void {
     this.run("UPDATE tasks SET code = ?, description = ?, last_error = NULL WHERE id = ?", t.code, t.description, id);
+  }
+  /** Changes only a task's description (its code, state and last error stay). */
+  renameTask(id: string, description: string): void {
+    this.run("UPDATE tasks SET description = ? WHERE id = ?", description, id);
+  }
+  /**
+   * Deletes a task whose setup failed before it ever ran (errored, no runs); others stay. Whether it was deleted. (Its
+   * failed setup has already announced `task.status` "error" for its id, which then no longer exists: harmless, though
+   * a live feed may show it for a while.)
+   */
+  discardFailedTask(id: string): boolean {
+    return this.run("DELETE FROM tasks WHERE id = ? AND status = 'error' AND runs = 0", id).changes > 0;
   }
   saveTaskState(id: string, state: unknown): void {
     this.run("UPDATE tasks SET state = ? WHERE id = ?", JSON.stringify(state ?? {}), id);

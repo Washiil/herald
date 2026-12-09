@@ -181,6 +181,10 @@ export interface StudioSessionChanges {
   title?: string;
   draft?: string;
   base?: string | null;
+  /** Linking the session to the task it started (or to none). */
+  taskId?: string | null;
+  /** The server it's (to be) started in. */
+  guildId?: string | null;
   model?: string | null;
   effort?: Effort | null;
 }
