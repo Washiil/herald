@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { UsageResponse } from "../api.ts";
 import { daysBetween, lastDays, spendByDay, spendByModel, spendByUser } from "../queries.ts";
 import { apiError, param, route } from "../registry.ts";
-import { nameOf } from "../views.ts";
+import { avatarOf, nameOf } from "../views.ts";
 
 const DEFAULT_DAYS = 30;
 const TOP_ITEMS = 10;
@@ -26,7 +26,11 @@ export const usageRoutes = [
         ...range,
         byDay: spendByDay(store.db, monarchId, range),
         byModel: spendByModel(store.db, range),
-        byUser: spendByUser(store.db, monarchId, range).map((u) => ({ ...u, name: nameOf(herald, u.userId) })),
+        byUser: spendByUser(store.db, monarchId, range).map((u) => ({
+          ...u,
+          name: nameOf(herald, u.userId),
+          avatar: avatarOf(herald, u.userId),
+        })),
         topCommands: store.topCommands(TOP_ITEMS),
         topTasks: store.topTasks(TOP_ITEMS),
       };

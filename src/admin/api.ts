@@ -146,7 +146,7 @@ export interface UsageResponse {
   to: number;
   byDay: DaySpend[];
   byModel: ModelSpend[];
-  byUser: (UserSpend & { name: string | null })[];
+  byUser: (UserSpend & { name: string | null; avatar: string | null })[];
   /** All time, not just the range. */
   topCommands: { id: number; text: string; cost: number }[];
   /** All time, not just the range. */

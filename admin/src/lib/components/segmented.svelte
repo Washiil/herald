@@ -1,4 +1,4 @@
-<script lang="ts" generics="T extends string | number">
+<script lang="ts" generics="T extends string | number | boolean">
 	import type { Snippet } from "svelte";
 
 	/** A row of mutually exclusive choices, the chosen one raised: presets, filters, effort levels. */

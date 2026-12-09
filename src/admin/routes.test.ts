@@ -85,8 +85,8 @@ afterAll(() => fixture.stop());
 test("spend is charged to whoever gave the decree, else the task's owner, else the monarch", async () => {
   const { byUser } = await get<UsageResponse>("/api/usage?from=2000-01-01&to=2999-12-31");
   expect(byUser).toEqual([
-    { userId: COURTIER, name: "Colden", cost: 1.5, calls: 2 },
-    { userId: MONARCH, name: "queen", cost: 0.4, calls: 3 },
+    { userId: COURTIER, name: "Colden", avatar: null, cost: 1.5, calls: 2 },
+    { userId: MONARCH, name: "queen", avatar: "https://cdn.example/queen.png", cost: 0.4, calls: 3 },
   ]);
 });
 

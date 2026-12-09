@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
 	import { tick } from "svelte";
+	import PageHeader from "#lib/components/page-header.svelte";
+	import Segmented from "#lib/components/segmented.svelte";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { clock } from "#lib/format.ts";
@@ -43,19 +45,29 @@
 	};
 </script>
 
+<PageHeader>
+	{#snippet actions()}
+		<Segmented
+			label="Follow"
+			options={[
+				{ value: true, label: "Follow" },
+				{ value: false, label: "Paused" },
+			]}
+			bind:value={following}
+		/>
+	{/snippet}
+</PageHeader>
+
 <div class="mb-3 flex flex-wrap items-center gap-2">
-	<span class="text-sm text-muted-foreground">Show</span>
+	<span class="text-sm text-muted-foreground">Levels</span>
 	{#each LEVELS as level (level)}
-		<Button size="sm" variant={shown[level] ? "secondary" : "ghost"} aria-pressed={shown[level]} onclick={() => (shown[level] = !shown[level])}>
+		<Button size="xs" variant={shown[level] ? "secondary" : "ghost"} class={shown[level] ? TONE[level] : "text-muted-foreground line-through"} aria-pressed={shown[level]} onclick={() => (shown[level] = !shown[level])}>
 			{level}
 		</Button>
 	{/each}
-	<Button class="ml-auto" size="sm" variant="outline" aria-pressed={!following} onclick={() => (following = !following)}>
-		{following ? "Pause" : "Follow"}
-	</Button>
 </div>
 
-<ol bind:this={list} {onscroll} class="h-[calc(100svh-10rem)] overflow-auto rounded-md border bg-muted/30 p-3 font-mono text-xs" aria-label="Log lines" aria-live="off">
+<ol bind:this={list} {onscroll} class="h-[calc(100svh-15rem)] overflow-auto rounded-xl bg-card p-3 font-mono text-xs ring-1 ring-foreground/10" aria-label="Log lines" aria-live="off">
 	{#each lines as line (line.seq)}
 		<li class={["whitespace-pre-wrap break-all", TONE[line.data.level]]}>
 			<time class="text-muted-foreground">{clock(line.data.at)}</time>
