@@ -29,7 +29,7 @@
 				<span class="truncate">{decree.by.name ?? decree.by.id}</span>
 			{/if}
 			<span aria-hidden="true">·</span>
-			<RelativeTime at={decree.at} />
+			<RelativeTime at={decree.at} precise />
 			<span aria-hidden="true">·</span>
 			<span class="tabular-nums">{usd(decree.cost)}</span>
 		</span>

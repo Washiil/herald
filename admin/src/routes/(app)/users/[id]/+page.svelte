@@ -11,6 +11,7 @@
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import SpendChart from "#lib/components/spend-chart.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
+	import TaskRow from "#lib/components/task-row.svelte";
 	import TimelineList from "#lib/components/timeline-list.svelte";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { renderComponent } from "#lib/components/ui/data-table/index.js";
@@ -75,7 +76,9 @@
 		</Tabs.List>
 		<Tabs.Content value="timeline" class="min-w-0 pt-4"><TimelineList history={{ messages: u.messages, decrees: u.recentDecrees, dms: u.dms }} /></Tabs.Content>
 		<Tabs.Content value="tasks" class="pt-4">
-			<DataTable label="their tasks" data={u.tasks} columns={taskColumns()} href={(t) => `/tasks/${t.id}`} empty="No tasks." />
+			<DataTable label="their tasks" data={u.tasks} columns={taskColumns({ owner: false, rows: u.tasks })} href={(t) => `/tasks/${t.id}`} empty="No tasks.">
+				{#snippet card(task)}<TaskRow {task} owner={false} />{/snippet}
+			</DataTable>
 		</Tabs.Content>
 		<Tabs.Content value="orders" class="pt-4">
 			<DataTable label="their orders" data={u.orders} columns={orderColumns} href={(o) => `/orders/${o.name}`} empty="No orders." />

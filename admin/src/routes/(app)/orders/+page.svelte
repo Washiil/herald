@@ -6,6 +6,7 @@
 	import DataTable from "#lib/components/data-table.svelte";
 	import EntityLink from "#lib/components/entity-link.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
+	import RelativeTime from "#lib/components/relative-time.svelte";
 	import { renderComponent } from "#lib/components/ui/data-table/index.js";
 	import UserCell from "#lib/components/user-cell.svelte";
 	import { queries } from "#lib/queries.ts";
@@ -39,4 +40,12 @@
 	href={(o) => `/orders/${o.name}`}
 	sorting={[{ id: "uses", desc: true }]}
 	empty="No orders yet. Ask Herald to “make an order called roll-call that pings everyone online”."
-/>
+>
+	{#snippet card(o)}
+		<div class="grid min-w-0 gap-1">
+			<span class="font-mono text-sm font-medium">{o.name}</span>
+			<span class="line-clamp-2 text-sm text-muted-foreground">{o.description}</span>
+			<span class="text-xs text-muted-foreground">{o.owner.name ?? o.owner.id} · cast {o.uses}× · last <RelativeTime at={o.last_used_at} /></span>
+		</div>
+	{/snippet}
+</DataTable>

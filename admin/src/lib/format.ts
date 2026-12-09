@@ -81,3 +81,15 @@ export function greeting(now = new Date()): string {
 	if (hour < 12) return "Good morning";
 	return hour < 18 ? "Good afternoon" : "Good evening";
 }
+
+/**
+ * A time precise enough to tell a burst apart: the clock time today ("21:44:10"), "yesterday 21:44", then how long ago.
+ * For lists where many rows happened within minutes of each other.
+ */
+export function stamp(at: number, now = new Date()): string {
+	const then = new Date(at);
+	const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+	if (at >= midnight) return clock(at);
+	if (at >= midnight - 86_400_000) return `yesterday ${then.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+	return ago(at, +now);
+}

@@ -114,7 +114,7 @@
 			{#if d.tasks.length}
 				<Card.Root>
 					<Card.Header><Card.Title>Tasks it started</Card.Title></Card.Header>
-					<Card.Content><DataTable label="tasks it started" data={d.tasks} columns={taskColumns()} href={(t) => `/tasks/${t.id}`} /></Card.Content>
+					<Card.Content><DataTable label="tasks it started" data={d.tasks} columns={taskColumns({ owner: false, rows: d.tasks })} href={(t) => `/tasks/${t.id}`} /></Card.Content>
 				</Card.Root>
 			{/if}
 		</div>

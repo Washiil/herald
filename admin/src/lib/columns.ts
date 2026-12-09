@@ -20,27 +20,38 @@ export const sortable =
 	({ column }: HeaderContext<T, unknown>) =>
 		renderComponent(SortHeader<T>, { column, title });
 
-export const when = <T>(key: keyof T & string, title: string): AnyColumn<T> => ({
+/** A time column; `precise` shows clock times for today and yesterday, where rows come in bursts. */
+export const when = <T>(key: keyof T & string, title: string, precise = false): AnyColumn<T> => ({
 	accessorKey: key,
 	header: sortable(title),
-	cell: ({ getValue }) => renderComponent(RelativeTime, { at: getValue() as number | null }),
+	cell: ({ getValue }) => renderComponent(RelativeTime, { at: getValue() as number | null, precise }),
 });
 
 export const decreeColumns: AnyColumn<DecreeSummary>[] = [
 	{ accessorKey: "id", header: sortable("Decree"), cell: ({ row }) => renderComponent(EntityLink, { kind: "decree", id: row.original.id }) },
-	{ ...when<DecreeSummary>("at", "When"), meta: { minor: true } },
+	{ ...when<DecreeSummary>("at", "When", true), meta: { minor: true } },
 	{ id: "by", accessorFn: (d) => d.by.name ?? d.by.id, header: sortable("Given by"), cell: ({ row }) => renderComponent(UserCell, row.original.by), meta: { minor: true } },
 	{ accessorKey: "text", header: "Decree text", cell: ({ row }) => renderComponent(Truncated, { text: row.original.text, max: 90, expand: false }) },
 	{ accessorKey: "status", header: sortable("Status"), cell: ({ row }) => renderComponent(StatusBadge, { kind: "decree", status: row.original.status }) },
 	{ accessorKey: "cost", header: sortable("Cost"), cell: ({ row }) => usd(row.original.cost), meta: { numeric: true, minor: true } },
 ];
 
-/** Task columns; `actions` adds a last column (restart and cancel on the tasks page). */
-export function taskColumns(actions?: AnyColumn<TaskSummary>): AnyColumn<TaskSummary>[] {
-	return [
+interface TaskColumnOptions {
+	/** A last column, e.g. restart and cancel on the tasks page. */
+	actions?: AnyColumn<TaskSummary>;
+	/** The owner column; left out where every task has the same owner (a user's page). */
+	owner?: boolean;
+	/** The tasks shown: the last-error column is left out when none has an error. */
+	rows?: TaskSummary[];
+}
+
+/** Task columns, without the ones that would say nothing for these tasks. */
+export function taskColumns({ actions, owner = true, rows }: TaskColumnOptions = {}): AnyColumn<TaskSummary>[] {
+	const errors = !rows || rows.some((t) => t.last_error);
+	const columns: (AnyColumn<TaskSummary> | false)[] = [
 		{ accessorKey: "id", header: sortable("Task"), cell: ({ row }) => renderComponent(EntityLink, { kind: "task", id: row.original.id }) },
 		{ accessorKey: "description", header: "Description", cell: ({ row }) => renderComponent(Truncated, { text: row.original.description, expand: false }) },
-		{
+		owner && {
 			id: "owner",
 			accessorFn: (t) => t.owner.name ?? t.owner.id,
 			header: sortable("Owner"),
@@ -55,7 +66,7 @@ export function taskColumns(actions?: AnyColumn<TaskSummary>): AnyColumn<TaskSum
 		},
 		{ accessorKey: "runs", header: sortable("Runs"), meta: { numeric: true, minor: true } },
 		{ ...when<TaskSummary>("last_run_at", "Last run"), meta: { minor: true } },
-		{
+		errors && {
 			id: "error",
 			accessorFn: (t) => t.last_error ?? "",
 			header: "Last error",
@@ -67,6 +78,7 @@ export function taskColumns(actions?: AnyColumn<TaskSummary>): AnyColumn<TaskSum
 				}),
 			meta: { minor: true },
 		},
-		...(actions ? [actions] : []),
+		actions ?? false,
 	];
+	return columns.filter((c) => c !== false);
 }

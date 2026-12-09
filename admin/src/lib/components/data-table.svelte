@@ -7,6 +7,7 @@
 	} from "@tanstack/table-core";
 	import { type Snippet, untrack } from "svelte";
 	import { goto } from "$app/navigation";
+	import { IsMobile } from "#lib/hooks/is-mobile.svelte.ts";
 	import type { AnyColumn } from "#lib/columns.ts";
 	import { createSvelteTable, FlexRender } from "#lib/components/ui/data-table/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -29,10 +30,13 @@
 		toolbar?: Snippet;
 		/** The page a row opens: the whole row is then clickable (its own links and buttons still work). */
 		href?: (row: TData) => string;
+		/** How a row reads on a phone, as a compact item in place of the table's columns. */
+		card?: Snippet<[TData]>;
 		label: string;
 	}
 
-	let { data, columns, error = null, empty = "Nothing here yet.", filterable = false, sorting: initial = [], footer, toolbar, href, label }: Props = $props();
+	let { data, columns, error = null, empty = "Nothing here yet.", filterable = false, sorting: initial = [], footer, toolbar, href, card, label }: Props = $props();
+	const mobile = new IsMobile(640);
 
 	/** Where a column's header and cells go: right for figures, hidden on narrow screens for minor ones. */
 	const placement = (meta: { numeric?: boolean; minor?: boolean } | undefined) => [meta?.numeric && "text-right tabular-nums", meta?.minor && "hidden md:table-cell"];
@@ -85,6 +89,33 @@
 	{#if error}
 		<p class="text-sm text-destructive" role="alert">Couldn't load {label}: {error.message}</p>
 	{/if}
+	{#if card && mobile.current}
+		<ul class="divide-y overflow-hidden rounded-lg border bg-card" aria-label={label}>
+			{#if data === undefined && !error}
+				{#each { length: 5 }, i (i)}<li class="p-3"><Skeleton class="h-10 w-full" /></li>{/each}
+			{:else}
+				{#each table.getRowModel().rows as row (row.id)}
+					<li>
+						{#if href}
+							<div
+								role="link"
+								tabindex="0"
+								class="cursor-pointer px-3 py-2.5 outline-none focus-visible:bg-muted/50 active:bg-muted/50"
+								onclick={(event: MouseEvent) => open(event, row.original)}
+								onkeydown={(event: KeyboardEvent) => event.key === "Enter" && goto(href(row.original))}
+							>
+								{@render card(row.original)}
+							</div>
+						{:else}
+							<div class="px-3 py-2.5">{@render card(row.original)}</div>
+						{/if}
+					</li>
+				{:else}
+					<li class="px-3 py-8 text-center text-sm text-muted-foreground">{filter ? "Nothing matches." : empty}</li>
+				{/each}
+			{/if}
+		</ul>
+	{:else}
 	<div class="overflow-hidden rounded-lg border bg-card">
 		<Table.Root aria-label={label}>
 			<Table.Header>
@@ -125,5 +156,6 @@
 			</Table.Body>
 		</Table.Root>
 	</div>
+	{/if}
 	{@render footer?.()}
 </div>

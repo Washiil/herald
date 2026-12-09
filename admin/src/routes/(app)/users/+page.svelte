@@ -5,6 +5,7 @@
 	import { sortable, when } from "#lib/columns.ts";
 	import DataTable from "#lib/components/data-table.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
+	import RelativeTime from "#lib/components/relative-time.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
 	import { renderComponent } from "#lib/components/ui/data-table/index.js";
 	import UserCell from "#lib/components/user-cell.svelte";
@@ -35,6 +36,15 @@
 </PageHeader>
 
 <DataTable label="users" data={shown} error={users.error} {columns} filterable href={(u) => `/users/${u.id}`} sorting={[{ id: "lastSeen", desc: true }]} empty="Nobody has written to Herald yet.">
+	{#snippet card(u)}
+		<div class="flex items-center justify-between gap-3">
+			<UserCell id={u.id} name={u.name} avatar={u.avatar} role={u.role} size="md" />
+			<span class="grid shrink-0 justify-items-end text-xs text-muted-foreground tabular-nums">
+				<span>{count(u.decrees)} decrees · {usd(u.spend)}</span>
+				<RelativeTime at={u.lastSeen} />
+			</span>
+		</div>
+	{/snippet}
 	{#snippet toolbar()}
 		<Segmented
 			label="Who"
