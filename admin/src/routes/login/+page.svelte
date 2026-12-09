@@ -55,7 +55,10 @@
 			{/if}
 			{#if discord}
 				<div class="grid gap-2">
-					<Button variant="outline" class="w-full" href={secure ? discordLoginPath(next) : undefined} disabled={!secure}>Sign in with Discord</Button>
+					<!-- A full page load: SvelteKit's router would otherwise route this API path to the panel's catch-all page (and preload it on hover) instead of letting Herald send the browser on to Discord. -->
+					<Button variant="outline" class="w-full" href={secure ? discordLoginPath(next) : undefined} disabled={!secure} data-sveltekit-reload>
+						Sign in with Discord
+					</Button>
 					{#if !secure}
 						<p class="text-xs text-muted-foreground">Discord works only at the panel's https address.</p>
 					{/if}
