@@ -1,32 +1,35 @@
 /** How every status reads as a badge, in one place: task and decree statuses, what a message was handled as, and roles. */
+import type { Component } from "svelte";
+import Crown from "@lucide/svelte/icons/crown";
+import Shield from "@lucide/svelte/icons/shield";
 import type { CommandStatus, HandledAs, Role, TaskStatus } from "$api";
-import type { BadgeVariant } from "./components/ui/badge/index.js";
+import type { Tone } from "./tones.ts";
 
-type Tone = { variant: BadgeVariant; label: string };
+type Look = { tone: Tone; label: string; icon?: Component };
 
 export const BADGES = {
 	task: {
-		active: { variant: "secondary", label: "active" },
-		done: { variant: "outline", label: "done" },
-		cancelled: { variant: "outline", label: "cancelled" },
-		error: { variant: "destructive", label: "error" },
-	} satisfies Record<TaskStatus, Tone>,
+		active: { tone: "info", label: "active" },
+		done: { tone: "success", label: "done" },
+		cancelled: { tone: "neutral", label: "cancelled" },
+		error: { tone: "danger", label: "error" },
+	} satisfies Record<TaskStatus, Look>,
 	decree: {
-		running: { variant: "secondary", label: "running" },
-		ok: { variant: "outline", label: "ok" },
-		error: { variant: "destructive", label: "failed" },
-	} satisfies Record<CommandStatus, Tone>,
+		running: { tone: "info", label: "running" },
+		ok: { tone: "success", label: "ok" },
+		error: { tone: "danger", label: "failed" },
+	} satisfies Record<CommandStatus, Look>,
 	handled: {
-		ignored: { variant: "ghost", label: "ignored" },
-		builtin: { variant: "outline", label: "built-in" },
-		order: { variant: "secondary", label: "order" },
-		decree: { variant: "default", label: "decree" },
-	} satisfies Record<HandledAs, Tone>,
+		ignored: { tone: "muted", label: "ignored" },
+		builtin: { tone: "neutral", label: "built-in" },
+		order: { tone: "gold", label: "order" },
+		decree: { tone: "accent", label: "decree" },
+	} satisfies Record<HandledAs, Look>,
 	role: {
-		monarch: { variant: "default", label: "monarch" },
-		courtier: { variant: "secondary", label: "courtier" },
-		stranger: { variant: "ghost", label: "stranger" },
-	} satisfies Record<Role, Tone>,
+		monarch: { tone: "gold", label: "monarch", icon: Crown },
+		courtier: { tone: "accent", label: "courtier", icon: Shield },
+		stranger: { tone: "muted", label: "stranger" },
+	} satisfies Record<Role, Look>,
 } as const;
 
 export type BadgeKind = keyof typeof BADGES;
@@ -34,7 +37,7 @@ export type BadgeKind = keyof typeof BADGES;
 /** A status with what it's the status of, e.g. { kind: "task", status: "error" }. */
 export type BadgeFor = { [K in BadgeKind]: { kind: K; status: keyof (typeof BADGES)[K] } }[BadgeKind];
 
-export function toneOf({ kind, status }: BadgeFor): Tone {
+export function lookOf({ kind, status }: BadgeFor): Look {
 	// The union pairs each kind with its own statuses, which indexing by both at once can't express.
-	return (BADGES[kind] as Record<string, Tone>)[status as string]!;
+	return (BADGES[kind] as Record<string, Look>)[status as string]!;
 }
