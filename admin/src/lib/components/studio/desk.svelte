@@ -45,6 +45,7 @@
 	import DeployButton from "#lib/components/studio/deploy-button.svelte";
 	import ModelChoice from "#lib/components/studio/model-choice.svelte";
 	import RunPane from "#lib/components/studio/run-pane.svelte";
+	import RunStatus from "#lib/components/studio/run-status.svelte";
 	import SaveStatus from "#lib/components/studio/save-status.svelte";
 	import SessionPicker from "#lib/components/studio/session-picker.svelte";
 	import * as Resizable from "#lib/components/ui/resizable/index.js";
@@ -264,6 +265,8 @@
 	const narrow = new IsMobile(PANES_FROM);
 	let tab = $state<PaneId>("chat");
 	const bodies: Record<PaneId, Snippet> = { chat: chatPane, code: codePane, run: runPane };
+	/** What a pane's header shows on its right, if anything: the code's problems, the task's status. */
+	const extras: Partial<Record<PaneId, Snippet>> = { code: codeExtra, run: runExtra };
 
 	/** What each pane shows for a while instead of its own body, if anything (see PaneView), and the bodies of each kind. */
 	const views = $state<Partial<Record<PaneId, PaneView>>>({});
@@ -296,9 +299,7 @@
 		draft={editing.draft}
 		onchanges={(reply) => show("code", { kind: "changes", reply: reply.id })}
 		changing={views.code?.kind === "changes" ? views.code.reply : null}
-	>
-		{#snippet tools()}<ModelChoice {model} {effort} onchange={chooseModel} />{/snippet}
-	</ChatPane>
+	/>
 {/snippet}
 
 {#snippet codePane()}
@@ -370,30 +371,58 @@
 	<div class={["flex min-h-0 flex-1 flex-col", view && "hidden"]}>{@render bodies[id]()}</div>
 {/snippet}
 
+{#snippet codeExtra()}
+	{#if editing.problems.length}<ProblemsBadge problems={editing.problems} />{:else}<span class="text-faint">No problems</span>{/if}
+{/snippet}
+{#snippet runExtra()}
+	{#if t}
+		<RunStatus task={t} />
+	{:else}
+		<span class={task.isError ? "text-destructive" : "text-faint"}>{!linked ? "Not started" : task.isError ? "Couldn't load" : "Loading…"}</span>
+	{/if}
+{/snippet}
+
+<!-- A pane's header: its name (left out on a phone, where its tab names it) and anything it shows on the right. -->
+{#snippet paneHeader(id: PaneId, title: string | null)}
+	{@const extra = extras[id]}
+	{#if title || extra}
+		<div class="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-xs">
+			{#if title}<h2 class="font-medium text-muted-foreground">{title}</h2>{/if}
+			{#if extra}<div class="ml-auto flex min-w-0 items-center gap-2">{@render extra()}</div>{/if}
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet runPane()}
 	<RunPane {linked} task={t} failed={task.error?.message} {feed} outcome={deployer.outcome} ondismiss={() => deployer.dismiss()} onsend={sendToChat} />
 {/snippet}
 
-<div class="flex h-11 shrink-0 items-center gap-2 border-b px-2 md:px-3">
-	<SessionPicker current={visit.id} ondelete={deleteSession} />
-	<input
-		class="h-8 min-w-0 flex-1 truncate rounded-md bg-transparent px-2 text-sm font-medium outline-none placeholder:text-muted-foreground hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50"
-		bind:value={title}
-		oninput={() => saver.change({ title })}
-		maxlength={200}
-		placeholder="Untitled task"
-		aria-label="What the task is called"
-	/>
-	<ProblemsBadge problems={editing.problems} />
-	<SaveStatus {saver} />
-	<DeployButton
-		action={loadingTask ? "update" : button.action}
-		why={loadingTask ? "Loading the task…" : button.why}
-		deploying={deployer.deploying}
-		{guildId}
-		onguild={(id) => ((guildId = id), saver.change({ guildId: id }))}
-		onclick={deploy}
-	/>
+<!-- The session's bar: what it's called and whether it's saved on the left; how it asks Claude, the other sessions and the
+     one button that puts the code to work on the right (on a phone, a row under the name). -->
+<div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-2 py-1.5 sm:h-11 sm:flex-nowrap sm:py-0 md:px-3">
+	<div class="flex w-full min-w-0 items-center gap-1 sm:w-auto sm:flex-1">
+		<input
+			class="h-7 min-w-0 flex-1 truncate rounded-md bg-transparent px-2 text-sm font-medium outline-none placeholder:text-muted-foreground hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 sm:max-w-80"
+			bind:value={title}
+			oninput={() => saver.change({ title })}
+			maxlength={200}
+			placeholder="Untitled task"
+			aria-label="What the task is called"
+		/>
+		<SaveStatus {saver} />
+	</div>
+	<div class="ml-auto flex shrink-0 items-center gap-1.5">
+		<ModelChoice {model} {effort} onchange={chooseModel} />
+		<SessionPicker current={visit.id} ondelete={deleteSession} />
+		<DeployButton
+			action={loadingTask ? "update" : button.action}
+			why={loadingTask ? "Loading the task…" : button.why}
+			deploying={deployer.deploying}
+			{guildId}
+			onguild={(id) => ((guildId = id), saver.change({ guildId: id }))}
+			onclick={deploy}
+		/>
+	</div>
 </div>
 
 {#if narrow.current}
@@ -406,7 +435,7 @@
 			</Tabs.List>
 		</div>
 		{#each PANES as pane (pane.id)}
-			<Tabs.Content value={pane.id} class="flex min-h-0 flex-1 flex-col">{@render paneBody(pane.id)}</Tabs.Content>
+			<Tabs.Content value={pane.id} class="flex min-h-0 flex-1 flex-col">{@render paneHeader(pane.id, null)}{@render paneBody(pane.id)}</Tabs.Content>
 		{/each}
 	</Tabs.Root>
 {:else}
@@ -415,9 +444,7 @@
 			<!-- Above the panes, or Monaco's margin covers the handle and only the header strip drags. -->
 			{#if i}<Resizable.Handle class="z-10" />{/if}
 			<Resizable.Pane id={pane.id} order={i + 1} defaultSize={pane.size} minSize={pane.min} class="flex min-h-0 flex-col">
-				<h2 class="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-xs font-medium text-muted-foreground">
-					<pane.icon class="size-3.5" />{pane.title}
-				</h2>
+				{@render paneHeader(pane.id, pane.title)}
 				{@render paneBody(pane.id)}
 			</Resizable.Pane>
 		{/each}

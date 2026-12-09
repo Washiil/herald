@@ -1,34 +1,26 @@
 <script lang="ts">
-	import CloudCheck from "@lucide/svelte/icons/cloud-check";
-	import CloudExclamationPoint from "@lucide/svelte/icons/cloud-exclamation-point";
-	import CloudUpload from "@lucide/svelte/icons/cloud-upload";
-	import type { Component } from "svelte";
 	import type { Autosave, SaveStatus } from "#lib/autosave.svelte.ts";
 
-	/** Whether the Studio's draft and title are saved, quietly; a failed save says why, and tries again when clicked. */
+	/** Whether the Studio's draft and title are saved, as a quiet word beside the title; a failed save says why, and tries again when clicked. */
 	let { saver }: { saver: Pick<Autosave<never>, "status" | "error" | "flush"> } = $props();
 
 	/** How each state reads (idle: nothing typed yet, so nothing to say). Waiting for typing to pause counts as saving. */
-	const LOOKS: Record<Exclude<SaveStatus, "idle">, { label: string; icon: Component }> = {
-		waiting: { label: "Saving…", icon: CloudUpload },
-		saving: { label: "Saving…", icon: CloudUpload },
-		saved: { label: "Saved", icon: CloudCheck },
-		failed: { label: "Couldn't save", icon: CloudExclamationPoint },
-	};
-	const look = $derived(saver.status === "idle" ? null : LOOKS[saver.status]);
+	const LABELS: Record<Exclude<SaveStatus, "idle">, string> = { waiting: "Saving…", saving: "Saving…", saved: "Saved", failed: "Couldn't save" };
 </script>
 
-{#if look && saver.status === "failed"}
-	<button
-		type="button"
-		class="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-destructive hover:bg-destructive/10"
-		title={`${saver.error ?? "It didn't save."} Click to try again.`}
-		onclick={() => void saver.flush()}
-	>
-		<look.icon class="size-4" /><span class="hidden sm:inline">{look.label}</span>
-	</button>
-{:else if look}
-	<span class="flex shrink-0 items-center gap-1.5 px-2 text-xs text-muted-foreground" role="status" title="The draft and title save as you type">
-		<look.icon class="size-4" /><span class="hidden sm:inline">{look.label}</span>
-	</span>
-{/if}
+<!-- One live region for every state, so a failed save is announced as well as shown. -->
+<span class="shrink-0" role="status" aria-live="polite">
+	{#if saver.status === "failed"}
+		<button
+			type="button"
+			class="h-7 rounded-md px-2 text-xs text-destructive hover:bg-destructive/10"
+			aria-label={`Couldn't save${saver.error ? `: ${saver.error}` : ""}. Try again`}
+			title={`${saver.error ?? "It didn't save."} Click to try again.`}
+			onclick={() => void saver.flush()}
+		>
+			{LABELS.failed}
+		</button>
+	{:else if saver.status !== "idle"}
+		<span class="px-1 text-xs whitespace-nowrap text-faint" title="The draft and title save as you type">{LABELS[saver.status]}</span>
+	{/if}
+</span>

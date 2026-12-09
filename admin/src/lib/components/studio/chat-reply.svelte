@@ -1,20 +1,20 @@
 <script lang="ts">
 	import Check from "@lucide/svelte/icons/check";
 	import GitCompare from "@lucide/svelte/icons/git-compare";
-	import Search from "@lucide/svelte/icons/search";
 	import Undo2 from "@lucide/svelte/icons/undo-2";
 	import type { StudioMessage } from "$api";
 	import Markdown from "#lib/components/markdown.svelte";
+	import ReplyHeader from "#lib/components/studio/reply-header.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
-	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { modelName, usd } from "#lib/format.ts";
 	import { lineChanges, type VersionAction } from "#lib/studio/versions.ts";
 
 	/**
-	 * One of Claude's replies in the Studio: its words, then, if it wrote code, that version with Herald's problems with
-	 * it, how many lines it changed in the code the turn was sent with (`onchanges` shows them, in the Code pane;
-	 * `showing` while it does), and what can be done with it (see versionAction).
+	 * One of Claude's replies in the Studio: a header line (what it looked up, the model, the cost), its words, then, if it
+	 * wrote code, Herald's problems with that version, its number and how many lines it changed in the code the turn was
+	 * sent with ("View diff" shows them, in the Code pane; `showing` while it does), and what can be done with it (see
+	 * versionAction: Apply, Restore).
 	 */
 	let {
 		message,
@@ -34,9 +34,14 @@
 		showing?: boolean;
 	} = $props();
 	const changed = $derived(sent !== null && message.code !== null ? lineChanges(sent, message.code) : null);
+	/** The model it was written with and what it cost, after its header. */
+	const details = $derived([message.model ? modelName(message.model) : null, message.cost_usd ? usd(message.cost_usd) : null].filter(Boolean).join(" · "));
 </script>
 
-<div class="grid min-w-0 gap-2">
+<div class="grid min-w-0 gap-1.5">
+	<ReplyHeader lookups={message.lookups}>
+		{#if details}<span class="text-faint">{details}</span>{/if}
+	</ReplyHeader>
 	{#if message.status === "failed"}
 		<Alert variant="destructive"><AlertDescription>{message.text}</AlertDescription></Alert>
 	{:else if message.text}
@@ -51,37 +56,34 @@
 	{/if}
 
 	{#if message.code !== null && version !== undefined}
-		<div class="flex flex-wrap items-center gap-1.5">
-			<Badge variant="secondary" class="font-mono">v{version}</Badge>
-			{#if action === "current"}
-				<span class="flex items-center gap-1 text-xs text-muted-foreground"><Check class="size-3.5" /> In the editor</span>
-			{:else if action === "apply"}
-				<Button size="xs" onclick={onload} title="The editor changed while Claude wrote this, so it waited: put its code in the editor now">Apply</Button>
-				<span class="text-xs text-muted-foreground">You edited the code meanwhile</span>
-			{:else if action === "load"}
-				<Button size="xs" variant="ghost" onclick={onload} title="Put this version's code back in the editor"><Undo2 /> Load v{version}</Button>
+		<!-- The version it wrote: its number and size, where it stands, and what can be done with it. -->
+		<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+			<span class="font-mono text-foreground">v{version}</span>
+			{#if changed}
+				<span class="font-mono"><span class="text-success">+{changed.added}</span> <span class="text-destructive">−{changed.removed}</span></span>
 			{/if}
+			{#if action === "current"}
+				<span class="flex items-center gap-1"><Check class="size-3.5" /> In the editor</span>
+			{:else if action === "apply"}
+				<span>You edited the code meanwhile</span>
+			{/if}
+			<span class="flex gap-1">
+				{#if changed}
+					<Button
+						size="xs"
+						variant="outline"
+						class={["h-6 text-[11px]", showing && "bg-accent text-foreground"]}
+						aria-pressed={showing}
+						onclick={onchanges}
+						title="Show what this reply changed in the code it was sent, in the Code pane"><GitCompare /> View diff</Button
+					>
+				{/if}
+				{#if action === "apply"}
+					<Button size="xs" class="h-6 text-[11px]" onclick={onload} title="The editor changed while Claude wrote this, so it waited: put its code in the editor now">Apply</Button>
+				{:else if action === "load"}
+					<Button size="xs" variant="outline" class="h-6 text-[11px]" onclick={onload} title="Put this version's code back in the editor (Ctrl+Z undoes it)"><Undo2 /> Restore</Button>
+				{/if}
+			</span>
 		</div>
-		{#if changed}
-			<button
-				type="button"
-				class={["flex w-fit items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground", showing && "bg-muted text-foreground"]}
-				aria-pressed={showing}
-				onclick={onchanges}
-				title="Show what this reply changed in the code it was sent, in the Code pane"
-			>
-				<span class="font-mono text-success">+{changed.added}</span>
-				<span class="font-mono text-destructive">−{changed.removed}</span>
-				<span>line{changed.added + changed.removed === 1 ? "" : "s"} ·</span>
-				<GitCompare class="size-3.5" />Changes
-			</button>
-		{/if}
-	{/if}
-
-	{#if message.lookups.length}
-		<p class="flex items-center gap-1 text-xs text-muted-foreground"><Search class="size-3" /> Looked up: {message.lookups.join(", ")}</p>
-	{/if}
-	{#if message.cost_usd || message.model}
-		<p class="text-xs text-muted-foreground">{[message.cost_usd ? usd(message.cost_usd) : null, message.model ? modelName(message.model) : null].filter(Boolean).join(" · ")}</p>
 	{/if}
 </div>

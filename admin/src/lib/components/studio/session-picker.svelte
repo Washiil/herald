@@ -24,12 +24,12 @@
 <DropdownMenu.Root bind:open>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} variant="ghost" size="sm" class="shrink-0 gap-1 px-2 text-muted-foreground" aria-label="Sessions" title="Your Studio sessions">
+			<Button {...props} variant="outline" size="sm" class="shrink-0 gap-1 px-2 text-xs" aria-label="Sessions" title="Your Studio sessions">
 				<RotateCcwClock /><span class="hidden sm:inline">Sessions</span><ChevronDown class="size-3.5 opacity-60" />
 			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Content align="start" class="w-80 max-w-[calc(100vw-1rem)]">
+	<DropdownMenu.Content align="end" class="w-80 max-w-[calc(100vw-1rem)]">
 		<DropdownMenu.Item onSelect={() => goto("/studio")}><Plus /> New task</DropdownMenu.Item>
 		<DropdownMenu.Separator />
 		<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">Recent</DropdownMenu.Label>

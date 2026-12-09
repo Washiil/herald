@@ -29,14 +29,14 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} type="button" variant="ghost" size="sm" class="h-9 shrink-0 gap-1 rounded-full px-2.5 text-xs text-muted-foreground" title="The model and effort this session asks Claude with">
+			<Button {...props} type="button" variant="ghost" size="sm" class="shrink-0 gap-1 px-2 text-xs text-muted-foreground" aria-label={using ? `Model and effort: ${modelName(using.model)} · ${effortPhrase(using.effort)}` : "Model and effort"} title="The model and effort this session asks Claude with">
 				<Cpu class="size-3.5" />
 				{#if using}<span class="hidden sm:inline">{modelName(using.model)} · {effortPhrase(using.effort)}</span>{/if}
 				<ChevronDown class="size-3 opacity-60" />
 			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Content align="end" side="top" class="w-64">
+	<DropdownMenu.Content align="end" class="w-64">
 		{#if s}
 			<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">Model</DropdownMenu.Label>
 			<DropdownMenu.RadioGroup value={model ?? HERALDS} onValueChange={(v) => onchange({ model: v || null, effort })}>

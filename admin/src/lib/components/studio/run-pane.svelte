@@ -4,21 +4,19 @@
 	import MessageSquareShare from "@lucide/svelte/icons/message-square-share";
 	import X from "@lucide/svelte/icons/x";
 	import type { TaskDetail } from "$api";
-	import { taskState } from "#lib/badges.ts";
-	import StatusBadge from "#lib/components/status-badge.svelte";
-	import TaskActions from "#lib/components/task-actions.svelte";
-	import TaskDetails from "#lib/components/task-details.svelte";
+	import RelativeTime from "#lib/components/relative-time.svelte";
 	import { Alert, AlertDescription, AlertTitle } from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-	import { clock } from "#lib/format.ts";
+	import { clock, count } from "#lib/format.ts";
 	import type { DeployOutcome } from "#lib/studio/deploy.ts";
 	import type { TaskFeed } from "#lib/studio/feed.svelte.ts";
 	import { type FeedError, failurePrompt } from "#lib/studio/run.ts";
 
 	/**
-	 * The task the Studio is working on, as it runs in Herald: how the last start or update went, then (once there's a task)
-	 * its status with Restart and Cancel, its errors, its latest runs and log lines as they happen, and its task.state.
+	 * The task the Studio is working on, as it runs in Herald, as a log: how the last start or update went, then (once there's
+	 * a task; its status, Restart and Cancel are in the pane's header) its errors, its latest runs and log lines as they
+	 * happen, and its task.state.
 	 * Each error can go to the chat as a prompt (`onsend`). `failed` says why the linked task couldn't be loaded.
 	 */
 	let {
@@ -61,7 +59,7 @@
 {/snippet}
 
 <!-- One column no wider than the pane: long errors and log lines wrap or truncate inside it. -->
-<div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto p-4">
+<div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-y-auto p-3">
 	{#if outcome}
 		<Alert class={OUTCOME_TONE[outcome.tone]}>
 			<AlertTitle class="pr-6">{outcome.title}</AlertTitle>
@@ -75,16 +73,16 @@
 	{/if}
 
 	{#if task}
-		<div class="flex flex-wrap items-center gap-2 text-sm">
-			<StatusBadge kind="taskState" status={taskState(task)} />
-			<a class="font-mono text-xs text-muted-foreground hover:text-foreground hover:underline" href={`/tasks/${task.id}`}>Task {task.id}</a>
-			<span class="ml-auto"><TaskActions {task} /></span>
-		</div>
-		<TaskDetails {task} />
+		<p class="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
+			<span>Ran {count(task.runs)} time{task.runs === 1 ? "" : "s"}{#if task.last_run_at}<span>, last <RelativeTime at={task.last_run_at} /></span>{/if}</span>
+			<span>· started <RelativeTime at={task.created_at} /></span>
+			{#if task.ended_at}<span>· ended <RelativeTime at={task.ended_at} /></span>{/if}
+			{#if task.failures}<span class="text-destructive">· failing, {task.failures}× in a row</span>{/if}
+		</p>
 
 		{#if errors.length}
 			<section class="flex min-w-0 flex-col gap-2" aria-label="Errors">
-				<h3 class="text-xs font-medium text-muted-foreground">Errors</h3>
+				<h3 class="text-[11px] font-medium text-faint">Errors</h3>
 				{#each errors as error, i (i)}
 					<div class="grid gap-1 rounded-lg border border-destructive/25 bg-destructive/5 p-2.5">
 						<div class="flex items-center gap-2">
@@ -98,11 +96,11 @@
 		{/if}
 
 		<section class="flex min-w-0 flex-col gap-1.5" aria-label="Latest runs">
-			<h3 class="text-xs font-medium text-muted-foreground">Latest runs</h3>
+			<h3 class="text-[11px] font-medium text-faint">Latest runs</h3>
 			{#each [...(feed?.runs ?? [])].reverse() as run, i (i)}
-				<div class="flex items-center gap-2 text-xs">
+				<div class="flex items-center gap-2 font-mono text-[11px]">
 					<span class={["size-1.5 shrink-0 rounded-full", run.ok ? "bg-success" : "bg-destructive"]}></span>
-					<span class="text-muted-foreground tabular-nums">{clock(run.at)}</span>
+					<span class="text-faint tabular-nums">{clock(run.at)}</span>
 					<span class="whitespace-nowrap tabular-nums">{run.ms} ms</span>
 					{#if run.error}<span class="min-w-0 truncate text-destructive" title={run.error}>{run.error}</span>{/if}
 				</div>
@@ -113,11 +111,11 @@
 
 		{#if feed?.logs.length}
 			<section class="flex min-w-0 flex-col gap-1.5" aria-label="Log">
-				<h3 class="text-xs font-medium text-muted-foreground">Log</h3>
-				<div class="grid max-h-48 gap-0.5 overflow-auto rounded-lg bg-muted/50 p-2 font-mono text-[11px]">
+				<h3 class="text-[11px] font-medium text-faint">Log</h3>
+				<div class="grid max-h-64 gap-0.5 overflow-auto font-mono text-[11px] text-muted-foreground">
 					{#each feed.logs as line, i (i)}
 						<p class={["wrap-anywhere", line.level === "error" && "text-destructive", line.level === "warn" && "text-warning"]}>
-							<span class="text-muted-foreground">{clock(line.at)}</span> {line.text}
+							<span class="text-faint">{clock(line.at)}</span> {line.text}
 						</p>
 					{/each}
 				</div>
@@ -125,14 +123,14 @@
 		{/if}
 
 		<section class="flex min-w-0 flex-col gap-1.5" aria-label="task.state">
-			<h3 class="text-xs font-medium text-muted-foreground">task.state</h3>
-			<pre class="max-h-48 overflow-auto rounded-lg bg-muted/50 p-2 font-mono text-[11px] whitespace-pre-wrap wrap-anywhere">{JSON.stringify(task.state, null, 2)}</pre>
+			<h3 class="text-[11px] font-medium text-faint">task.state</h3>
+			<pre class="max-h-48 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-[11px] whitespace-pre-wrap wrap-anywhere">{JSON.stringify(task.state, null, 2)}</pre>
 		</section>
 	{:else if linked && failed === undefined}
 		<Skeleton class="h-40 w-full" />
 	{:else}
 		<div class="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
-			<span class="flex size-10 items-center justify-center rounded-2xl bg-muted text-muted-foreground"><empty.icon class="size-5" /></span>
+			<empty.icon class="size-5 text-faint" />
 			<div class="grid max-w-xs gap-1">
 				<p class="font-medium">{empty.heading}</p>
 				<p class="text-sm text-muted-foreground">{empty.text}</p>
