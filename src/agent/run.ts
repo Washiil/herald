@@ -10,6 +10,8 @@ const MAX_TOKENS = 16000;
 const MAX_ITERATIONS = 8;
 /** A line starting with this marks the decree as failed, wherever it appears in the final reply. */
 const FAILED = /^FAILED:[^\S\n]*/m;
+/** "FAILED: no." used as a status line, meaning nothing failed: dropped rather than failing the decree. */
+const NOT_FAILED = /^FAILED:[^\S\n]*(?:no|none)(?:[.,;!]+|$)[^\S\n]*/gim;
 
 /** Tags Herald fences text in. Text inside a fence has them escaped, so it can't pass itself off as Herald's own. */
 const FENCE_TAG = /<(\/?\s*(?:context|command|data)\b[^>]*)>/gi;
@@ -35,7 +37,7 @@ function userContent(command: string, context: string, deps: AgentDeps, attachme
 
 /** Turns Claude's last message into the decree's outcome. */
 export function outcomeOf(final: Anthropic.Beta.BetaMessage): Outcome {
-  const text = textOf(final);
+  const text = textOf(final).replace(NOT_FAILED, "");
   if (final.stop_reason === "refusal") {
     return { ok: false, text: declinedText(final.stop_details?.category) };
   }
