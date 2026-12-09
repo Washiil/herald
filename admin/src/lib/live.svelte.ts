@@ -50,6 +50,13 @@ class Live {
 	private arrivals = new Map<Topic, number>();
 	private readonly soon = batch<Topic>(BATCH_MS, (topics) => this.refresh(topics));
 	private readonly later = batch<Topic>(SPEND_BATCH_MS, (topics) => this.refresh(topics));
+	private readonly listeners = new Set<(event: AdminEvent) => void>();
+
+	/** Calls `fn` with every new event (log lines included) until the function it returns is called. */
+	listen(fn: (event: AdminEvent) => void): () => void {
+		this.listeners.add(fn);
+		return () => this.listeners.delete(fn);
+	}
 
 	/** Opens the stream (once): Herald replays what it has buffered, then sends events as they happen. */
 	connect(client: QueryClient): void {
@@ -97,6 +104,7 @@ class Live {
 		this.lastSeq = event.seq;
 		if (event.type === "log") append(this.logs, event, MAX_LOGS);
 		else append(this.activity, event, MAX_ACTIVITY);
+		for (const fn of this.listeners) fn(event);
 		const { topics, slow, adds } = INVALIDATES[event.type];
 		if (adds) this.arrivals.set(adds, (this.arrivals.get(adds) ?? 0) + 1);
 		(slow ? this.later : this.soon).add(topics);

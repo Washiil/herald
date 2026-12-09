@@ -8,6 +8,7 @@ import type {
 	CommandStatus,
 	DecreeDetail,
 	DecreesResponse,
+	GuildsResponse,
 	HandledAs,
 	OrderDetail,
 	TaskDetail,
@@ -41,6 +42,7 @@ export const keys = {
 	settings: ["settings"],
 	members: ["members"],
 	studio: ["studio"],
+	guilds: ["guilds"],
 } as const;
 
 export type Topic = keyof typeof keys;
@@ -115,6 +117,13 @@ export const queries = {
 			queryFn: ({ signal }) => api.get<MemberMatch[]>(withQuery("/api/members", { q }), { signal }),
 			enabled: q.trim().length > 0,
 			staleTime: 30_000,
+		}),
+	/** The servers Herald is in. */
+	guilds: () =>
+		queryOptions({
+			queryKey: keys.guilds,
+			queryFn: ({ signal }) => api.get<GuildsResponse>("/api/guilds", { signal }),
+			staleTime: 10 * 60_000, // Herald seldom joins or leaves a server
 		}),
 	/** The Studio's sessions, touched last first: stale at once, as drafts and titles save all the time without telling it. */
 	studioSessions: () =>

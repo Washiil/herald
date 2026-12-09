@@ -28,4 +28,7 @@ export class Autosave<Fields extends object> {
 	cancel(): void {
 		this.queue.cancel();
 	}
+	markSaved(fields: Partial<Fields>): void {
+		this.queue.markSaved(fields);
+	}
 }

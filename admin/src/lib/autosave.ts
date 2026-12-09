@@ -53,6 +53,14 @@ export class AutosaveQueue<Fields extends object> {
 		return this.queue;
 	}
 
+	/** Notes values that are already saved (saved elsewhere, say by Herald itself): they aren't sent again. */
+	markSaved(fields: Partial<Fields>): void {
+		for (const key of Object.keys(fields) as (keyof Fields)[]) {
+			this.known[key] = fields[key];
+			if (this.pending[key] === fields[key]) delete this.pending[key];
+		}
+	}
+
 	/** Forgets what's waiting (what it would be saved to is going away). */
 	cancel(): void {
 		clearTimeout(this.timer);

@@ -90,3 +90,14 @@ test("a save says whether the page is going away", async () => {
 	await q.flush(true);
 	expect(seen).toEqual([false, true]);
 });
+
+test("values saved elsewhere aren't sent again, and stop waiting if they were", async () => {
+	const { q, saves } = queue({ title: "", draft: "a" });
+	q.change({ draft: "b", title: "T" });
+	q.markSaved({ draft: "b" }); // Herald stored it itself
+	await q.flush();
+	expect(saves).toEqual([{ title: "T" }]);
+	q.change({ draft: "b" });
+	await q.flush();
+	expect(saves).toHaveLength(1);
+});

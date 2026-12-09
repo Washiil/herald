@@ -34,6 +34,7 @@
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
 	import { Autosave } from "#lib/autosave.svelte.ts";
+	import GitCompare from "@lucide/svelte/icons/git-compare";
 	import Undo2 from "@lucide/svelte/icons/undo-2";
 	import X from "@lucide/svelte/icons/x";
 	import CodeDiff from "#lib/components/code-diff.svelte";
@@ -41,6 +42,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import ProblemsBadge from "#lib/components/problems-badge.svelte";
 	import ChatPane from "#lib/components/studio/chat-pane.svelte";
+	import DeployButton from "#lib/components/studio/deploy-button.svelte";
 	import ModelChoice from "#lib/components/studio/model-choice.svelte";
 	import RunPane from "#lib/components/studio/run-pane.svelte";
 	import SaveStatus from "#lib/components/studio/save-status.svelte";
@@ -52,6 +54,9 @@
 	import { IsMobile } from "#lib/hooks/is-mobile.svelte.ts";
 	import { keys, queries } from "#lib/queries.ts";
 	import { StudioChat } from "#lib/studio/chat.svelte.ts";
+	import { deployButton } from "#lib/studio/deploy.ts";
+	import { Deployer } from "#lib/studio/deployer.svelte.ts";
+	import { TaskFeed } from "#lib/studio/feed.svelte.ts";
 	import { sentWith, versionNumbers } from "#lib/studio/versions.ts";
 	import type { PaneView } from "#lib/studio/views.ts";
 	import type { StudioVisit } from "#lib/studio/visit.svelte.ts";
@@ -78,13 +83,23 @@
 	let title = $state(opened?.title ?? "");
 	let model = $state(opened?.model ?? null);
 	let effort = $state<Effort | null>(opened?.effort ?? null);
+	/** The server a start puts the task in; null for the home one. */
+	let guildId = $state(opened?.guild_id ?? null);
 	// The top bar names the session after "Studio", except on a phone, where it shows only that name: the title bar has it already.
 	const phone = new IsMobile(640);
 	nameDetail(() => (visit.id === null ? null : phone.current ? "Studio" : title.trim() || "Untitled task"));
 
 	const saver = new Autosave<StudioSessionPatch>({
 		save,
-		saved: { title: opened?.title ?? "", draft: opened?.draft ?? "", base: opened?.base ?? null, model: opened?.model ?? null, effort: opened?.effort ?? null },
+		saved: {
+			title: opened?.title ?? "",
+			draft: opened?.draft ?? "",
+			base: opened?.base ?? null,
+			model: opened?.model ?? null,
+			effort: opened?.effort ?? null,
+			taskId: opened?.task_id ?? null,
+			guildId: opened?.guild_id ?? null,
+		},
 	});
 	// The draft saves as it's typed, and so does the live code it matches, when it loads or the task changes.
 	$effect(() => {
@@ -110,6 +125,13 @@
 		return starting;
 	}
 
+	/** The session's id once what's waiting is saved (a new task's session is started first). */
+	async function savedSession(): Promise<number> {
+		const id = await sessionId();
+		await saver.flush();
+		return id;
+	}
+
 	/** Saves what changed; a new task's first change starts its session, which the URL then names. */
 	async function save(changes: StudioSessionPatch, { unloading }: { unloading: boolean }) {
 		const how = { keepalive: unloading }; // so it outlives a closing page, if it's small enough to (see api.ts)
@@ -121,11 +143,7 @@
 
 	const chat = new StudioChat(opened?.messages ?? [], {
 		// A turn goes out with what's been changed saved first, the model included.
-		session: async () => {
-			const id = await sessionId();
-			await saver.flush();
-			return id;
-		},
+		session: savedSession,
 		code: () => editing.draft,
 		load: (code) => (editing.draft = code),
 		named: (suggested) => {
@@ -139,6 +157,60 @@
 	function chooseModel(choice: { model: string | null; effort: Effort | null }) {
 		({ model, effort } = choice);
 		saver.change(choice);
+	}
+
+	const deployer = new Deployer({
+		session: savedSession,
+		code: () => editing.draft,
+		codeChanged: () => editing.draft !== editing.base,
+		description: () => title.trim() || "Untitled task",
+		guildId: () => guildId,
+		taskId: () => taskId,
+		started: (session, { code, description }) => {
+			// Herald linked the session itself: what it stored isn't sent again.
+			saver.markSaved({ taskId: session.task_id, base: code, guildId: session.guild_id, title: session.title });
+			({ task_id: taskId, guild_id: guildId } = session);
+			// Its name, unless one was typed while it started (that one saves as usual, and renames the task on the next Update).
+			if ((title.trim() || "Untitled task") === description) title = session.title;
+			editing.saved(code); // the base the draft is compared with: what the task runs
+			void client.invalidateQueries({ queryKey: keys.tasks });
+		},
+		updated: (code) => {
+			editing.saved(code);
+			void client.invalidateQueries({ queryKey: keys.tasks });
+		},
+		refused: (err) => editing.showRefusal(err),
+	});
+	const button = $derived(
+		deployButton({
+			linked,
+			live: t?.status === "active",
+			deploying: deployer.deploying,
+			codeChanged: editing.draft !== editing.base,
+			titleChanged: t !== undefined && title.trim() !== t.description,
+			empty: !editing.draft.trim(),
+			problems: editing.problems.length,
+			conflict: editing.theirs !== null,
+		}),
+	);
+	const deploy = () => deployer.run(button.action);
+	/** Until the linked task loads, it isn't known whether it's live: the button waits. */
+	const loadingTask = $derived(linked && !t && !task.isError);
+
+	/** The linked task's runs, errors and log lines, from the live stream. */
+	let feed = $state<TaskFeed | null>(null);
+	$effect(() => {
+		const id = taskId;
+		if (id === null) return;
+		const watched = untrack(() => new TaskFeed(id));
+		feed = watched;
+		return watched.attach();
+	});
+
+	/** Puts a prompt in the chat's composer (after what's there), and brings the chat forward on a narrow screen. */
+	function sendToChat(prompt: string) {
+		chat.composer = chat.composer.trim() ? `${chat.composer.trim()}\n\n${prompt}` : prompt;
+		if (narrow.current) tab = "chat";
 	}
 
 	// Leaving saves what's waiting first, as a request that outlives the page if it's closing. Unsaved changes after a
@@ -179,7 +251,7 @@
 
 	/** What each pane shows for a while instead of its own body, if anything (see PaneView), and the bodies of each kind. */
 	const views = $state<Partial<Record<PaneId, PaneView>>>({});
-	const PANE_VIEWS: Record<PaneView["kind"], Snippet<[PaneView, PaneId]>> = { changes: changesView };
+	const PANE_VIEWS: { [K in PaneView["kind"]]: Snippet<[Extract<PaneView, { kind: K }>, PaneId]> } = { changes: changesView, theirs: theirsView };
 	/** Shows `view` in `pane`, bringing that pane forward on a narrow screen. */
 	function show(pane: PaneId, view: PaneView) {
 		views[pane] = view;
@@ -188,6 +260,10 @@
 	function close(pane: PaneId) {
 		delete views[pane];
 	}
+	// A settled conflict (theirs loaded or mine kept, from the bar or the view) leaves nothing to compare.
+	$effect(() => {
+		if (editing.theirs === null && views.code?.kind === "theirs") close("code");
+	});
 	const versions = $derived(versionNumbers(chat.messages));
 	/** How wide a pane's view is: a diff goes side by side from SIDE_BY_SIDE_FROM px. */
 	let viewWidth = $state(0);
@@ -197,12 +273,28 @@
 <svelte:document onvisibilitychange={() => document.visibilityState === "hidden" && void saver.flush()} />
 
 {#snippet chatPane()}
-	<ChatPane {chat} {linked} draft={editing.draft} onchanges={(reply) => show("code", { kind: "changes", reply: reply.id })} changing={views.code?.reply ?? null}>
+	<ChatPane
+		{chat}
+		{linked}
+		draft={editing.draft}
+		onchanges={(reply) => show("code", { kind: "changes", reply: reply.id })}
+		changing={views.code?.kind === "changes" ? views.code.reply : null}
+	>
 		{#snippet tools()}<ModelChoice {model} {effort} onchange={chooseModel} />{/snippet}
 	</ChatPane>
 {/snippet}
 
 {#snippet codePane()}
+	{#if editing.theirs !== null}
+		<div class="flex flex-wrap items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs" role="alert">
+			<span class="font-medium text-amber-800 dark:text-amber-300">The task's code changed elsewhere while you were editing.</span>
+			<span class="ml-auto flex flex-wrap gap-1">
+				<Button size="xs" variant="outline" onclick={() => show("code", { kind: "theirs" })}><GitCompare /> Compare</Button>
+				<Button size="xs" variant="outline" onclick={() => editing.loadTheirs()} title="Throw your edits away for the task's code now">Load theirs</Button>
+				<Button size="xs" variant="outline" onclick={() => editing.keepMine()} title="Keep your draft: updating the task will replace its newer code, knowingly">Keep mine</Button>
+			</span>
+		</div>
+	{/if}
 	<CodeEditor
 		bind:value={editing.draft}
 		problems={editing.problems}
@@ -213,7 +305,7 @@
 	/>
 {/snippet}
 
-{#snippet changesView(view: PaneView, pane: PaneId)}
+{#snippet changesView(view: Extract<PaneView, { kind: "changes" }>, pane: PaneId)}
 	{@const reply = chat.messages.find((m) => m.id === view.reply)}
 	{@const sent = reply ? sentWith(chat.messages, reply.id) : null}
 	{#if reply?.code != null && sent !== null}
@@ -234,15 +326,33 @@
 	{/if}
 {/snippet}
 
+{#snippet theirsView(_view: Extract<PaneView, { kind: "theirs" }>, pane: PaneId)}
+	{#if editing.theirs !== null}
+		{@const theirs = editing.theirs}
+		<div class="flex min-h-0 flex-1 flex-col" bind:clientWidth={viewWidth}>
+			<div class="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-3 py-1.5">
+				<span class="text-xs font-medium">The task's code now, compared with your draft</span>
+				<span class="ml-auto flex flex-wrap gap-1">
+					<Button size="xs" variant="outline" onclick={() => (editing.loadTheirs(), close(pane))}>Load theirs</Button>
+					<Button size="xs" variant="outline" onclick={() => (editing.keepMine(), close(pane))}>Keep mine</Button>
+					<Button size="xs" variant="ghost" onclick={() => close(pane)}><X /> Back to editor</Button>
+				</span>
+			</div>
+			<CodeDiff original={theirs} modified={editing.draft} height="auto" layout={viewWidth >= SIDE_BY_SIDE_FROM ? "side-by-side" : "inline"} class="min-h-0 flex-1 rounded-none border-0" />
+		</div>
+	{/if}
+{/snippet}
+
 <!-- A pane's own body, with what it shows for a while on top (the body stays, hidden: the editor keeps its undo history). -->
 {#snippet paneBody(id: PaneId)}
 	{@const view = views[id]}
-	{#if view}{@render PANE_VIEWS[view.kind](view, id)}{/if}
+	<!-- (Each kind's body takes its own kind of view: the cast is what TypeScript can't follow.) -->
+	{#if view}{@render (PANE_VIEWS[view.kind] as Snippet<[PaneView, PaneId]>)(view, id)}{/if}
 	<div class={["flex min-h-0 flex-1 flex-col", view && "hidden"]}>{@render bodies[id]()}</div>
 {/snippet}
 
 {#snippet runPane()}
-	<RunPane {linked} task={t} failed={task.error?.message} />
+	<RunPane {linked} task={t} failed={task.error?.message} {feed} outcome={deployer.outcome} ondismiss={() => deployer.dismiss()} onsend={sendToChat} />
 {/snippet}
 
 <div class="flex h-11 shrink-0 items-center gap-2 border-b px-2 md:px-3">
@@ -257,6 +367,14 @@
 	/>
 	<ProblemsBadge problems={editing.problems} />
 	<SaveStatus {saver} />
+	<DeployButton
+		action={loadingTask ? "update" : button.action}
+		why={loadingTask ? "Loading the task…" : button.why}
+		deploying={deployer.deploying}
+		{guildId}
+		onguild={(id) => ((guildId = id), saver.change({ guildId: id }))}
+		onclick={deploy}
+	/>
 </div>
 
 {#if narrow.current}
