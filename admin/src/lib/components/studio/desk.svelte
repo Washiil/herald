@@ -30,7 +30,7 @@
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { type Snippet, untrack } from "svelte";
 	import { beforeNavigate, goto } from "$app/navigation";
-	import type { Effort, StudioSessionDetail, StudioSessionHead, StudioSessionPatch } from "$api";
+	import type { Effort, StudioSessionCreate, StudioSessionDetail, StudioSessionHead, StudioSessionPatch } from "$api";
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
 	import { Autosave } from "#lib/autosave.svelte.ts";
@@ -116,7 +116,7 @@
 	function sessionId(how: { keepalive?: boolean } = {}): Promise<number> {
 		if (visit.id !== null) return Promise.resolve(visit.id);
 		starting ??= (async () => {
-			const made = await api.send<StudioSessionHead>("POST", "/api/studio/sessions", { title, draft: editing.draft }, how);
+			const made = await api.send<StudioSessionHead>("POST", "/api/studio/sessions", { title, draft: editing.draft } satisfies StudioSessionCreate, how);
 			visit.id = made.id;
 			void client.invalidateQueries({ queryKey: keys.studio });
 			if (!over) await goto(`/studio/${made.id}`, { replace: true, reset: false });

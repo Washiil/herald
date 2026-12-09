@@ -1,5 +1,5 @@
 import { redirect } from "@sveltejs/kit";
-import type { StudioSessionHead } from "$api";
+import type { StudioOpenRequest, StudioSessionHead } from "$api";
 import { api } from "#lib/api.ts";
 import type { PageLoad } from "./$types";
 
@@ -9,7 +9,7 @@ export const load: PageLoad = async ({ url }) => {
 	if (!taskId) return { failed: undefined };
 	let opened: StudioSessionHead;
 	try {
-		opened = await api.send<StudioSessionHead>("POST", "/api/studio/open", { taskId });
+		opened = await api.send<StudioSessionHead>("POST", "/api/studio/open", { taskId } satisfies StudioOpenRequest);
 	} catch (err) {
 		return { failed: `Task ${taskId}: ${(err as Error).message}` };
 	}

@@ -4,7 +4,7 @@
  * linked to it, or a failed one dropped. A change goes through PUT /api/tasks/:id: new code swaps in place (rolled back if
  * the new setup fails); a new name alone only renames it.
  */
-import type { StudioSessionHead, StudioStartResponse, TaskEditResponse } from "$api";
+import type { StudioSessionHead, StudioStartRequest, StudioStartResponse, TaskEditRequest, TaskEditResponse } from "$api";
 import { api, ApiError } from "../api.ts";
 import { type DeployAction, type DeployOutcome, refusedOutcome, startOutcome, updateOutcome } from "./deploy.ts";
 
@@ -64,7 +64,7 @@ export class Deployer {
 		const id = await this.hooks.session();
 		const code = this.hooks.code();
 		const description = this.hooks.description();
-		const body = { code, description, guildId: this.hooks.guildId() ?? undefined };
+		const body: StudioStartRequest = { code, description, guildId: this.hooks.guildId() ?? undefined };
 		const r = await api.send<StudioStartResponse>("POST", `/api/studio/sessions/${id}/start`, body);
 		if (r.id !== null) this.hooks.started(r.session, { code, description });
 		return startOutcome(r);
@@ -77,7 +77,8 @@ export class Deployer {
 		await this.hooks.session();
 		const code = this.hooks.code();
 		const changed = this.hooks.codeChanged();
-		const r = await api.send<TaskEditResponse>("PUT", `/api/tasks/${id}`, { ...(changed && { code }), description: this.hooks.description() });
+		const body: TaskEditRequest = { ...(changed && { code }), description: this.hooks.description() };
+		const r = await api.send<TaskEditResponse>("PUT", `/api/tasks/${id}`, body);
 		if (changed && !r.rolledBack) this.hooks.updated(code);
 		return updateOutcome(r);
 	}
