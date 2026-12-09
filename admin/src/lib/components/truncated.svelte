@@ -3,7 +3,13 @@
 	 * Long text cut to a line. With `expand` the whole of it is a click away; without (in a row that opens a
 	 * page) it shows on hover.
 	 */
-	let { text, tone, max = 80, expand = true }: { text: string; tone?: "error"; max?: number; expand?: boolean } = $props();
+	let {
+		text,
+		tone,
+		max = 80,
+		expand = true,
+		width = "max-w-[50vw] md:max-w-xl",
+	}: { text: string; tone?: "error"; max?: number; expand?: boolean; /** How wide it may grow before it's cut. */ width?: string } = $props();
 	let open = $state(false);
 	const long = $derived(text.length > max);
 </script>
@@ -19,5 +25,5 @@
 		{open ? text : `${text.slice(0, max)}…`}
 	</button>
 {:else}
-	<span class={["block max-w-[50vw] truncate md:max-w-xl", tone === "error" && "text-destructive"]} title={long ? text : undefined}>{text}</span>
+	<span class={["block truncate", width, tone === "error" && "text-destructive"]} title={long ? text : undefined}>{text}</span>
 {/if}
