@@ -333,7 +333,9 @@ test("cancelling a request stops its Claude call", async () => {
       (err: Error) => err.constructor.name,
     ),
   ).toBe("APIUserAbortError");
-  const run = slow.runTools({ max_tokens: 10, tools: [], messages: [{ role: "user", content: "hi" }] }, () => {}, AbortSignal.timeout(10));
+  const run = slow.runTools({ max_tokens: 10, tools: [], messages: [{ role: "user", content: "hi" }] }, () => {}, {
+    signal: AbortSignal.timeout(10),
+  });
   expect(
     await run.then(
       () => "answered",

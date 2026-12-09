@@ -1,9 +1,11 @@
 /** Claude: the API connection, token usage recording and price estimates. */
 export {
+  type AfterMessage,
   type AskOptions,
   Claude,
   type CreateParams,
   FALLBACK,
+  type RunToolsOptions,
   type StreamOptions,
   type ToolRunParams,
   textOf,

@@ -119,7 +119,7 @@ export async function askData(
       messages: conversation(history, question),
     },
     spend.onUsage,
-    signal,
+    { signal },
   );
   // A chart is only kept if it plots columns the table actually has.
   const plots = (c: Chart, t: QueryResult) => [c.x, ...c.y].every((col) => t.columns.includes(col));

@@ -1,17 +1,21 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { textOf, usageRecorder } from "../ai/index.ts";
+import { type AfterMessage, textOf, usageRecorder } from "../ai/index.ts";
 import { isMonarch } from "../court/index.ts";
-import { declinedText, type Outcome } from "../util/outcome.ts";
+import { workLogger } from "../util/log.ts";
+import { declinedText, type EndStatus, type Outcome } from "../util/outcome.ts";
 import { buildTools } from "./tools/index.ts";
+import { type Report, reportIn } from "./tools/report.ts";
 import type { AgentDeps, AgentSetup } from "./types.ts";
+
+type Message = Anthropic.Beta.BetaMessage;
 
 const MAX_TOKENS = 16000;
 /** Claude rounds (tool calls and retries) per decree. */
 const MAX_ITERATIONS = 8;
-/** A line starting with this marks the decree as failed, wherever it appears in the final reply. */
-const FAILED = /^FAILED:[^\S\n]*/m;
-/** "FAILED: no." used as a status line, meaning nothing failed: dropped rather than failing the decree. */
-const NOT_FAILED = /^FAILED:[^\S\n]*(?:no|none)(?:[.,;!]+|$)[^\S\n]*/gim;
+/** What Claude is told, once, when it ends its turn without reporting: the API can't make it call report. */
+const NUDGE = "Call report to say how this decree ended.";
+/** How a decree ends for each status Claude reports. */
+const ENDS: Record<Report["status"], EndStatus> = { done: "ok", failed: "error", declined: "declined" };
 
 /** Tags Herald fences text in. Text inside a fence has them escaped, so it can't pass itself off as Herald's own. */
 const FENCE_TAG = /<(\/?\s*(?:context|command|data)\b[^>]*)>/gi;
@@ -35,20 +39,42 @@ function userContent(command: string, context: string, deps: AgentDeps, attachme
   return [...attachments, { type: "text" as const, text: commandText(command, context, from) }];
 }
 
-/** Turns Claude's last message into the decree's outcome. */
-export function outcomeOf(final: Anthropic.Beta.BetaMessage): Outcome {
-  const text = textOf(final).replace(NOT_FAILED, "");
-  if (final.stop_reason === "refusal") {
-    return { status: "declined", text: declinedText(final.stop_details?.category) };
-  }
+/**
+ * How a decree ended, from Claude's messages: a refusal declines it; otherwise the last report says, even one made next
+ * to other tool calls in the last round. With no report, running out of rounds fails it, and anything else counts as
+ * done (with a warning, as Claude should always report).
+ */
+export function outcomeOf(messages: Message[]): Outcome {
+  const final = messages.at(-1);
+  if (!final) return { status: "error", text: "Claude returned nothing." };
+  if (final.stop_reason === "refusal") return { status: "declined", text: declinedText(final.stop_details?.category) };
+  const report = messages.map(reportIn).findLast((r) => r !== undefined);
+  if (report) return { status: ENDS[report.status], text: report.note };
   if (final.stop_reason === "tool_use") {
-    return { status: "error", text: text || "I ran out of attempts before finishing. Check `@herald code` for what ran." };
+    return { status: "error", text: "I ran out of attempts before finishing. Check `@herald code` for what ran." };
   }
-  const failed = FAILED.exec(text);
-  if (!failed) return { status: "ok", text: text || "Done." };
-  // FAILED: after the first line still fails the decree, keeping what was done before it.
-  const rest = (text.slice(0, failed.index) + text.slice(failed.index + failed[0].length)).trim();
-  return { status: "error", text: rest || "The decree failed." };
+  workLogger().warn("Claude ended the decree without reporting how it went; counting it as done.");
+  return { status: "ok", text: textOf(final) || "Done." };
+}
+
+/** Whether `message` makes a valid report and no other tool call, so nothing is left to run. */
+function reportsAlone(message: Message): boolean {
+  return message.content.filter((b) => b.type === "tool_use").length === 1 && reportIn(message) !== undefined;
+}
+
+/**
+ * What follows each of Claude's messages, each kept in `messages`: the decree stops once Claude reports with nothing
+ * else to run, and if Claude ends its turn without having reported, it's reminded once.
+ */
+function watchReports(messages: Message[]): AfterMessage {
+  let nudged = false;
+  return (message) => {
+    messages.push(message);
+    if (reportsAlone(message)) return "stop";
+    if (message.stop_reason !== "end_turn" || nudged || messages.some((m) => reportIn(m))) return;
+    nudged = true;
+    return { role: "user", content: NUDGE };
+  };
 }
 
 /**
@@ -62,8 +88,9 @@ export async function runAgent(
   deps: AgentDeps,
   attachments: Anthropic.Beta.BetaContentBlockParam[] = [],
 ): Promise<Outcome> {
+  const messages: Message[] = [];
   try {
-    const final = await claude.runTools(
+    await claude.runTools(
       {
         max_tokens: MAX_TOKENS,
         max_iterations: MAX_ITERATIONS,
@@ -73,9 +100,9 @@ export async function runAgent(
         messages: [{ role: "user", content: userContent(command, context, deps, attachments) }],
       },
       usageRecorder(deps.store, "decree", { commandId: deps.commandId }),
+      { after: watchReports(messages) },
     );
-    if (!final) return { status: "error", text: "Claude returned nothing." };
-    return outcomeOf(final);
+    return outcomeOf(messages);
   } catch (err) {
     return { status: "error", text: describeApiError(err) };
   }

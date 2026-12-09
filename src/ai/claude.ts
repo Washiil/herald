@@ -60,6 +60,20 @@ function writtenChars(message: Anthropic.Beta.BetaMessage): number {
 export type ToolRunParams = Omit<Parameters<Anthropic["beta"]["messages"]["toolRunner"]>[0], "model" | "stream">;
 
 /**
+ * What Claude.runTools does after one of Claude's messages: "stop" ends the run there, before the message's tool calls
+ * run; a message answers it, as the next user turn; nothing carries on as usual. Only answer a message that calls no
+ * tools (one that ended Claude's turn), since the API wants a tool call's result right after it.
+ */
+export type AfterMessage = (message: Anthropic.Beta.BetaMessage) => "stop" | Anthropic.Beta.BetaMessageParam | undefined;
+
+/** How Claude.runTools is stopped, and what it does after each message. */
+export interface RunToolsOptions {
+  /** Stops the call, and its billing. */
+  signal?: AbortSignal;
+  after?: AfterMessage;
+}
+
+/**
  * Herald's Claude connection: the API client, and the model and effort decrees use. Those start as herald.toml's
  * and can be switched while Herald runs (from the admin panel); each call uses whichever is chosen when it starts.
  */
@@ -170,9 +184,14 @@ export class Claude {
 
   /**
    * Lets Claude call `params.tools` until it's done or out of rounds, reporting every turn's usage (which is
-   * why it iterates rather than calling runUntilDone()). Returns the last message, if any.
+   * why it iterates rather than calling runUntilDone()). `after` sees each message before its tool calls run, and may
+   * stop there or answer it (see AfterMessage). Returns the last message, if any.
    */
-  async runTools(params: ToolRunParams, onUsage: UsageCallback, signal?: AbortSignal): Promise<Anthropic.Beta.BetaMessage | undefined> {
+  async runTools(
+    params: ToolRunParams,
+    onUsage: UsageCallback,
+    { signal, after }: RunToolsOptions = {},
+  ): Promise<Anthropic.Beta.BetaMessage | undefined> {
     const runner = this.api.beta.messages.toolRunner(
       { ...FALLBACK, model: this.model, output_config: { effort: this.effort }, ...params },
       { signal },
@@ -181,6 +200,12 @@ export class Claude {
     for await (const message of runner) {
       onUsage(message.model, message.usage);
       final = message;
+      const next = after?.(message);
+      // Leaving the loop here means the message's tool calls never run.
+      if (next === "stop") break;
+      // While a message is handled, the runner's history leaves it out: pushing anything replaces the history, so the
+      // message goes back in ahead of the answer, and the runner sends the next round as long as rounds are left.
+      if (next) runner.pushMessages({ role: "assistant", content: message.content }, next);
     }
     return final;
   }

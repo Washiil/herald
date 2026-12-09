@@ -3,6 +3,7 @@ import type { AgentDeps, AgentTool, ToolDef } from "../types.ts";
 import { runCodeTool } from "./code.ts";
 import { manageCourtTool } from "./court.ts";
 import { deleteOrderTool, readDecreeCodeTool, saveOrderTool } from "./orders.ts";
+import { reportTool } from "./report.ts";
 import { cancelTaskTool, createTaskTool, readTaskTool, updateTaskTool } from "./tasks.ts";
 
 /**
@@ -19,6 +20,7 @@ const TOOLS: ToolDef[] = [
   saveOrderTool,
   deleteOrderTool,
   readDecreeCodeTool,
+  reportTool,
 ];
 
 /** The tools offered for this decree: courtiers don't get the monarch-only ones. */
