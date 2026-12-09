@@ -46,7 +46,6 @@ public_url = ""
 # In the Discord developer portal (OAuth2 -> Redirects) add: <public_url>/api/auth/discord/callback
 client_id = ""
 # What people are asked to allow. Only `identify` is used (it says who signed in) and must stay in the list. Herald
-# revokes the access token right after and keeps nothing, so extra scopes only add to the consent screen.
-# Everything Discord grants without review, as a starting list (if Discord answers "invalid scope", drop that one):
-# scopes = ["identify", "email", "connections", "guilds", "guilds.join", "guilds.members.read", "gdm.join", "openid", "role_connections.write", "applications.builds.read", "applications.store.update", "applications.entitlements"]
+# revokes the access token right after and keeps nothing, so extra scopes would only lengthen the consent screen, and
+# Discord refuses the whole sign-in ("invalid_scope") over some scopes its docs list as open. Leave it at identify.
 scopes = ["identify"]

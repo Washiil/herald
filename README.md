@@ -133,7 +133,7 @@ Settings in `herald.toml` (see `herald.example.toml` for a commented copy):
 | `admin.inbox_retention_days` | `30` | Days to keep the log of DMs and @mentions sent to Herald, and of the DMs it sends (applies even with the panel off) |
 | `admin.public_url` | *(unset)* | The panel's public address: an https origin with no path, such as the one `tailscale serve` gives it (`https://herald.your-tailnet.ts.net`). Discord sends people back to it after they sign in |
 | `admin.discord.client_id` | *(unset)* | Your Discord application's client id. Turns on "Sign in with Discord" (see [the admin panel](#signing-in-with-discord-and-https)) |
-| `admin.discord.scopes` | `["identify"]` | What Discord asks people to allow when they sign in. Only `identify` is used, so it has to stay in the list; anything more just lengthens the consent screen |
+| `admin.discord.scopes` | `["identify"]` | What Discord asks people to allow when they sign in. Only `identify` is used, so it has to stay in the list. Leave it alone: anything more only lengthens the consent screen, and Discord refuses the whole sign-in (`invalid_scope`) over some scopes it documents as open |
 
 Signing in with Discord needs `admin.public_url`, `admin.discord.client_id` and `DISCORD_CLIENT_SECRET` (in `.env`, never in `herald.toml`) together: with the panel on and only some of them set, Herald lists what's missing and doesn't start.
 
@@ -210,7 +210,7 @@ To set it up:
    It needs HTTPS certificates and MagicDNS turned on for your tailnet (in the Tailscale admin console, under *DNS*). It serves the panel to your tailnet only: no Funnel. `tailscale serve` tells Herald who is really connecting (`X-Forwarded-For`) and that it was https (`X-Forwarded-Proto`), and Herald believes that only on connections from the machine itself. So the session cookie is `Secure`, and the login throttle counts each client rather than the proxy.
 4. Set `admin.host = "127.0.0.1"` to make `tailscale serve` the only way to the panel. With the default `0.0.0.0` the plain `http://<the machine's address>:8787` stays open as well: it still works for the token, but not for Discord (the login page greys out its button there).
 
-By default Herald asks Discord only who you are (`identify`), and revokes the access token as soon as it has read your name and avatar; it never keeps the token (the session holds just your id, name and picture). Because the token is revoked right away, Discord may show its consent screen on every sign-in. `herald.example.toml` lists, commented out, the scopes Discord grants without review. Only `identify` is used: any others you add appear on the consent screen and nothing more.
+By default Herald asks Discord only who you are (`identify`), and revokes the access token as soon as it has read your name and avatar; it never keeps the token (the session holds just your id, name and picture). Because the token is revoked right away, Discord may show its consent screen on every sign-in. Asking for more scopes gains nothing, since only `identify` is used, and some that Discord documents as open (a full list was tried) make it refuse the sign-in with `invalid_scope`.
 
 What keeps the panel in bounds:
 
