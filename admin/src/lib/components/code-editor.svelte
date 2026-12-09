@@ -16,6 +16,8 @@
 		problems?: CodeProblem[];
 		/** Cmd/Ctrl+S. */
 		onSave?: () => void;
+		/** Cmd/Ctrl+Enter (instead of Monaco's own "insert a line below"). */
+		onSubmit?: () => void;
 		/** CSS height; the editor fills it. */
 		height?: string;
 		label: string;
@@ -30,6 +32,7 @@
 		readonly = false,
 		problems = [],
 		onSave,
+		onSubmit,
 		height = "100%",
 		label,
 		placeholder,
@@ -45,6 +48,8 @@
 
 	onMount(() => {
 		let disposed = false;
+		/** The editor's own shortcuts, let go with it. */
+		let actions: { dispose(): void }[] = [];
 		void loadMonaco().then((m) => {
 			if (disposed) return;
 			monaco = m;
@@ -63,10 +68,17 @@
 				placeholder,
 			});
 			view.onDidChangeModelContent(() => (value = view!.getValue()));
-			view.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyS, () => onSave?.());
+			// Actions, not commands: their keys hold only while this editor has focus, and go with it. Ctrl+S is always taken,
+			// so the browser's "save page" never opens over an editor, even one with nothing to save.
+			const keys = [
+				{ id: "herald.save", label: "Save", keybindings: [m.KeyMod.CtrlCmd | m.KeyCode.KeyS], run: () => onSave?.() },
+				...(onSubmit ? [{ id: "herald.submit", label: "Send", keybindings: [m.KeyMod.CtrlCmd | m.KeyCode.Enter], run: () => onSubmit?.() }] : []),
+			];
+			actions = keys.map((action) => view!.addAction(action));
 		});
 		return () => {
 			disposed = true;
+			for (const action of actions) action.dispose();
 			view?.getModel()?.dispose();
 			view?.dispose();
 		};
