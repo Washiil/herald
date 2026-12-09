@@ -4,6 +4,7 @@ import type { OverviewResponse } from "$api";
 import type { Tone } from "./tones.ts";
 import Activity from "@lucide/svelte/icons/activity";
 import CircleDollarSign from "@lucide/svelte/icons/circle-dollar-sign";
+import CodeXml from "@lucide/svelte/icons/code-xml";
 import Gavel from "@lucide/svelte/icons/gavel";
 import Inbox from "@lucide/svelte/icons/inbox";
 import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
@@ -62,6 +63,15 @@ export const PAGES: Page[] = [
 			if (o.dormantTasks) return { count: o.dormantTasks, tone: "warning", title: "dormant: active but not running" };
 			return null;
 		},
+	},
+	{
+		href: "/studio",
+		title: "Studio",
+		description: "Build and refine a task with Claude.",
+		icon: CodeXml,
+		group: "Automation",
+		layout: "workspace",
+		monarchOnly: true,
 	},
 	{ href: "/orders", title: "Orders", description: "Saved commands anyone in the court can cast by name.", icon: ScrollText, group: "Automation" },
 	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: Sparkles, group: "Tools", layout: "workspace", monarchOnly: true },

@@ -9,6 +9,7 @@
 	import CopilotPanel from "#lib/components/copilot-panel.svelte";
 	import EntityLink from "#lib/components/entity-link.svelte";
 	import MonarchOnly from "#lib/components/monarch-only.svelte";
+	import CodeXml from "@lucide/svelte/icons/code-xml";
 	import Save from "@lucide/svelte/icons/save";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
@@ -140,6 +141,7 @@
 				<Save />{save.isPending ? "Saving…" : "Save"}
 			</Button>
 			<TaskActions task={t} labelled />
+			<Button variant="outline" href={`/studio?task=${t.id}`} title="Work on it with Claude, turn by turn"><CodeXml /> Open in Studio</Button>
 		{/snippet}
 		{#snippet side()}
 			<Tabs.Root bind:value={tab}>

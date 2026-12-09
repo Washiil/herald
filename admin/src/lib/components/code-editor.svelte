@@ -6,6 +6,7 @@
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import { loadMonaco, type Monaco, READ_ONLY_LANGUAGE } from "#lib/monaco/load.ts";
 	import { problemMarkers } from "#lib/monaco/markers.ts";
+	import { cn } from "#lib/utils.js";
 
 	interface Props {
 		value: string;
@@ -18,9 +19,22 @@
 		/** CSS height; the editor fills it. */
 		height?: string;
 		label: string;
+		/** Shown while the editor is empty. */
+		placeholder?: string;
+		class?: string;
 	}
 
-	let { value = $bindable(), language = "javascript", readonly = false, problems = [], onSave, height = "100%", label }: Props = $props();
+	let {
+		value = $bindable(),
+		language = "javascript",
+		readonly = false,
+		problems = [],
+		onSave,
+		height = "100%",
+		label,
+		placeholder,
+		class: className,
+	}: Props = $props();
 
 	/** Read-only code is shown as a language that checks nothing (see setup.ts). */
 	const shownAs = $derived(readonly && language === "javascript" ? READ_ONLY_LANGUAGE : language);
@@ -46,6 +60,7 @@
 				// Long lines wrap rather than scroll sideways: generated code is often one long line.
 				wordWrap: "on",
 				ariaLabel: label,
+				placeholder,
 			});
 			view.onDidChangeModelContent(() => (value = view!.getValue()));
 			view.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyS, () => onSave?.());
@@ -76,7 +91,7 @@
 	});
 </script>
 
-<div class="relative overflow-hidden rounded-md border" style:height>
+<div class={cn("relative overflow-hidden rounded-md border", className)} style:height>
 	<div bind:this={host} class="absolute inset-0"></div>
 	{#if !view}<Skeleton class="absolute inset-0 rounded-none" aria-label="Loading the editor" />{/if}
 </div>

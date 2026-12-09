@@ -1,13 +1,16 @@
 <script lang="ts">
+	import Plus from "@lucide/svelte/icons/plus";
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { TaskSummary } from "$api";
 	import { type TaskState, taskState } from "#lib/badges.ts";
 	import { taskColumns } from "#lib/columns.ts";
 	import DataTable from "#lib/components/data-table.svelte";
+	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
 	import TaskActions from "#lib/components/task-actions.svelte";
 	import TaskRow from "#lib/components/task-row.svelte";
+	import { Button } from "#lib/components/ui/button/index.js";
 	import { renderComponent } from "#lib/components/ui/data-table/index.js";
 	import { queries } from "#lib/queries.ts";
 
@@ -33,7 +36,11 @@
 	);
 </script>
 
-<PageHeader />
+<PageHeader>
+	{#snippet actions()}
+		<MonarchOnly><Button href="/studio" title="Write a task with Claude in the Studio"><Plus /> New task</Button></MonarchOnly>
+	{/snippet}
+</PageHeader>
 
 <DataTable label="tasks" data={shown} error={tasks.error} {columns} filterable href={(t) => `/tasks/${t.id}`} empty="No tasks are active, and none ended this week.">
 	{#snippet toolbar()}<Segmented label="Show" bind:value={show} {options} />{/snippet}
