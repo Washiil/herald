@@ -6,6 +6,7 @@
 		type SortingState,
 	} from "@tanstack/table-core";
 	import { type Snippet, untrack } from "svelte";
+	import { goto } from "$app/navigation";
 	import type { AnyColumn } from "#lib/columns.ts";
 	import { createSvelteTable, FlexRender } from "#lib/components/ui/data-table/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -24,10 +25,29 @@
 		sorting?: SortingState;
 		/** Under the table, e.g. a "Load more" button. */
 		footer?: Snippet;
+		/** Beside the filter box, e.g. status chips. */
+		toolbar?: Snippet;
+		/** The page a row opens: the whole row is then clickable (its own links and buttons still work). */
+		href?: (row: TData) => string;
 		label: string;
 	}
 
-	let { data, columns, error = null, empty = "Nothing here yet.", filterable = false, sorting: initial = [], footer, label }: Props = $props();
+	let { data, columns, error = null, empty = "Nothing here yet.", filterable = false, sorting: initial = [], footer, toolbar, href, label }: Props = $props();
+
+	/** Where a column's header and cells go: right for figures, hidden on narrow screens for minor ones. */
+	const placement = (meta: { numeric?: boolean; minor?: boolean } | undefined) => [meta?.numeric && "text-right tabular-nums", meta?.minor && "hidden md:table-cell"];
+	/** A figure's sort button sits flush right, over the figures. */
+	const headPlacement = (meta: { numeric?: boolean; minor?: boolean } | undefined) => [...placement(meta), meta?.numeric && "[&_[data-slot=button]]:-mr-2.5 [&_[data-slot=button]]:ml-0"];
+
+	/** Whether a click inside a row was on something of its own (a link, a button, a field), which the row mustn't also act on. */
+	const clickedControl = (event: MouseEvent) =>
+		event.target instanceof Element && !!event.target.closest("a, button, input, select, textarea, [role=button]");
+
+	function open(event: MouseEvent, row: TData) {
+		if (!href || clickedControl(event)) return;
+		if (event.metaKey || event.ctrlKey) window.open(href(row), "_blank");
+		else void goto(href(row));
+	}
 
 	let sorting = $state<SortingState>(untrack(() => initial)); // where it starts; the reader re-sorts from there
 	let filter = $state("");
@@ -55,20 +75,23 @@
 	});
 </script>
 
-<div class="grid gap-3">
-	{#if filterable}
-		<Input class="max-w-xs" placeholder="Filter…" aria-label={`Filter ${label}`} bind:value={filter} />
+<div class="grid min-w-0 gap-3">
+	{#if filterable || toolbar}
+		<div class="flex flex-wrap items-center gap-2">
+			{#if filterable}<Input class="h-8 max-w-xs" placeholder="Filter…" aria-label={`Filter ${label}`} bind:value={filter} />{/if}
+			{@render toolbar?.()}
+		</div>
 	{/if}
 	{#if error}
 		<p class="text-sm text-destructive" role="alert">Couldn't load {label}: {error.message}</p>
 	{/if}
-	<div class="rounded-md border">
+	<div class="overflow-hidden rounded-lg border bg-card">
 		<Table.Root aria-label={label}>
 			<Table.Header>
 				{#each table.getHeaderGroups() as group (group.id)}
 					<Table.Row>
 						{#each group.headers as header (header.id)}
-							<Table.Head>
+							<Table.Head class={["bg-muted/40", ...headPlacement(header.column.columnDef.meta)]}>
 								{#if !header.isPlaceholder}
 									<FlexRender content={header.column.columnDef.header} context={header.getContext()} />
 								{/if}
@@ -86,9 +109,9 @@
 					{/each}
 				{:else}
 					{#each table.getRowModel().rows as row (row.id)}
-						<Table.Row>
+						<Table.Row class={href && "cursor-pointer"} onclick={(event: MouseEvent) => open(event, row.original)}>
 							{#each row.getVisibleCells() as cell (cell.id)}
-								<Table.Cell class="align-top">
+								<Table.Cell class={["align-top", ...placement(cell.column.columnDef.meta)]}>
 									<FlexRender content={cell.column.columnDef.cell} context={cell.getContext()} />
 								</Table.Cell>
 							{/each}

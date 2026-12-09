@@ -1,19 +1,52 @@
 <script lang="ts">
+	import Search from "@lucide/svelte/icons/search";
 	import { SvelteSet } from "svelte/reactivity";
 	import type { DecreeSummary } from "$api";
-	import EntityLink from "#lib/components/entity-link.svelte";
-	import RelativeTime from "#lib/components/relative-time.svelte";
+	import { lookOf } from "#lib/badges.ts";
+	import BrandMark from "#lib/components/brand-mark.svelte";
+	import Segmented from "#lib/components/segmented.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { count, usd } from "#lib/format.ts";
-	import { type History, itemKey, timeline } from "#lib/timeline.ts";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import { byDay, dayHeading } from "#lib/days.ts";
+	import { clock, count, usd } from "#lib/format.ts";
+	import { TONE_DOT } from "#lib/tones.ts";
+	import { type History, itemKey, type TimelineItem, timeline } from "#lib/timeline.ts";
 
+	/**
+	 * A user's conversation with Herald, by day: what they said on the left, what Herald DMed them on the right,
+	 * and under each decree how it ended. Filtered by kind and searched by text.
+	 */
 	let { history }: { history: History } = $props();
 	const items = $derived(timeline(history));
 
+	type Filter = "all" | "decrees" | "failed" | "builtin" | "dms";
+	/** Which items each filter keeps. */
+	const FILTERS: Record<Filter, { label: string; keep: (item: TimelineItem) => boolean }> = {
+		all: { label: "All", keep: () => true },
+		decrees: { label: "Decrees", keep: (item) => decreeOf(item) !== undefined },
+		failed: { label: "Failed", keep: (item) => decreeOf(item)?.status === "error" },
+		builtin: { label: "Built-in", keep: (item) => item.kind === "message" && item.message.handled_as === "builtin" },
+		dms: { label: "Herald's DMs", keep: (item) => item.kind === "dm" },
+	};
+	let filter = $state<Filter>("all");
+	let search = $state("");
+
+	const decreeOf = (item: TimelineItem): DecreeSummary | undefined => (item.kind === "dm" ? undefined : item.decree);
+	const textOf = (item: TimelineItem) => (item.kind === "message" ? item.message.text : item.kind === "dm" ? item.dm.text : item.decree.text);
+	const shown = $derived.by(() => {
+		const q = search.trim().toLowerCase();
+		const matches = (item: TimelineItem) => !q || [textOf(item), decreeOf(item)?.outcome ?? ""].some((t) => t.toLowerCase().includes(q));
+		return items.filter((item) => FILTERS[filter].keep(item) && matches(item));
+	});
+	const days = $derived(byDay(shown, (item) => item.at));
+	const options = $derived(
+		(Object.keys(FILTERS) as Filter[]).map((value) => ({ value, label: FILTERS[value].label, count: items.filter(FILTERS[value].keep).length })),
+	);
+
 	/** Text past either of these is clamped until opened. */
-	const LONG_CHARS = 400;
-	const LONG_LINES = 6;
+	const LONG_CHARS = 280;
+	const LONG_LINES = 4;
 	const opened = new SvelteSet<string>();
 	const isLong = (text: string) => text.length > LONG_CHARS || text.split("\n").length > LONG_LINES;
 	const toggle = (key: string) => (opened.has(key) ? opened.delete(key) : opened.add(key));
@@ -21,48 +54,85 @@
 
 {#snippet said(text: string, key: string)}
 	{@const clamp = isLong(text) && !opened.has(key)}
-	<p class={["whitespace-pre-wrap wrap-anywhere", clamp && "line-clamp-6"]}>{text}</p>
+	<p class={["whitespace-pre-wrap wrap-anywhere", clamp && "line-clamp-4"]}>{text}</p>
 	{#if isLong(text)}
-		<Button variant="link" size="xs" class="h-auto w-fit p-0 text-muted-foreground" onclick={() => toggle(key)}>{opened.has(key) ? "Show less" : "Show all"}</Button>
+		<Button variant="link" size="xs" class="h-auto w-fit p-0 text-xs opacity-80" onclick={() => toggle(key)}>{opened.has(key) ? "Show less" : "Show more"}</Button>
 	{/if}
 {/snippet}
 
-{#snippet decreeLine(decree: DecreeSummary)}
-	<span class="flex flex-wrap items-center gap-2">
-		<EntityLink kind="decree" id={decree.id} />
-		<StatusBadge kind="decree" status={decree.status} />
-		<span class="text-muted-foreground">{usd(decree.cost)}</span>
-		{#if decree.outcome}<span class="min-w-0 wrap-anywhere text-muted-foreground">{decree.outcome}</span>{/if}
-	</span>
+{#snippet outcome(decree: DecreeSummary)}
+	{@const look = lookOf({ kind: "decree", status: decree.status })}
+	<a
+		href={`/decrees/${decree.id}`}
+		class={[
+			"group grid gap-1 rounded-lg border px-3 py-2 text-xs transition-colors hover:bg-accent/50",
+			decree.status === "error" && "border-red-500/25 bg-red-500/5",
+		]}
+	>
+		<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+			<span class={["size-1.5 rounded-full", TONE_DOT[look.tone]]}></span>
+			<span class="font-medium">Decree <span class="font-mono">#{decree.id}</span></span>
+			<StatusBadge kind="decree" status={decree.status} />
+			<span class="ml-auto text-muted-foreground tabular-nums">{usd(decree.cost)}</span>
+		</span>
+		{#if decree.outcome}
+			<span class={["line-clamp-3 wrap-anywhere text-muted-foreground", decree.status === "error" && "text-red-700 dark:text-red-300"]} title={decree.outcome}>{decree.outcome}</span>
+		{/if}
+	</a>
 {/snippet}
 
-<ol class="grid min-w-0 gap-3 text-sm" aria-label="Timeline">
-	{#each items as item (itemKey(item))}
-		{@const key = itemKey(item)}
-		<li class={["grid min-w-0 gap-1 border-l-2 pl-3", item.kind === "dm" && "border-primary/60"]}>
-			<span class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-				<RelativeTime at={item.at} />
-				{#if item.kind === "message"}
-					<StatusBadge kind="handled" status={item.message.handled_as} />
-					<span>{item.message.is_dm ? "They DMed Herald" : "They mentioned Herald"}</span>
-				{:else if item.kind === "dm"}
-					<span class="font-medium text-foreground">Herald DMed them</span>
-					{#if item.dm.files}<span>{count(item.dm.files)} {item.dm.files === 1 ? "file" : "files"}</span>{/if}
-				{:else}
-					<span>Decree</span>
-				{/if}
-			</span>
-			{#if item.kind === "message"}
-				{@render said(item.message.text, key)}
-				{#if item.decree}{@render decreeLine(item.decree)}{/if}
-			{:else if item.kind === "dm"}
-				{#if item.dm.text}{@render said(item.dm.text, key)}{:else}<p class="text-muted-foreground">(no text)</p>{/if}
-			{:else}
-				{@render said(item.decree.text, key)}
-				{@render decreeLine(item.decree)}
-			{/if}
-		</li>
+<div class="grid min-w-0 gap-4">
+	<div class="flex min-w-0 flex-wrap items-center gap-2">
+		<Segmented label="Show" bind:value={filter} {options} />
+		<div class="relative ml-auto w-full sm:w-64">
+			<Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+			<Input class="h-8 pl-8" placeholder="Search the conversation" aria-label="Search the conversation" bind:value={search} />
+		</div>
+	</div>
+
+	{#each days as group (group.day)}
+		<section class="grid gap-3" aria-label={dayHeading(group.day)}>
+			<h3 class="sticky top-12 z-10 -mx-1 bg-background/90 px-1 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase backdrop-blur">
+				{dayHeading(group.day)}
+			</h3>
+			<ol class="grid gap-4">
+				{#each group.items as item (itemKey(item))}
+					{@const key = itemKey(item)}
+					{#if item.kind === "dm"}
+						<li class="flex justify-end gap-2 pl-8 sm:pl-16">
+							<div class="grid max-w-[min(42rem,100%)] justify-items-end gap-1">
+								<span class="flex items-center gap-2 text-xs text-muted-foreground">
+									Herald · {clock(item.at)}
+									{#if item.dm.files}· {count(item.dm.files)} {item.dm.files === 1 ? "file" : "files"}{/if}
+								</span>
+								<div class="grid gap-1 rounded-2xl rounded-tr-sm bg-primary/10 px-3.5 py-2 text-sm text-foreground ring-1 ring-primary/15">
+									{#if item.dm.text}{@render said(item.dm.text, key)}{:else}<p class="text-muted-foreground italic">(no text)</p>{/if}
+								</div>
+							</div>
+							<BrandMark class="mt-5 size-6 rounded-md" />
+						</li>
+					{:else}
+						{@const decree = decreeOf(item)}
+						<li class="grid max-w-[min(42rem,100%)] gap-1.5 pr-8 sm:pr-16">
+							<span class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+								{clock(item.at)}
+								{#if item.kind === "message"}
+									· {item.message.is_dm ? "DM" : "mention"}
+									<StatusBadge kind="handled" status={item.message.handled_as} />
+								{:else}
+									· decree
+								{/if}
+							</span>
+							<div class="grid w-fit max-w-full gap-1 rounded-2xl rounded-tl-sm bg-muted px-3.5 py-2 text-sm">
+								{@render said(textOf(item), key)}
+							</div>
+							{#if decree}{@render outcome(decree)}{/if}
+						</li>
+					{/if}
+				{/each}
+			</ol>
+		</section>
 	{:else}
-		<li class="text-muted-foreground">Nothing yet.</li>
+		<p class="py-12 text-center text-sm text-muted-foreground">{items.length ? "Nothing matches." : "Nothing yet."}</p>
 	{/each}
-</ol>
+</div>

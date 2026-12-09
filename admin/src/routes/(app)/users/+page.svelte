@@ -1,33 +1,49 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { AnyColumn } from "#lib/columns.ts";
-	import type { UserSummary } from "$api";
+	import type { Role, UserSummary } from "$api";
 	import { sortable, when } from "#lib/columns.ts";
 	import DataTable from "#lib/components/data-table.svelte";
-	import StatusBadge from "#lib/components/status-badge.svelte";
+	import PageHeader from "#lib/components/page-header.svelte";
+	import Segmented from "#lib/components/segmented.svelte";
 	import { renderComponent } from "#lib/components/ui/data-table/index.js";
 	import UserCell from "#lib/components/user-cell.svelte";
 	import { count, usd } from "#lib/format.ts";
 	import { queries } from "#lib/queries.ts";
 
 	const users = createQuery(() => queries.users());
+	let role = $state<Role | "all">("all");
+	const shown = $derived(users.data?.filter((u) => role === "all" || u.role === role || (role === "courtier" && u.role === "monarch")));
+	const tally = (r: Role) => users.data?.filter((u) => u.role === r).length;
 
 	const columns: AnyColumn<UserSummary>[] = [
-		{ accessorKey: "role", header: sortable("Role"), cell: ({ row }) => renderComponent(StatusBadge, { kind: "role", status: row.original.role }) },
-		{ accessorKey: "name", header: sortable("Name"), cell: ({ row }) => renderComponent(UserCell, { id: row.original.id, name: row.original.name }) },
-		{ accessorKey: "decrees", header: sortable("Decrees"), cell: ({ row }) => count(row.original.decrees) },
-		{ accessorKey: "spend", header: sortable("Spend"), cell: ({ row }) => usd(row.original.spend) },
-		{ accessorKey: "activeTasks", header: sortable("Active tasks") },
-		when("lastSeen", "Last seen"),
+		{
+			id: "name",
+			accessorFn: (u) => u.name ?? u.id,
+			header: sortable("Name"),
+			cell: ({ row }) => renderComponent(UserCell, { id: row.original.id, name: row.original.name, avatar: row.original.avatar, role: row.original.role }),
+		},
+		{ accessorKey: "decrees", header: sortable("Decrees"), cell: ({ row }) => count(row.original.decrees), meta: { numeric: true } },
+		{ accessorKey: "spend", header: sortable("Spend"), cell: ({ row }) => usd(row.original.spend), meta: { numeric: true } },
+		{ accessorKey: "activeTasks", header: sortable("Active tasks"), meta: { numeric: true, minor: true } },
+		{ ...when<UserSummary>("lastSeen", "Last seen"), meta: { minor: true } },
 	];
 </script>
 
-<DataTable
-	label="users"
-	data={users.data}
-	error={users.error}
-	{columns}
-	filterable
-	sorting={[{ id: "lastSeen", desc: true }]}
-	empty="Nobody has written to Herald yet."
-/>
+<PageHeader>
+	{#snippet meta()}{#if users.data}<span class="rounded-full bg-muted px-2 text-xs text-muted-foreground tabular-nums">{users.data.length}</span>{/if}{/snippet}
+</PageHeader>
+
+<DataTable label="users" data={shown} error={users.error} {columns} filterable href={(u) => `/users/${u.id}`} sorting={[{ id: "lastSeen", desc: true }]} empty="Nobody has written to Herald yet.">
+	{#snippet toolbar()}
+		<Segmented
+			label="Who"
+			bind:value={role}
+			options={[
+				{ value: "all", label: "Everyone", count: users.data?.length },
+				{ value: "courtier", label: "The court", count: (tally("courtier") ?? 0) + (tally("monarch") ?? 0) },
+				{ value: "stranger", label: "Strangers", count: tally("stranger") },
+			]}
+		/>
+	{/snippet}
+</DataTable>
