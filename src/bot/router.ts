@@ -5,17 +5,31 @@ import type { HandledAs, InboundInput } from "../db/index.ts";
 import { matchOrder } from "../orders/index.ts";
 import { bus } from "../util/events.ts";
 import { castOrder, handleDecree } from "./decrees.ts";
+import { repliedDecree } from "./follow-up.ts";
 import type { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
 
 /**
  * Returns the command text if `message` is addressed to the bot, else null.
- * In a server that means an @mention; in a DM every message counts (a stray mention is stripped).
+ * In a server that means an @mention in its text; in a DM every message counts (a stray mention is stripped).
+ * A reply that only pings Herald is not addressed to it here: see `addressedCommand`.
  */
 export function extractCommand(message: Message, botId: string): string | null {
-  const strip = () => message.content.replace(new RegExp(`<@!?${botId}>`, "g"), "").trim();
+  const mention = new RegExp(`<@!?${botId}>`, "g");
+  const strip = () => message.content.replace(mention, "").trim();
   if (message.channel.isDMBased()) return strip();
-  return message.mentions.users.has(botId) ? strip() : null;
+  return mention.test(message.content) ? strip() : null;
+}
+
+/**
+ * The command text if `message` is addressed to Herald: an @mention or DM (`extractCommand`), or a
+ * reply that pings Herald and follows up on a decree. A pinging reply to anything else Herald posted,
+ * such as a task's message, is chatter and not a command.
+ */
+async function addressedCommand(herald: Herald, message: Message, botId: string): Promise<string | null> {
+  const command = extractCommand(message, botId);
+  if (command !== null || !message.mentions.users.has(botId)) return command;
+  return (await repliedDecree(message, herald.store)) ? message.content.trim() : null;
 }
 
 /** Sends a built-in's reply privately; in a server, the command gets 📬 (or ❌ if the DM failed). */
@@ -39,7 +53,7 @@ export async function onMessage(herald: Herald, message: Message): Promise<void>
   if (!message.inGuild() && !message.channel.isDMBased()) return;
   const me = herald.client.user;
   if (!me) return;
-  const command = extractCommand(message, me.id);
+  const command = await addressedCommand(herald, message, me.id);
   if (command === null) return;
   const name = message.member?.displayName ?? message.author.username;
   const record: Recorder = (as, commandId) => recordInbound(herald, message, name, as, commandId ?? null);

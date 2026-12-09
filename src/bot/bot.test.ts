@@ -59,7 +59,22 @@ test("extractCommand needs a mention in servers but not in DMs", () => {
   expect(extractCommand(fakeMessage(`<@${BOT}> kick Z`).message, BOT)).toBe("kick Z");
   expect(extractCommand(fakeMessage(`<@!${BOT}>  tasks `).message, BOT)).toBe("tasks");
   expect(extractCommand(fakeMessage("kick Z", { mentionsBot: false }).message, BOT)).toBeNull();
+  expect(extractCommand(fakeMessage("kick Z").message, BOT)).toBeNull(); // a reply's ping alone isn't a mention
   expect(extractCommand(fakeMessage("kick Z", { dm: true, mentionsBot: false }).message, BOT)).toBe("kick Z");
+});
+
+test("a reply that only pings Herald is a command when it follows up on a decree, not when it answers a task's post", async () => {
+  const { store, herald } = setup();
+  store.insertCommand({ channelId: "c1", text: "summarize", userId: "m", messageId: "decree-msg" });
+  /** A reply to `replyTo` that pings Herald (mentionsBot) without a mention in its text. */
+  const pingingReply = (replyTo: string, referenced: object) =>
+    Object.assign(fakeMessage("tasks").message, { reference: { messageId: replyTo }, fetchReference: async () => referenced });
+  const taskPost = { author: { id: BOT }, content: "you smell", reference: { messageId: "chatter" } };
+
+  await onMessage(herald, pingingReply("task-post", taskPost));
+  expect(store.inbound({ limit: 10 })).toEqual([]);
+  await onMessage(herald, pingingReply("decree-msg", taskPost));
+  expect(store.inbound({ limit: 10 }).map((r) => [r.text, r.handled_as])).toEqual([["tasks", "builtin"]]);
 });
 
 test("requesters: the monarch, courtiers, and nobody else", () => {
