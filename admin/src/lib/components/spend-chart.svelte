@@ -5,25 +5,24 @@
 	import * as Chart from "#lib/components/ui/chart/index.js";
 	import { shortDay } from "#lib/days.ts";
 	import { usd } from "#lib/format.ts";
+	import { isSource, SOURCES, type Source } from "#lib/sources.ts";
 
 	/** Spend per day as stacked bars, one per source, over every day in `range` (days without spend show as gaps). */
 	let { days, range, class: className = "h-60" }: { days: DaySpend[]; range: string[]; class?: ClassValue } = $props();
 
 	/** Each source of spend, as the chart labels and colours it. */
-	const config = {
-		decree: { label: "Decrees", color: "var(--chart-1)" },
-		ai: { label: "ctx.ai", color: "var(--chart-2)" },
-		admin: { label: "Panel AI", color: "var(--chart-3)" },
-	} satisfies Chart.ChartConfig;
-	type Source = keyof typeof config;
-	const SOURCES = Object.keys(config) as Source[];
+	const config = Object.fromEntries(Object.entries(SOURCES).map(([key, s]) => [key, { label: s.label, color: s.color }])) as Record<
+		Source,
+		{ label: string; color: string }
+	> satisfies Chart.ChartConfig;
+	const KEYS = Object.keys(SOURCES) as Source[];
 
 	/** One row per day of the range, a column per source; the API leaves out days with no spend. */
 	const rows = $derived.by(() => {
 		const byDay = new Map(range.map((day) => [day, { day, decree: 0, ai: 0, admin: 0 }]));
 		for (const d of days) {
 			const row = byDay.get(d.day);
-			if (row && d.source in config) row[d.source as Source] += d.cost;
+			if (row && isSource(d.source)) row[d.source] += d.cost;
 		}
 		return [...byDay.values()];
 	});
@@ -37,7 +36,7 @@
 		<BarChart
 			data={rows}
 			x="day"
-			series={SOURCES.map((key) => ({ key, label: config[key].label, color: config[key].color }))}
+			series={KEYS.map((key) => ({ key, label: config[key].label, color: config[key].color }))}
 			seriesLayout="stack"
 			bandPadding={0.25}
 			legend

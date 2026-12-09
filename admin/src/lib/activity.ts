@@ -1,11 +1,14 @@
 /** How the live feed reads each kind of event: a line of text and, where there's an id, a page to open. */
 import type { AdminEvent } from "$api";
-import { usd } from "./format.ts";
+import { modelName, usd } from "./format.ts";
+import { isSource, SOURCES } from "./sources.ts";
 
 export interface FeedLine {
 	text: string;
 	href?: string;
 	tone?: "ok" | "error";
+	/** A dot's colour beside the line (spend, in its source's chart colour). */
+	dot?: string;
 }
 
 /** A user's name as the panel calls them, if it knows them. */
@@ -29,8 +32,9 @@ const DESCRIBE: { [K in AdminEvent["type"]]: Describe<K> } = {
 		tone: c.ok ? "ok" : "error",
 	}),
 	usage: (u) => ({
-		text: `${usd(u.costUsd)} on ${u.model} (${u.source})`,
+		text: `${isSource(u.source) ? SOURCES[u.source].noun : u.source} spent ${usd(u.costUsd)} on ${modelName(u.model)}`,
 		href: u.commandId ? `/decrees/${u.commandId}` : u.taskId ? `/tasks/${u.taskId}` : "/usage",
+		dot: isSource(u.source) ? SOURCES[u.source].color : undefined,
 	}),
 	"task.run": (r) => ({
 		text: `Task ${r.id} ran in ${Math.round(r.ms)}ms${r.ok ? "" : `: ${r.error}`}`,
