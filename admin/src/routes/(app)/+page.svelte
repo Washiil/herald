@@ -18,6 +18,7 @@
 	import { change, lastDays } from "#lib/days.ts";
 	import { bytes, count, duration, greeting, modelName, usd } from "#lib/format.ts";
 	import { live } from "#lib/live.svelte.ts";
+	import { effortPhrase } from "#lib/models.ts";
 	import { queries } from "#lib/queries.ts";
 	import { session } from "#lib/session.ts";
 	import { liveCounts, liveOrder } from "#lib/tasks.ts";
@@ -69,7 +70,7 @@
 				{#if o.health.ready}online in {count(o.health.guilds)} server{o.health.guilds === 1 ? "" : "s"}{:else}<span class={TONE_TEXT.danger}>not connected to Discord</span>{/if}
 				· up {duration(o.health.uptimeSeconds)} ·
 			</span>
-			<a href="/settings#model" class="hover:text-foreground" title="The model decrees use. Change it in Settings.">{modelName(o.model.model)} · {o.model.effort} effort</a>
+			<a href="/settings#model" class="hover:text-foreground" title="The model decrees use. Change it in Settings.">{modelName(o.model.model)} · {effortPhrase(o.model.effort)} effort</a>
 		{:else}
 			<Skeleton class="inline-block h-4 w-72 align-middle" />
 		{/if}

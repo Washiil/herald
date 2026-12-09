@@ -9,35 +9,35 @@ type Look = { tone: Tone; label: string; icon?: Component };
 
 export const BADGES = {
 	task: {
-		active: { tone: "success", label: "active" },
-		done: { tone: "neutral", label: "done" },
-		cancelled: { tone: "muted", label: "cancelled" },
-		error: { tone: "danger", label: "error" },
+		active: { tone: "success", label: "Active" },
+		done: { tone: "neutral", label: "Done" },
+		cancelled: { tone: "muted", label: "Cancelled" },
+		error: { tone: "danger", label: "Error" },
 	} satisfies Record<TaskStatus, Look>,
 	/** A task as it is now: an active one running, failing or dormant (not running, e.g. in safe mode), else how it ended. */
 	taskState: {
-		running: { tone: "success", label: "running" },
-		failing: { tone: "danger", label: "failing" },
-		dormant: { tone: "warning", label: "dormant" },
-		done: { tone: "neutral", label: "done" },
-		cancelled: { tone: "muted", label: "cancelled" },
-		error: { tone: "danger", label: "error" },
+		running: { tone: "success", label: "Running" },
+		failing: { tone: "danger", label: "Failing" },
+		dormant: { tone: "warning", label: "Dormant" },
+		done: { tone: "neutral", label: "Done" },
+		cancelled: { tone: "muted", label: "Cancelled" },
+		error: { tone: "danger", label: "Error" },
 	} satisfies Record<TaskState, Look>,
 	decree: {
-		running: { tone: "neutral", label: "running" },
-		ok: { tone: "success", label: "ok" },
-		error: { tone: "danger", label: "failed" },
+		running: { tone: "neutral", label: "Running" },
+		ok: { tone: "success", label: "OK" },
+		error: { tone: "danger", label: "Failed" },
 	} satisfies Record<CommandStatus, Look>,
 	handled: {
-		ignored: { tone: "muted", label: "ignored" },
-		builtin: { tone: "outline", label: "built-in" },
-		order: { tone: "neutral", label: "order" },
-		decree: { tone: "neutral", label: "decree" },
+		ignored: { tone: "muted", label: "Ignored" },
+		builtin: { tone: "outline", label: "Built-in" },
+		order: { tone: "neutral", label: "Order" },
+		decree: { tone: "neutral", label: "Decree" },
 	} satisfies Record<HandledAs, Look>,
 	role: {
-		monarch: { tone: "neutral", label: "monarch", icon: Crown },
-		courtier: { tone: "outline", label: "courtier", icon: Shield },
-		stranger: { tone: "muted", label: "stranger" },
+		monarch: { tone: "neutral", label: "Monarch", icon: Crown },
+		courtier: { tone: "outline", label: "Courtier", icon: Shield },
+		stranger: { tone: "muted", label: "Stranger" },
 	} satisfies Record<Role, Look>,
 } as const;
 

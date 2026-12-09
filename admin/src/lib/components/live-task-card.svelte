@@ -41,7 +41,7 @@
 			>
 			<span class="truncate text-xs text-muted-foreground">{how ?? (state === "dormant" ? "not running" : task.id)}</span>
 		</div>
-		<span class={["relative shrink-0 text-[11px] capitalize", state === "running" ? "text-muted-foreground" : TONE_TEXT[look.tone]]} title={TASK_STATE_HINT[state]}>{look.label}</span>
+		<span class={["relative shrink-0 text-[11px]", state === "running" ? "text-muted-foreground" : TONE_TEXT[look.tone]]} title={TASK_STATE_HINT[state]}>{look.label}</span>
 	</div>
 	<div class="flex min-w-0 items-end justify-between gap-3">
 		<span class={["min-w-0 truncate text-xs", failing ? "text-destructive" : "text-muted-foreground"]}>

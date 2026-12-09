@@ -6,7 +6,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import { modelName } from "#lib/format.ts";
-	import { offeredModels } from "#lib/models.ts";
+	import { EFFORT_LABELS, effortPhrase, offeredModels } from "#lib/models.ts";
 	import { queries } from "#lib/queries.ts";
 
 	/**
@@ -31,7 +31,7 @@
 		{#snippet child({ props })}
 			<Button {...props} type="button" variant="ghost" size="sm" class="h-9 shrink-0 gap-1 rounded-full px-2.5 text-xs text-muted-foreground" title="The model and effort this session asks Claude with">
 				<Cpu class="size-3.5" />
-				{#if using}<span class="hidden sm:inline">{modelName(using.model)} · {using.effort}</span>{/if}
+				{#if using}<span class="hidden sm:inline">{modelName(using.model)} · {effortPhrase(using.effort)}</span>{/if}
 				<ChevronDown class="size-3 opacity-60" />
 			</Button>
 		{/snippet}
@@ -48,9 +48,9 @@
 			<DropdownMenu.Separator />
 			<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">Effort</DropdownMenu.Label>
 			<DropdownMenu.RadioGroup value={effort ?? HERALDS} onValueChange={(v) => onchange({ model, effort: (v || null) as Effort | null })}>
-				<DropdownMenu.RadioItem value={HERALDS} closeOnSelect={false}>Herald's current <span class="ml-auto text-xs text-muted-foreground">{s.current.effort}</span></DropdownMenu.RadioItem>
+				<DropdownMenu.RadioItem value={HERALDS} closeOnSelect={false}>Herald's current <span class="ml-auto text-xs text-muted-foreground">{effortPhrase(s.current.effort)}</span></DropdownMenu.RadioItem>
 				{#each s.efforts as level (level)}
-					<DropdownMenu.RadioItem value={level} closeOnSelect={false}>{level}</DropdownMenu.RadioItem>
+					<DropdownMenu.RadioItem value={level} closeOnSelect={false}>{EFFORT_LABELS[level]}</DropdownMenu.RadioItem>
 				{/each}
 			</DropdownMenu.RadioGroup>
 		{:else}
