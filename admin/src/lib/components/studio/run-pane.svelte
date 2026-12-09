@@ -2,10 +2,9 @@
 	import Activity from "@lucide/svelte/icons/activity";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import MessageSquareShare from "@lucide/svelte/icons/message-square-share";
-	import X from "@lucide/svelte/icons/x";
 	import type { TaskDetail } from "$api";
 	import RelativeTime from "#lib/components/relative-time.svelte";
-	import { Alert, AlertDescription, AlertTitle } from "#lib/components/ui/alert/index.js";
+	import DeployOutcomeAlert from "#lib/components/studio/deploy-outcome.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import { clock, count } from "#lib/format.ts";
@@ -43,7 +42,6 @@
 		failed: { icon: CircleAlert, heading: "Couldn't load the task" },
 	};
 	const empty = $derived(failed === undefined ? EMPTY.unstarted : { ...EMPTY.failed, text: failed });
-	const OUTCOME_TONE = { success: "border-success/30", info: "", warning: "border-warning/40", danger: "border-destructive/40" } as const;
 
 	const send = (error: FeedError) => onsend(failurePrompt(error, feed?.logs ?? []));
 	/** The task's errors, newest first: those seen live, and its last one if the stream didn't bring it. */
@@ -60,17 +58,7 @@
 
 <!-- One column no wider than the pane: long errors and log lines wrap or truncate inside it. -->
 <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-y-auto p-3">
-	{#if outcome}
-		<Alert class={OUTCOME_TONE[outcome.tone]}>
-			<AlertTitle class="pr-6">{outcome.title}</AlertTitle>
-			{#if outcome.detail}<AlertDescription><pre class="max-h-40 overflow-auto text-xs whitespace-pre-wrap wrap-anywhere">{outcome.detail}</pre></AlertDescription>{/if}
-			{#if outcome.error}
-				{@const error = outcome.error}
-				<div class="mt-1">{@render sendButton({ at: Date.now(), text: error })}</div>
-			{/if}
-			<Button size="icon-xs" variant="ghost" class="absolute top-2 right-2" onclick={ondismiss} aria-label="Dismiss"><X /></Button>
-		</Alert>
-	{/if}
+	{#if outcome}<DeployOutcomeAlert {outcome} {ondismiss} onsend={(text) => send({ at: Date.now(), text })} />{/if}
 
 	{#if task}
 		<p class="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">

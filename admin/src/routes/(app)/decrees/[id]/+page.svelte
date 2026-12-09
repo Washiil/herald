@@ -137,6 +137,12 @@
 								{#if d.message.is_dm}<MessageCircle class="size-4 text-muted-foreground" /> A DM to Herald{:else}<Hash class="size-4 text-muted-foreground" /> A mention in {#if d.message.channelName}#{d.message.channelName}{:else}<span class="font-mono text-xs">{d.message.channel_id}</span>{/if}{/if}
 							</dd>
 						</div>
+					{:else if d.channelName}
+						<!-- No message logged: where it was given, by its channel (an order cast from the admin panel says so). -->
+						<div class="grid gap-1">
+							<dt class="text-xs text-muted-foreground">Where</dt>
+							<dd>{d.channelName === "admin panel" ? "Cast from the admin panel" : `#${d.channelName}`}</dd>
+						</div>
 					{/if}
 					<div class="grid gap-1">
 						<dt class="text-xs text-muted-foreground">Cost</dt>

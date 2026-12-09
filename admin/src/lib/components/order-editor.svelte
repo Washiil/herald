@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CodeXml from "@lucide/svelte/icons/code-xml";
 	import Save from "@lucide/svelte/icons/save";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
@@ -59,6 +60,9 @@
 	<CodeWorkbench {editing} thing="order" onsave={saveCode}>
 		{#snippet toolbar()}
 			<Button disabled={!editing.dirty || save.isPending} onclick={saveCode} title="Save the new code (Ctrl+S)"><Save />{save.isPending ? "Saving…" : "Save"}</Button>
+			<MonarchOnly>
+				<Button variant="outline" href={`/studio?order=${encodeURIComponent(o.name)}`} title="Work on it with Claude, turn by turn"><CodeXml /> Open in Studio</Button>
+			</MonarchOnly>
 		{/snippet}
 		{#snippet side()}
 			<Tabs.Root value="details">

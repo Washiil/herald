@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { type DeployFacts, deployButton, startOutcome, updateOutcome } from "./deploy.ts";
+import { type DeployFacts, deployButton, orderOutcome, refusedOutcome, startOutcome, updateOutcome } from "./deploy.ts";
 
 const facts = (f: Partial<DeployFacts> = {}): DeployFacts => ({
+	kind: "task",
 	linked: false,
 	live: false,
 	deploying: false,
@@ -10,6 +11,8 @@ const facts = (f: Partial<DeployFacts> = {}): DeployFacts => ({
 	empty: false,
 	problems: 0,
 	conflict: false,
+	unnamed: false,
+	undescribed: false,
 	...f,
 });
 
@@ -43,4 +46,25 @@ test("each outcome reads as what happened, and failures carry their error to sen
 	expect(updateOutcome({ applied: "renamed", rolledBack: false, result: null, running: true }).title).toContain("Renamed");
 	expect(updateOutcome({ applied: "live", rolledBack: true, result: "FAILED: bad", running: true })).toMatchObject({ tone: "danger", error: "FAILED: bad" });
 	expect(updateOutcome({ applied: "saved", rolledBack: false, result: null, running: false }).title).toContain("next start");
+});
+
+test("an order's session saves its order once it's named and has code without problems, then updates it with what changed", () => {
+	const order = { kind: "order" as const };
+	expect(deployButton(facts(order))).toEqual({ action: "save", why: null });
+	expect(deployButton(facts({ ...order, unnamed: true })).why).toContain("Name the order first");
+	expect(deployButton(facts({ ...order, undescribed: true })).why).toContain("Describe the order first");
+	expect(deployButton(facts({ ...order, empty: true })).why).toContain("Write the order's code first");
+	const saved = { ...order, linked: true };
+	expect(deployButton(facts(saved))).toEqual({ action: "resave", why: null });
+	expect(deployButton(facts({ ...saved, codeChanged: false, titleChanged: true })).why).toBeNull(); // a new description alone
+	expect(deployButton(facts({ ...saved, codeChanged: false })).why).toBe("The order is saved as it is.");
+	expect(deployButton(facts({ ...saved, conflict: true })).why).toContain("The order changed elsewhere");
+	expect(deployButton(facts({ ...saved, undescribed: true })).why).toContain("Describe the order first"); // not "Untitled order"
+});
+
+test("an order's save reads as how to cast it, and a refusal as nothing saved", () => {
+	const r = (created: boolean) => ({ created, order: { name: "roll-call" } }) as Parameters<typeof orderOutcome>[0];
+	expect(orderOutcome(r(true)).title).toContain("@herald roll-call");
+	expect(orderOutcome(r(false)).title).toBe("Updated: order roll-call runs this code.");
+	expect(refusedOutcome("save", "Taken.")).toMatchObject({ title: "Couldn't save the order.", detail: "Taken." });
 });
