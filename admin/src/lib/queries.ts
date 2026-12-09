@@ -18,6 +18,8 @@ import type {
 	OrdersResponse,
 	OverviewResponse,
 	ProvidersResponse,
+	StudioSessionDetail,
+	StudioSessionsResponse,
 	TasksResponse,
 	UsageResponse,
 	UserDetail,
@@ -38,6 +40,7 @@ export const keys = {
 	logs: ["logs"],
 	settings: ["settings"],
 	members: ["members"],
+	studio: ["studio"],
 } as const;
 
 export type Topic = keyof typeof keys;
@@ -112,6 +115,21 @@ export const queries = {
 			queryFn: ({ signal }) => api.get<MemberMatch[]>(withQuery("/api/members", { q }), { signal }),
 			enabled: q.trim().length > 0,
 			staleTime: 30_000,
+		}),
+	/** The Studio's sessions, touched last first: stale at once, as drafts and titles save all the time without telling it. */
+	studioSessions: () =>
+		queryOptions({
+			queryKey: [...keys.studio, "sessions"],
+			queryFn: ({ signal }) => api.get<StudioSessionsResponse>("/api/studio/sessions", { signal }),
+			staleTime: 0,
+		}),
+	/** A Studio session with its draft and chat: always fetched afresh when opened, since the draft saves as it's typed. */
+	studioSession: (id: number) =>
+		queryOptions({
+			queryKey: [...keys.studio, "sessions", id],
+			queryFn: ({ signal }) => api.get<StudioSessionDetail>(`/api/studio/sessions/${id}`, { signal }),
+			refetchOnMount: "always",
+			refetchOnWindowFocus: false,
 		}),
 	/** The log lines from before the page opened; newer ones arrive on the event stream. */
 	logs: () =>

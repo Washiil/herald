@@ -34,7 +34,8 @@
 </script>
 
 <svelte:head>
-	<title>{[detail, current?.title, "Herald"].filter(Boolean).join(" · ")}</title>
+	<!-- (A detail named like its section, as the Studio's is on a phone, isn't said twice.) -->
+	<title>{[...new Set([detail, current?.title, "Herald"].filter(Boolean))].join(" · ")}</title>
 </svelte:head>
 
 <Sidebar.Provider>
