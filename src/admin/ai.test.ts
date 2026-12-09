@@ -206,6 +206,22 @@ test("a follow-up question is asked after the conversation so far", async () => 
   expect((await call("/api/ai/ask", { method: "POST", body: { question: "?", history: tooLong } })).status).toBe(400);
 });
 
+test("a side check (show: false) doesn't replace the answer's table", async () => {
+  store.kvSet("bells", 7);
+  const before = bodies.length;
+  script = (_body, n) => {
+    if (n === before)
+      return { content: [toolUse("q1", "query_sql", { sql: "SELECT key FROM kv WHERE key = 'bells'" })], stop_reason: "tool_use" };
+    if (n === before + 1)
+      return { content: [toolUse("q2", "query_sql", { sql: "SELECT 1 AS placeholder", show: false })], stop_reason: "tool_use" };
+    return { content: [text("One.")] };
+  };
+  const { data } = await call<AskResponse>("/api/ai/ask", { method: "POST", body: { question: "Which bells?" } });
+  expect(data.table).toEqual({ columns: ["key"], rows: [["bells"]] });
+  expect(data.queries).toEqual(["SELECT key FROM kv WHERE key = 'bells'", "SELECT 1 AS placeholder"]); // both are listed as run
+  expect(bodies[before].tools.find((t: any) => t.name === "query_sql").input_schema.properties.show).toBeDefined();
+});
+
 test("asking that runs out of rounds says so, with the queries it ran", async () => {
   let n = 0;
   script = () => ({ content: [toolUse(`q${++n}`, "query_sql", { sql: `SELECT ${n} AS n` })], stop_reason: "tool_use" });
