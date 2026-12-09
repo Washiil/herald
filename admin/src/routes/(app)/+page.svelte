@@ -102,9 +102,23 @@
 		>
 			{#snippet hint()}{o ? `${count(o.decrees.dayBefore.decrees)} the day before` : "…"}{/snippet}
 		</StatCard>
-		<StatCard label="Active tasks" icon={ListChecks} tone="gold" value={o && count(o.activeTasks)} href="/tasks">
+		<StatCard
+			label="Active tasks"
+			icon={ListChecks}
+			tone={failing ? "danger" : o?.dormantTasks ? "warning" : "gold"}
+			value={o && count(o.activeTasks)}
+			href="/tasks"
+		>
 			{#snippet hint()}
-				{#if !o}…{:else if failing}<span class="text-red-600 dark:text-red-400">{failing} failing</span>{:else}All running cleanly{/if}
+				{#if !o}
+					…
+				{:else if !o.activeTasks}
+					None active
+				{:else}
+					{count(o.activeTasks - o.dormantTasks)} running
+					{#if failing}· <span class="text-red-600 dark:text-red-400">{failing} failing</span>{/if}
+					{#if o.dormantTasks}· <span class="text-amber-700 dark:text-amber-400" title="Active but not running, e.g. Herald started in safe mode">{o.dormantTasks} dormant</span>{/if}
+				{/if}
 			{/snippet}
 		</StatCard>
 		<StatCard

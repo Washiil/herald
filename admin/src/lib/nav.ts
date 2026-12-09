@@ -50,12 +50,11 @@ export const PAGES: Page[] = [
 		description: "Decrees that keep running: listeners and timers.",
 		icon: ListChecks,
 		group: "Automation",
-		badge: (o) =>
-			o.failingTasks.length
-				? { count: o.failingTasks.length, tone: "danger", title: "failing" }
-				: o.activeTasks
-					? { count: o.activeTasks, tone: "neutral", title: "active" }
-					: null,
+		badge: (o) => {
+			if (o.failingTasks.length) return { count: o.failingTasks.length, tone: "danger", title: "failing" };
+			if (o.dormantTasks) return { count: o.dormantTasks, tone: "warning", title: "dormant (active but not running)" };
+			return o.activeTasks ? { count: o.activeTasks, tone: "neutral", title: "running" } : null;
+		},
 	},
 	{ href: "/orders", title: "Orders", description: "Saved commands anyone in the court can cast by name.", icon: ScrollText, group: "Automation" },
 	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: Sparkles, group: "Tools", monarchOnly: true },

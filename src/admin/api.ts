@@ -125,6 +125,8 @@ export interface OverviewResponse {
   /** Decrees in the last 24 hours and the 24 before, with how many failed. */
   decrees: { lastDay: { decrees: number; failed: number }; dayBefore: { decrees: number; failed: number } };
   activeTasks: number;
+  /** Active tasks that aren't running (e.g. Herald started in safe mode). */
+  dormantTasks: number;
   /** Running tasks whose latest run failed. */
   failingTasks: TaskSummary[];
   /** The last 30 days. */

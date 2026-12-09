@@ -314,6 +314,7 @@ test("the overview sums spend and counts today's decrees and tasks", async () =>
   expect(overview.spend.allTime.cost).toBeCloseTo(1.9);
   expect(overview.decrees.lastDay.decrees).toBe(3);
   expect(overview.failingTasks).toEqual([]);
+  expect(overview.dormantTasks).toBe(overview.activeTasks - herald.tasks.list().length);
   expect(overview.model).toEqual({ model: "claude-opus-5-5", effort: "medium" });
   expect(overview.recentDecrees.map((d) => d.id)).toEqual([...overview.recentDecrees.map((d) => d.id)].sort((a, b) => b - a));
   expect(overview.decreesByDay.reduce((n, d) => n + d.decrees, 0)).toBeGreaterThanOrEqual(3);
