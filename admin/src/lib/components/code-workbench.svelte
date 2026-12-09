@@ -19,6 +19,8 @@
 		side,
 	}: { editing: CodeEditing; thing: string; onsave: () => void; toolbar: Snippet; side: Snippet } = $props();
 	const mobile = new IsMobile();
+	/** The editor fits its code: at least 20rem, at most what the screen leaves. */
+	const fit = (max: string) => `min(max(20rem, ${editing.draft.split("\n").length * 19 + 24}px), ${max})`;
 </script>
 
 <div class="grid gap-3">
@@ -48,16 +50,16 @@
 	{/if}
 
 	{#if mobile.current}
-		<CodeEditor bind:value={editing.draft} readonly={editing.readOnly} problems={editing.problems} onSave={onsave} height="60svh" label={`The ${thing}'s code`} />
+		<CodeEditor bind:value={editing.draft} readonly={editing.readOnly} problems={editing.problems} onSave={onsave} height={fit("60svh")} label={`The ${thing}'s code`} />
 		<div>{@render side()}</div>
 	{:else}
-		<Resizable.PaneGroup direction="horizontal" class="min-h-[32rem] rounded-md">
+		<Resizable.PaneGroup direction="horizontal" class="rounded-md">
 			<Resizable.Pane defaultSize={60} minSize={30}>
-				<CodeEditor bind:value={editing.draft} readonly={editing.readOnly} problems={editing.problems} onSave={onsave} height="calc(100svh - 14rem)" label={`The ${thing}'s code`} />
+				<CodeEditor bind:value={editing.draft} readonly={editing.readOnly} problems={editing.problems} onSave={onsave} height={fit("calc(100svh - 14rem)")} label={`The ${thing}'s code`} />
 			</Resizable.Pane>
 			<Resizable.Handle withHandle />
 			<Resizable.Pane defaultSize={40} minSize={25} class="pl-4">
-				<div class="h-[calc(100svh-14rem)] overflow-auto">{@render side()}</div>
+				<div class="max-h-[calc(100svh-14rem)] overflow-auto">{@render side()}</div>
 			</Resizable.Pane>
 		</Resizable.PaneGroup>
 	{/if}

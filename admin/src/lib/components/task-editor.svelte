@@ -13,7 +13,8 @@
 	import Save from "@lucide/svelte/icons/save";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
-	import { BADGES, TASK_STATE_HINT, taskState } from "#lib/badges.ts";
+	import { TASK_STATE_HINT, taskState } from "#lib/badges.ts";
+	import { stamp } from "#lib/format.ts";
 	import { nameDetail } from "#lib/crumb.svelte.ts";
 	import TaskActions from "#lib/components/task-actions.svelte";
 	import TriagePanel from "#lib/components/triage-panel.svelte";
@@ -21,7 +22,6 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import * as Tabs from "#lib/components/ui/tabs/index.js";
-	import UserCell from "#lib/components/user-cell.svelte";
 	import { CodeEditing } from "#lib/editing.svelte.ts";
 	import { queries } from "#lib/queries.ts";
 	import { sameJson, stateChanges } from "#lib/state.ts";
@@ -31,7 +31,6 @@
 	const task = createQuery(() => queries.task(id));
 	const t = $derived(task.data);
 	const doing = $derived(t ? taskState(t) : "running");
-	const TASK_STATE_LOOK = BADGES.taskState;
 	nameDetail(() => (t ? `Task ${t.id}` : null));
 	const editing = new CodeEditing(() => task.data?.code);
 
@@ -122,7 +121,7 @@
 			<StatusBadge kind="taskState" status={doing} title={TASK_STATE_HINT[doing]} />
 			<span class="w-full text-sm text-muted-foreground">
 				<span>Task <span class="font-mono">{t.id}</span></span>
-				<span>· owned by {t.owner.name ?? t.owner.id}</span>
+				<span>· owned by <a class="hover:underline" href={`/users/${t.owner.id}`}>{t.owner.name ?? t.owner.id}</a></span>
 				{#if t.command_id !== null}<span>· from decree <EntityLink kind="decree" id={t.command_id} /></span>{/if}
 			</span>
 		{/snippet}
@@ -156,7 +155,7 @@
 				<Tabs.Content value="details" class="pt-3">
 					<div class="grid gap-4">
 						<div class="grid grid-cols-3 gap-2">
-							{#each [{ label: "Runs", value: String(t.runs) }, { label: "Failing", value: t.failures ? `${t.failures}× in a row` : "no", bad: !!t.failures }, { label: "State", value: TASK_STATE_LOOK[doing].label, bad: doing === "failing" || doing === "error" }] as stat (stat.label)}
+							{#each [{ label: "Runs", value: String(t.runs) }, { label: "Failing", value: t.failures ? `${t.failures}× in a row` : "no", bad: !!t.failures }, { label: "Last run", value: t.last_run_at ? stamp(t.last_run_at) : "never" }] as stat (stat.label)}
 								<div class="grid gap-0.5 rounded-lg bg-muted/50 px-3 py-2">
 									<span class="text-xs text-muted-foreground">{stat.label}</span>
 									<span class={["font-medium tabular-nums", stat.bad && "text-red-600 dark:text-red-400"]}>{stat.value}</span>
@@ -165,12 +164,8 @@
 						</div>
 						<p class="text-xs text-muted-foreground">{TASK_STATE_HINT[doing]}</p>
 						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-							<dt class="text-muted-foreground">Owner</dt>
-							<dd><UserCell {...t.owner} /></dd>
-							<dt class="text-muted-foreground">Last run</dt>
-							<dd><RelativeTime at={t.last_run_at} /></dd>
 							<dt class="text-muted-foreground">Created</dt>
-							<dd><RelativeTime at={t.created_at} />{#if t.command_id !== null}, by decree <EntityLink kind="decree" id={t.command_id} />{/if}</dd>
+							<dd><RelativeTime at={t.created_at} /></dd>
 							{#if t.ended_at}
 								<dt class="text-muted-foreground">Ended</dt>
 								<dd><RelativeTime at={t.ended_at} /></dd>

@@ -29,7 +29,7 @@
 		<span class="flex gap-1">
 			<Button
 				size={labelled ? "default" : "icon-sm"}
-				variant={labelled ? "outline" : "ghost"}
+				variant={labelled ? (task.failures ? "default" : "outline") : "ghost"}
 				disabled={!task.running || restart.isPending}
 				onclick={() => restart.mutate(undefined)}
 				aria-label={`Restart task ${task.id}`}
