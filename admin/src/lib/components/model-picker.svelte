@@ -58,11 +58,11 @@
 					disabled={!session.isMonarch}
 					onclick={() => pick({ model: model.id })}
 					class={[
-						"relative grid gap-1 rounded-lg border p-3 text-left transition-colors disabled:cursor-default",
+						"relative grid gap-1 rounded-lg border p-3 pr-9 text-left transition-colors disabled:cursor-default",
 						chosen ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-accent/50",
 					]}
 				>
-					<span class="flex items-center gap-2 font-medium">
+					<span class="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
 						{model.label}
 						{#if model.id === s.current.model}<span class="rounded-full bg-primary/10 px-1.5 text-[11px] text-primary">in use</span>{/if}
 						{#if model.id === s.defaults.model}<span class="rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground">herald.toml</span>{/if}

@@ -57,7 +57,7 @@
 </script>
 
 {#snippet viewAll(href: string, label: string)}
-	<a {href} class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">{label} <ArrowRight class="size-3.5" /></a>
+	<a {href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium whitespace-nowrap text-primary hover:underline">{label} <ArrowRight class="size-3.5" /></a>
 {/snippet}
 
 <PageHeader title={`${greeting()}${firstName ? `, ${firstName}` : ""}.`} description="Here's how Herald is doing.">
@@ -152,8 +152,8 @@
 		</StatCard>
 	</section>
 
-	<div class="grid gap-4 md:gap-6 lg:grid-cols-3">
-		<Card.Root class="lg:col-span-2">
+	<div class="grid gap-4 md:gap-6 xl:grid-cols-3">
+		<Card.Root class="xl:col-span-2">
 			<Card.Header>
 				<Card.Title>Spend per day</Card.Title>
 				<Card.Description>The last 30 days, by what called Claude</Card.Description>
@@ -210,8 +210,8 @@
 		</Card.Root>
 	</div>
 
-	<div class="grid gap-4 md:gap-6 lg:grid-cols-3">
-		<Card.Root class="lg:col-span-2">
+	<div class="grid gap-4 md:gap-6 xl:grid-cols-3">
+		<Card.Root class="xl:col-span-2">
 			<Card.Header>
 				<Card.Title>Recent decrees</Card.Title>
 				<Card.Description>The latest few, whoever gave them</Card.Description>
