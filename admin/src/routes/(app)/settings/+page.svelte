@@ -39,7 +39,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col md:flex-row">
 	<nav aria-label="Settings sections" class="shrink-0 border-b md:w-56 md:overflow-y-auto md:border-r md:border-b-0">
-		<ul class="flex gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none] md:hidden">
+		<ul class="flex flex-wrap gap-1 px-3 py-2 md:hidden">
 			{#each SECTIONS as section (section.id)}<li class="flex">{@render link(section, "py-1")}</li>{/each}
 		</ul>
 		<div class="hidden gap-5 p-3 md:grid">

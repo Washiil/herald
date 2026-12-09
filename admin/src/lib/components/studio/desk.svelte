@@ -492,17 +492,20 @@
 		{/if}
 		<SaveStatus {saver} />
 	</div>
-	<div class="ml-auto flex shrink-0 items-center gap-1.5">
+	<!-- On a phone, a row of its own under the name: the pickers on the left, the button that deploys on the right. -->
+	<div class="flex w-full shrink-0 items-center gap-1.5 sm:ml-auto sm:w-auto">
 		<ModelChoice {model} {effort} onchange={chooseModel} />
 		<SessionPicker current={visit.id} ondelete={deleteSession} />
-		<DeployButton
-			action={loading ? (kind === "task" ? "update" : "resave") : button.action}
-			why={loading ? `Loading the ${kind}…` : button.why}
-			deploying={deployer.deploying}
-			{guildId}
-			onguild={chooseGuild}
-			onclick={deploy}
-		/>
+		<div class="ml-auto flex items-center gap-1.5 sm:ml-0">
+			<DeployButton
+				action={loading ? (kind === "task" ? "update" : "resave") : button.action}
+				why={loading ? `Loading the ${kind}…` : button.why}
+				deploying={deployer.deploying}
+				{guildId}
+				onguild={chooseGuild}
+				onclick={deploy}
+			/>
+		</div>
 	</div>
 </div>
 

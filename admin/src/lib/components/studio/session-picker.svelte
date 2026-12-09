@@ -48,7 +48,7 @@
 						<span class="grid min-w-0 flex-1 gap-0.5">
 							<span class={["truncate", !s.title && "text-muted-foreground italic"]}>{s.title || `Untitled ${s.kind}`}</span>
 							<span class="flex gap-1.5 text-xs text-muted-foreground">
-								{#if s.kind === "order"}<span>Order{#if s.order_name} <span class="font-mono">{s.order_name}</span>{/if}</span>·{/if}
+								{#if s.kind === "order"}<span>Order{#if s.order_name}&nbsp;<span class="font-mono">{s.order_name}</span>{/if}</span>·{/if}
 								{#if s.task_id}<span class="font-mono">{s.task_id}</span>·{/if}
 								<span>{ago(s.updated_at)}</span>
 								{#if s.messages}·<span>{s.messages} message{s.messages === 1 ? "" : "s"}, {usd(s.cost)}</span>{/if}

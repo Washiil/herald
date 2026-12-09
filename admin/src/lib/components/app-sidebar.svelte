@@ -48,7 +48,7 @@
 					}}
 				>
 					<Search class="size-3.5!" />
-					<span>Search</span>
+					<span class="group-data-[collapsible=icon]:hidden">Search</span>
 					<kbd class="ml-auto rounded border px-1 font-mono text-[10px] text-faint group-data-[collapsible=icon]:hidden">{MOD} K</kbd>
 				</Sidebar.MenuButton>
 			</Sidebar.MenuItem>

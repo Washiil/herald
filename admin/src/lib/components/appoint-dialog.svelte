@@ -105,6 +105,7 @@
 				</div>
 			{/if}
 			<Dialog.Footer>
+				<Button type="button" variant="outline" onclick={() => (open = false)}>Cancel</Button>
 				<Button type="submit" disabled={!chosen || !name.trim() || appoint.isPending}>Appoint</Button>
 			</Dialog.Footer>
 		</form>

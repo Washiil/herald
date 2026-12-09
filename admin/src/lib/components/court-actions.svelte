@@ -75,6 +75,7 @@
 					<Input id={`court-name-${user.id}`} required maxlength={100} bind:value={name} />
 				</div>
 				<Dialog.Footer>
+					<Button type="button" variant="outline" onclick={() => (naming = false)}>Cancel</Button>
 					<Button type="submit" disabled={appoint.isPending || !name.trim()}>{user.role === "courtier" ? "Rename" : "Appoint"}</Button>
 				</Dialog.Footer>
 			</form>
