@@ -59,6 +59,7 @@ Each layer only imports the ones before it: `util` → `config` → `db` → `ai
 - **A courtier power**: add the Discord route to `COURTIER_ALLOWED` (or the member field to `COURTIER_MEMBER_FIELDS`) in `src/court/rest-guard.ts`.
 - **An attachment kind Claude can see**: add an entry to `READERS` in `src/discord/attachments.ts`.
 - **A schema change**: append a migration to `src/db/migrations.ts` (never edit a shipped one), update `src/db/schema.ts`, and add `Store` methods. Rows a fresh database should start with go in `Seeds` (`src/db/seeds.ts`), filled in by `index.ts`.
+- **A model to switch to**: add it to `MODELS` in `src/ai/pricing.ts`, with its price in `PRICES` (a test checks it has one).
 - **A setting**: add it to `settingsSchema` in `src/config/schema.ts` and to `Config` in `src/config/index.ts`, then document it in `herald.example.toml`. Secrets belong in `.env`, not `herald.toml`.
 - **An admin API route**: add a `route({ method, path, body?, query?, run })` to the topic's module in `src/admin/routes/` (or a new module, spread into `ROUTES` in `src/admin/routes/index.ts`), with its request and response types in `src/admin/api.ts`. Every route gets zod-checked input and, unless it says `access: "public"`, needs a session. `access` is `"public"`, `"court"` (the monarch or a courtier) or `"monarch"`; left out, a read is open to the court and anything that changes something is the monarch's alone, so a new mutation is closed to courtiers until it opts out. SQL only the panel needs goes in `src/admin/queries.ts`, not `Store`.
 - **An admin page**: add a route under `admin/src/routes/(app)/` and an entry in `admin/src/lib/nav.ts` (the sidebar and ⌘K palette follow; `monarchOnly: true` keeps a courtier's panel from showing it). Anything on a page that changes something goes inside `<MonarchOnly>` (`components/monarch-only.svelte`), so a courtier isn't offered it. Its queries go in `admin/src/lib/queries.ts`, under a key in `keys`; the live events that make them stale go in `INVALIDATES` in `admin/src/lib/live.svelte.ts`.
@@ -162,7 +163,7 @@ Then open `http://<the machine's address>:8787` and log in with the token, which
 
 The pages:
 
-- **Overview**: spend today, in the last 7 days and in all; decrees today; active and failing tasks; Discord ping, uptime and memory; a 30-day spend chart; and live activity as it happens.
+- **Overview**: spend over the last 7 days, decrees and failures in the last 24 hours (each against the period before, with a trend), and active tasks; whether Herald is connected and which model it uses; spend per day for 30 days; what needs attention (recent failures, failing tasks); the latest decrees; the most active people this week; and live activity as it happens.
 - **Usage**: spend by day, model and user over a range of days (Herald's own days, in its time zone), and the priciest decrees and tasks (all time). A user's spend is their decrees plus their tasks' `ctx.ai` calls; anything else is the monarch's.
 - **Users**: everyone who has written to Herald or given it a decree, with their role, spend and tasks. A user's page has one timeline of their messages, their decrees and the DMs Herald sent them, their tasks and orders, and lets you add them to the court or remove them (which cancels their tasks).
 - **Inbox**: every DM and @mention Herald got, strangers' included, and what Herald made of it (ignored, built-in, order or decree), filtered and paged. Kept for `admin.inbox_retention_days` days.
@@ -170,7 +171,10 @@ The pages:
 - **Tasks**: active, dormant and recently ended tasks, with restart and cancel. A task's page edits its code and `task.state` in Monaco, with type hints for `ctx` and `task`, Herald's checks as you type, and a warning if the task changed elsewhere (say, Claude updated it) while you were editing. Saving swaps the code in live; if the new setup fails, the task keeps its previous code.
 - **Orders**: the saved orders, each editable the same way.
 - **Ask**: questions about Herald's data in plain English ("who spent the most this week?"), answered with a table and sometimes a chart. The monarch only.
-- **Logs**: a live tail of Herald's log. **Settings**: blocked channels.
+- **Logs**: a live tail of Herald's log.
+- **Settings**: the model and effort (see below), the court (appoint someone found by name, mention or id; rename or remove a courtier), and blocked channels.
+
+**Switching the model.** Settings lists the models on offer (`MODELS` in `src/ai/pricing.ts`, each with its price) and the effort levels. The monarch's choice applies to the next Claude call (decrees, tasks' `ctx.ai`, the panel's AI) with no restart, and is kept in the database (`herald_state`), so it outlives restarts and overrides `model` and `effort` in `herald.toml` until you choose "Back to herald.toml's".
 
 The AI features (Ask, the code copilot on task and order pages, and failure triage) use Herald's own Claude connection, model and effort, and their spend is recorded as source `admin`, shown under each answer and in Usage. Cancelling one stops the Claude call. They are the monarch's alone.
 

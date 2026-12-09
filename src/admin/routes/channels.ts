@@ -9,7 +9,12 @@ export const channelRoutes = [
   route({
     method: "GET",
     path: "/api/channels/blocked",
-    run: ({ herald }): BlockedChannelsResponse => herald.store.blockedChannels(),
+    run: ({ herald }): BlockedChannelsResponse =>
+      herald.store.blockedChannels().map((row) => {
+        const live = herald.client.channels.cache.get(row.channel_id);
+        const name = live && "name" in live && live.name ? live.name : null;
+        return { ...row, name: name ?? row.name, seen: !!live };
+      }),
   }),
   route({
     method: "POST",

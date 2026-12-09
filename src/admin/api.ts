@@ -287,8 +287,8 @@ export interface ModelSettings {
 /** PUT /api/settings/model: one of `models` (or herald.toml's model) and an effort. Applies to the next Claude call, and outlives restarts. */
 export type ModelRequest = ModelChoice;
 
-/** GET /api/channels/blocked */
-export type BlockedChannelsResponse = BlockedChannelRow[];
+/** GET /api/channels/blocked: each with its name now, if Herald can see it (else the one it had when blocked), and whether it can. */
+export type BlockedChannelsResponse = (BlockedChannelRow & { seen: boolean })[];
 
 /** POST /api/channels/blocked: a channel id, <#mention> or name in the server Herald acts on. */
 export interface BlockRequest {

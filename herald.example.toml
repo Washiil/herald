@@ -5,6 +5,7 @@
 monarch_id = ""
 
 # Model and effort used for decrees and ctx.ai. Effort: low, medium, high, xhigh or max.
+# The admin panel's Settings can switch them while Herald runs; that choice is kept until you go back to these.
 model = "claude-opus-5-5"
 effort = "medium"
 

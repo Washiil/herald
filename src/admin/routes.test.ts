@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
 import type {
+  BlockedChannelsResponse,
   CourtChange,
   DecreeDetail,
   DecreeSummary,
@@ -284,7 +285,9 @@ test("channels are blocked by name or id and unblocked by id", async () => {
     data: { ...general, changed: false },
   });
   expect((await call("/api/channels/blocked", { method: "POST", body: { channel: "#nowhere" } })).status).toBe(400);
-  expect((await get<{ channel_id: string }[]>("/api/channels/blocked")).map((c) => c.channel_id)).toEqual([general.id]);
+  expect((await get<BlockedChannelsResponse>("/api/channels/blocked")).map((c) => [c.channel_id, c.name, c.seen])).toEqual([
+    [general.id, "general", false], // the fixture's client knows the guild's channels, not its own cache
+  ]);
   expect(await call(`/api/channels/blocked/${general.id}`, { method: "DELETE" })).toEqual({
     status: 200,
     data: { ...general, changed: true },

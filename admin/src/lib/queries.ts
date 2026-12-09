@@ -11,6 +11,8 @@ import type {
 	OrderDetail,
 	TaskDetail,
 	InboxResponse,
+	MemberMatch,
+	ModelSettings,
 	LogsResponse,
 	OrdersResponse,
 	OverviewResponse,
@@ -33,6 +35,8 @@ export const keys = {
 	orders: ["orders"],
 	channels: ["channels"],
 	logs: ["logs"],
+	settings: ["settings"],
+	members: ["members"],
 } as const;
 
 export type Topic = keyof typeof keys;
@@ -93,6 +97,19 @@ export const queries = {
 		queryOptions({
 			queryKey: [...keys.channels, "blocked"],
 			queryFn: ({ signal }) => api.get<BlockedChannelsResponse>("/api/channels/blocked", { signal }),
+		}),
+	modelSettings: () =>
+		queryOptions({
+			queryKey: [...keys.settings, "model"],
+			queryFn: ({ signal }) => api.get<ModelSettings>("/api/settings/model", { signal }),
+		}),
+	/** People to appoint, by name, mention or id. */
+	members: (q: string) =>
+		queryOptions({
+			queryKey: [...keys.members, q],
+			queryFn: ({ signal }) => api.get<MemberMatch[]>(withQuery("/api/members", { q }), { signal }),
+			enabled: q.trim().length > 0,
+			staleTime: 30_000,
 		}),
 	/** The log lines from before the page opened; newer ones arrive on the event stream. */
 	logs: () =>
