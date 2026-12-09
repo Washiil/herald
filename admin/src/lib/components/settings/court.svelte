@@ -1,0 +1,63 @@
+<script lang="ts">
+	import Lock from "@lucide/svelte/icons/lock";
+	import UserPlus from "@lucide/svelte/icons/user-plus";
+	import { createQuery } from "@tanstack/svelte-query";
+	import AppointDialog from "#lib/components/appoint-dialog.svelte";
+	import CourtActions from "#lib/components/court-actions.svelte";
+	import MonarchOnly from "#lib/components/monarch-only.svelte";
+	import RelativeTime from "#lib/components/relative-time.svelte";
+	import StatusBadge from "#lib/components/status-badge.svelte";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import UserCell from "#lib/components/user-cell.svelte";
+	import { count, usd } from "#lib/format.ts";
+	import { queries } from "#lib/queries.ts";
+	import SettingsGroup from "./settings-group.svelte";
+
+	/** Who may command Herald: the monarch, then each courtier with what they've done, renamed or removed by the monarch. */
+	const users = createQuery(() => queries.users());
+	/** The monarch first, then courtiers by when they joined. */
+	const court = $derived(
+		(users.data ?? [])
+			.filter((u) => u.role !== "stranger")
+			.toSorted((a, b) => (a.role === "monarch" ? -1 : b.role === "monarch" ? 1 : (a.courtSince ?? 0) - (b.courtSince ?? 0))),
+	);
+	let appointing = $state(false);
+	const plural = (n: number, noun: string) => `${count(n)} ${noun}${n === 1 ? "" : "s"}`;
+</script>
+
+<SettingsGroup title="Members" meta={users.data ? String(court.length) : undefined}>
+	{#snippet actions()}
+		<MonarchOnly><Button variant="outline" size="sm" onclick={() => (appointing = true)}><UserPlus /> Add courtier</Button></MonarchOnly>
+	{/snippet}
+	{#if users.isError}
+		<p class="px-4 py-3.5 text-destructive" role="alert">Couldn't load the court: {users.error.message}</p>
+	{:else if !users.data}
+		<div class="p-4"><Skeleton class="h-24 w-full" /></div>
+	{:else}
+		{#each court as user (user.id)}
+			<div class="flex items-center gap-3 px-4 py-3">
+				<div class="grid min-w-0 flex-1 gap-0.5">
+					<span class="flex min-w-0 items-center gap-2">
+						<UserCell id={user.id} name={user.name} avatar={user.avatar} size="md" />
+						<StatusBadge kind="role" status={user.role} />
+					</span>
+					<span class="pl-10 text-xs text-muted-foreground">
+						{#if user.role === "monarch"}Rules the court{:else}Joined <RelativeTime at={user.courtSince} />{/if}
+						· {plural(user.decrees, "decree")} · {usd(user.spend)} · {plural(user.activeTasks, "active task")}
+					</span>
+				</div>
+				{#if user.role === "monarch"}
+					<Lock class="size-4 shrink-0 text-faint" aria-label="The monarch can't be removed" />
+				{:else}
+					<div class="flex shrink-0 items-center gap-1"><CourtActions {user} compact /></div>
+				{/if}
+			</div>
+		{/each}
+		{#if court.length < 2}
+			<p class="px-4 py-6 text-center text-muted-foreground">No courtiers yet: only the monarch commands Herald.</p>
+		{/if}
+	{/if}
+</SettingsGroup>
+
+<AppointDialog bind:open={appointing} />

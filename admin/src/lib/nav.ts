@@ -77,7 +77,14 @@ export const PAGES: Page[] = [
 	},
 	{ href: "/orders", title: "Orders", description: "Saved commands anyone in the court can cast by name.", icon: ScrollText, group: "Automation" },
 	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: MessageCircleQuestionMark, group: "Tools", layout: "workspace", monarchOnly: true },
-	{ href: "/settings", title: "Settings", description: "Herald's model, the court and blocked channels.", icon: Settings, group: "Tools" },
+	{
+		href: "/settings",
+		title: "Settings",
+		description: "Herald's model, the court and blocked channels; how the panel looks for you.",
+		icon: Settings,
+		group: "Tools",
+		layout: "workspace",
+	},
 ];
 
 /** The pages someone may use: every one for the monarch, those that change nothing for a courtier. */
