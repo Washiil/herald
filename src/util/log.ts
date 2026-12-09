@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { bus } from "./events.ts";
 import { show } from "./text.ts";
 
@@ -42,3 +43,14 @@ function logText(message: string, details: unknown[]): string {
 
 /** Herald's general log. */
 export const log = logger();
+
+/**
+ * The decree or task the running code works for, as a log scope ("cmd 12", "task tabcd"). It follows
+ * awaits and timers, so a line logged deep inside Discord calls can still say whose work it was.
+ */
+export const workScope = new AsyncLocalStorage<string>();
+
+/** A logger tagged with the decree or task the running code works for, if any. */
+export function workLogger(): Logger {
+  return logger(workScope.getStore());
+}

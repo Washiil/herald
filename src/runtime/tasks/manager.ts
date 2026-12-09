@@ -2,7 +2,7 @@ import * as discord from "discord.js";
 import type { TaskRow, TaskStatus } from "../../db/index.ts";
 import { describeError, errorLine, formatError } from "../../util/errors.ts";
 import { bus } from "../../util/events.ts";
-import { logger } from "../../util/log.ts";
+import { logger, workScope } from "../../util/log.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
 import { fromOtherGuild, involvesBot } from "./events.ts";
 import { TaskRun } from "./run.ts";
@@ -197,7 +197,9 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   private async start(row: TaskRow, ctx: Ctx): Promise<RunResult> {
     const { run, result } = await this.launch(row, ctx);
     if (!result.ok) {
-      this.stop(run, "error", `setup failed: ${errorLine(result.error!)}`);
+      const error = `setup failed: ${errorLine(result.error!)}`;
+      logger(`task ${row.id}`).warn(error);
+      this.stop(run, "error", error);
       return result;
     }
     if (run.stopped) return result; // the setup called task.done(), and stop() announced it
@@ -245,7 +247,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 
   private runAs<T>(row: TaskRow, fn: () => T): T {
-    return this.deps.runAs ? this.deps.runAs(row, fn) : fn();
+    return workScope.run(`task ${row.id}`, () => (this.deps.runAs ? this.deps.runAs(row, fn) : fn()));
   }
 
   private persistState(r: TaskRun): void {

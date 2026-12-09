@@ -12,6 +12,7 @@ import { ConfigError, loadConfig, ROOT } from "./config/index.ts";
 import { installChannelBlockGuard, installListenerGuard, installRestGuard } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
 import { createClient, explainDisallowedIntents } from "./discord/client.ts";
+import { installModerationLog } from "./discord/moderation-log.ts";
 import { SUMMARY_ORDER } from "./orders/index.ts";
 import { errorMessage } from "./util/errors.ts";
 import { log, setLogLevel } from "./util/log.ts";
@@ -52,6 +53,8 @@ const herald = new Herald({
 });
 
 const isBlockedChannel = (id: string) => herald.isBlockedChannel(id);
+// Every ban, kick and timeout is logged with the decree or task behind it (before the guard, so refusals aren't).
+installModerationLog(client.rest);
 // Every Discord API call made while a courtier is acting is checked against their allowlist,
 // and no call from anyone may touch a blocked channel.
 installRestGuard(client.rest, { protectedMembers: () => herald.protectedMembers(), isBlockedChannel });

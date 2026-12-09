@@ -8,6 +8,7 @@ import { ORDER_TIMEOUT_MS } from "../orders/index.ts";
 import { runCode } from "../runtime/sandbox.ts";
 import { errorLine, errorMessage } from "../util/errors.ts";
 import { bus } from "../util/events.ts";
+import { workScope } from "../util/log.ts";
 import type { Outcome } from "../util/outcome.ts";
 import { repliedDecree } from "./follow-up.ts";
 import type { Herald } from "./herald.ts";
@@ -54,13 +55,15 @@ async function carryOut(
   bus.emit("command.start", { id: commandId, ...row });
   work.prepare?.(commandId);
   const pending = await message.react(REACT.pending).catch(() => null);
-  const result = await acting.run(requester, async (): Promise<Outcome> => {
-    try {
-      return await work.run(commandId);
-    } catch (err) {
-      return { ok: false, text: errorMessage(err) };
-    }
-  });
+  const result = await workScope.run(`cmd ${commandId}`, () =>
+    acting.run(requester, async (): Promise<Outcome> => {
+      try {
+        return await work.run(commandId);
+      } catch (err) {
+        return { ok: false, text: errorMessage(err) };
+      }
+    }),
+  );
 
   store.finishCommand(commandId, result.ok ? "ok" : "error", result.text);
   bus.emit("command.end", { id: commandId, ok: result.ok, outcome: result.text, ms: performance.now() - started });
