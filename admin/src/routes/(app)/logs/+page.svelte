@@ -67,15 +67,23 @@
 	{/each}
 </div>
 
-<ol bind:this={list} {onscroll} class="h-[calc(100svh-15rem)] overflow-auto rounded-xl bg-card p-3 font-mono text-xs ring-1 ring-foreground/10" aria-label="Log lines" aria-live="off">
-	{#each lines as line (line.seq)}
-		<li class={["whitespace-pre-wrap break-all", TONE[line.data.level]]}>
-			<time class="text-muted-foreground">{clock(line.data.at)}</time>
-			<Badge variant="outline" class="mx-1 px-1 py-0 text-[10px]">{line.data.level}</Badge>
-			{#if line.data.scope}<span class="text-muted-foreground">[{line.data.scope}]</span>{/if}
-			{line.data.text}
-		</li>
-	{:else}
-		<li class="text-muted-foreground">{earlier.isPending ? "Loading…" : "No log lines."}</li>
-	{/each}
-</ol>
+<div class="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+	<ol bind:this={list} {onscroll} class="h-[calc(100svh-17rem)] min-h-64 overflow-auto p-3 font-mono text-xs" aria-label="Log lines" aria-live="off">
+		{#each lines as line (line.seq)}
+			<li class={["whitespace-pre-wrap break-all", TONE[line.data.level]]}>
+				<time class="text-muted-foreground">{clock(line.data.at)}</time>
+				<Badge variant="outline" class="mx-1 px-1 py-0 text-[10px]">{line.data.level}</Badge>
+				{#if line.data.scope}<span class="text-muted-foreground">[{line.data.scope}]</span>{/if}
+				{line.data.text}
+			</li>
+		{:else}
+			<li class="text-muted-foreground">{earlier.isPending ? "Loading…" : "No log lines at these levels."}</li>
+		{/each}
+		{#if following && lines.length}<li class="mt-1 animate-pulse text-muted-foreground" aria-hidden="true">▍</li>{/if}
+	</ol>
+	<p class="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+		<span class="tabular-nums">{lines.length} line{lines.length === 1 ? "" : "s"}</span>
+		<span>·</span>
+		<span>{following ? "following: new lines appear as Herald logs them" : "paused: scroll to the bottom, or choose Follow, to follow again"}</span>
+	</p>
+</div>
