@@ -19,5 +19,5 @@
 		{open ? text : `${text.slice(0, max)}…`}
 	</button>
 {:else}
-	<span class={["block max-w-xl truncate", tone === "error" && "text-destructive"]} title={long ? text : undefined}>{text}</span>
+	<span class={["block max-w-[50vw] truncate md:max-w-xl", tone === "error" && "text-destructive"]} title={long ? text : undefined}>{text}</span>
 {/if}

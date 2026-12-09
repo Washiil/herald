@@ -1,5 +1,7 @@
 /** Every page of the panel, for the sidebar, the page headers and the ⌘K palette. */
 import type { Component } from "svelte";
+import type { OverviewResponse } from "$api";
+import type { Tone } from "./tones.ts";
 import Activity from "@lucide/svelte/icons/activity";
 import CircleDollarSign from "@lucide/svelte/icons/circle-dollar-sign";
 import Gavel from "@lucide/svelte/icons/gavel";
@@ -24,6 +26,8 @@ export interface Page {
 	group: Group;
 	/** Only the monarch may use it, as it makes requests Herald refuses a courtier: their panel leaves it out, and says so if they open it. */
 	monarchOnly?: true;
+	/** A count beside it in the sidebar, from the overview, when there's something to look at (e.g. tasks failing). */
+	badge?: (overview: OverviewResponse) => { count: number; tone: Tone; title: string } | null;
 }
 
 export const PAGES: Page[] = [
@@ -32,8 +36,27 @@ export const PAGES: Page[] = [
 	{ href: "/logs", title: "Logs", description: "Herald's log, live.", icon: Activity, group: "Monitor" },
 	{ href: "/users", title: "Users", description: "Everyone who has written to Herald, and the court.", icon: Users, group: "People" },
 	{ href: "/inbox", title: "Inbox", description: "Every DM and mention Herald got, and what it made of each.", icon: Inbox, group: "People" },
-	{ href: "/decrees", title: "Decrees", description: "Every command Herald carried out, newest first.", icon: Gavel, group: "Automation" },
-	{ href: "/tasks", title: "Tasks", description: "Decrees that keep running: listeners and timers.", icon: ListChecks, group: "Automation" },
+	{
+		href: "/decrees",
+		title: "Decrees",
+		description: "Every command Herald carried out, newest first.",
+		icon: Gavel,
+		group: "Automation",
+		badge: (o) => (o.decrees.lastDay.failed ? { count: o.decrees.lastDay.failed, tone: "danger", title: "failed in the last 24 hours" } : null),
+	},
+	{
+		href: "/tasks",
+		title: "Tasks",
+		description: "Decrees that keep running: listeners and timers.",
+		icon: ListChecks,
+		group: "Automation",
+		badge: (o) =>
+			o.failingTasks.length
+				? { count: o.failingTasks.length, tone: "danger", title: "failing" }
+				: o.activeTasks
+					? { count: o.activeTasks, tone: "neutral", title: "active" }
+					: null,
+	},
 	{ href: "/orders", title: "Orders", description: "Saved commands anyone in the court can cast by name.", icon: ScrollText, group: "Automation" },
 	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: Sparkles, group: "Tools", monarchOnly: true },
 	{ href: "/settings", title: "Settings", description: "Herald's model, the court and blocked channels.", icon: Settings, group: "Tools" },

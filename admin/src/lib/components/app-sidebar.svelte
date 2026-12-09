@@ -1,13 +1,18 @@
 <script lang="ts">
+	import { createQuery } from "@tanstack/svelte-query";
 	import { page } from "$app/state";
 	import BrandMark from "#lib/components/brand-mark.svelte";
 	import UserMenu from "#lib/components/user-menu.svelte";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
 	import { groupsFor, pageOf } from "#lib/nav.ts";
+	import { queries } from "#lib/queries.ts";
 	import { session } from "#lib/session.ts";
+	import { TONE_BADGE } from "#lib/tones.ts";
 
 	const current = $derived(pageOf(page.url.pathname));
 	const sidebar = Sidebar.useSidebar();
+	/** For the counts beside some pages; the live stream keeps it fresh. */
+	const overview = createQuery(() => queries.overview());
 </script>
 
 <Sidebar.Root collapsible="icon">
@@ -48,6 +53,10 @@
 										</a>
 									{/snippet}
 								</Sidebar.MenuButton>
+								{@const badge = overview.data && item.badge?.(overview.data)}
+								{#if badge}
+									<Sidebar.MenuBadge class={["rounded-full border px-1.5 text-[11px]", TONE_BADGE[badge.tone]]} title={`${badge.count} ${badge.title}`}>{badge.count}</Sidebar.MenuBadge>
+								{/if}
 							</Sidebar.MenuItem>
 						{/each}
 					</Sidebar.Menu>
