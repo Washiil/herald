@@ -17,6 +17,15 @@ import Users from "@lucide/svelte/icons/users";
 export const GROUPS = ["Monitor", "People", "Automation", "Tools"] as const;
 export type Group = (typeof GROUPS)[number];
 
+/** How a page sits under the top bar, as the classes of the box it's rendered in. */
+export const LAYOUTS = {
+	/** A padded column, at most 7xl wide, that scrolls with the window. */
+	page: "mx-auto w-full max-w-7xl flex-1 p-4 md:p-6",
+	/** Exactly the screen under the top bar, edge to edge: for pages with panes or a composer of their own, which scroll inside. */
+	workspace: "flex h-[calc(100svh-3rem)] min-h-0 w-full flex-col",
+} as const;
+export type Layout = keyof typeof LAYOUTS;
+
 export interface Page {
 	href: string;
 	title: string;
@@ -24,6 +33,8 @@ export interface Page {
 	description: string;
 	icon: Component;
 	group: Group;
+	/** How it sits under the top bar: `page` when left out. */
+	layout?: Layout;
 	/** Only the monarch may use it, as it makes requests Herald refuses a courtier: their panel leaves it out, and says so if they open it. */
 	monarchOnly?: true;
 	/**
@@ -53,7 +64,7 @@ export const PAGES: Page[] = [
 		},
 	},
 	{ href: "/orders", title: "Orders", description: "Saved commands anyone in the court can cast by name.", icon: ScrollText, group: "Automation" },
-	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: Sparkles, group: "Tools", monarchOnly: true },
+	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: Sparkles, group: "Tools", layout: "workspace", monarchOnly: true },
 	{ href: "/settings", title: "Settings", description: "Herald's model, the court and blocked channels.", icon: Settings, group: "Tools" },
 ];
 

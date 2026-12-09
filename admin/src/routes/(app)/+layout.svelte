@@ -12,7 +12,7 @@
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
 	import { crumb } from "#lib/crumb.svelte.ts";
 	import { live } from "#lib/live.svelte.ts";
-	import { pageOf } from "#lib/nav.ts";
+	import { LAYOUTS, pageOf } from "#lib/nav.ts";
 	import { session } from "#lib/session.ts";
 	import type { LayoutProps } from "./$types";
 
@@ -21,6 +21,9 @@
 	const current = $derived(pageOf(page.url.pathname));
 	/** On a page under a section (/decrees/197), the section links back and the page's own name follows. */
 	const detail = $derived(current && page.url.pathname !== current.href ? (crumb.label ?? decodeURIComponent(page.url.pathname.split("/").at(-1)!)) : null);
+	/** A courtier on a page only the monarch may use is told so, in an ordinary page. */
+	const refused = $derived(!!current?.monarchOnly && !session.isMonarch);
+	const frame = $derived(LAYOUTS[(!refused && current?.layout) || "page"]);
 	let searching = $state(false);
 	const isMac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
 
@@ -68,8 +71,8 @@
 				<LiveDot />
 			</div>
 		</header>
-		<div class="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
-			{#if current?.monarchOnly && !session.isMonarch}
+		<div class={frame}>
+			{#if refused && current}
 				<Alert class="max-w-xl"><AlertDescription>Only the monarch can use {current.title}.</AlertDescription></Alert>
 			{:else}
 				{@render children()}

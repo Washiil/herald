@@ -95,8 +95,8 @@
 	}
 </script>
 
-<!-- Exactly the screen below the top bar (the page's padding cancelled): the conversation scrolls, the composer stays put. -->
-<div class="-m-4 flex h-[calc(100svh-3rem)] flex-col md:-m-6">
+<!-- A workspace page, so exactly the screen below the top bar: the conversation scrolls, the composer stays put. -->
+<div class="flex min-h-0 flex-1 flex-col">
 	<div class="flex-1 overflow-y-auto px-4 md:px-6">
 	<div class="mx-auto flex min-h-full max-w-3xl flex-col pt-4 md:pt-6">
 	{#if turns.length}
