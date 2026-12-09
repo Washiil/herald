@@ -27,15 +27,22 @@ export async function shutdown(herald: Pick<Herald, "tasks" | "client" | "store"
   return paused;
 }
 
+/**
+ * How soon after the first signal a second one counts as the same Ctrl-C: under `bun start` the
+ * terminal signals Herald and `bun run` forwards it as well, a millisecond apart.
+ */
+const ECHO_MS = 1000;
+
 /** Shuts down on SIGINT or SIGTERM. A second signal, or a shutdown that hangs, exits at once. `stoppers` may grow until then. */
 export function exitOnSignals(herald: Herald, stoppers: Stopper[] = []): void {
-  let stopping = false;
+  let stoppingAt: number | null = null;
   const onSignal = async (signal: NodeJS.Signals) => {
-    if (stopping) {
+    if (stoppingAt !== null) {
+      if (performance.now() - stoppingAt < ECHO_MS) return;
       log.warn(`${signal} again: exiting now.`);
       process.exit(1);
     }
-    stopping = true;
+    stoppingAt = performance.now();
     log.info(`${signal}: shutting down.`);
     setTimeout(() => {
       log.error(`Shutdown took over ${FORCE_EXIT_MS / 1000}s; exiting anyway.`);
