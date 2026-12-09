@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { CourtierForbiddenError, type Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
+import { Personas } from "../discord/personas.ts";
 import { buildCtx } from "./ctx.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
@@ -21,6 +22,7 @@ function setup(requester: Requester) {
     store,
     monarchId: "m",
     tasks,
+    personas: new Personas({ channels: { cache: new Map() } } as never),
     requester,
     guild: null,
     channel: null,
@@ -40,7 +42,7 @@ test("the monarch's ctx has full kv, db and task access", async () => {
   expect(cancelled).toEqual(["tc"]);
 });
 
-test("a courtier's ctx: read-only kv, guarded db, and only their own tasks", async () => {
+test("a courtier's ctx: read-only kv, guarded db, only their own tasks, and personas as the monarch has them", async () => {
   const { store, cancelled, ctx: pending } = setup(COURTIER);
   const ctx = await pending;
   store.kvSet("k", 1);
@@ -53,4 +55,9 @@ test("a courtier's ctx: read-only kv, guarded db, and only their own tasks", asy
   ctx.tasks.cancel("tc");
   expect(cancelled).toEqual(["tc"]);
   expect(ctx.tasks.list()).toHaveLength(2);
+  // Posting as a persona works as for the monarch: in a channel without webhooks, a message headed with the name.
+  const sent: unknown[] = [];
+  const dm = { id: "d1", isThread: () => false, isSendable: () => true, send: async (o: unknown) => sent.push(o) };
+  await ctx.persona({ name: "Viv" }).send(dm as never, "woof");
+  expect(sent).toEqual([{ content: "**Viv**: woof" }]);
 });

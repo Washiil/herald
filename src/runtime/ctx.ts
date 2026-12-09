@@ -6,6 +6,7 @@ import { CourtierForbiddenError, courtierDb, isCourtier, type Requester, taskPer
 import type { Store } from "../db/index.ts";
 import { allMembers, type MemberFinder, memberFinder } from "../discord/members.ts";
 import { fetchMessages } from "../discord/messages.ts";
+import type { Persona, PersonaFace, Personas } from "../discord/personas.ts";
 import type { TaskApi } from "./tasks/index.ts";
 
 /** Everything generated code can reach, passed in as `ctx`. */
@@ -29,6 +30,8 @@ export interface HeraldCtx {
   db: Database;
   kv: { get<T = unknown>(key: string): T | undefined; set(key: string, value: unknown): void; delete(key: string): void };
   tasks: TaskApi;
+  /** A character Herald posts as, under its own name and avatar (see discord/personas.ts). Courtiers may use it too. */
+  persona(face: PersonaFace): Persona;
 }
 
 export interface CtxInput {
@@ -37,6 +40,8 @@ export interface CtxInput {
   store: Store;
   monarchId: string;
   tasks: TaskApi;
+  /** Herald's personas, shared by every ctx so each channel's webhook is found once. */
+  personas: Personas;
   requester: Requester;
   guild: Guild | null;
   channel: TextBasedChannel | null;
@@ -80,6 +85,7 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
       delete: (key) => store.kvDelete(key),
     },
     tasks: inServer(input.tasks, guild?.id),
+    persona: (face) => input.personas.as(face),
     requester: input.requester,
     args: input.args ?? "",
   };

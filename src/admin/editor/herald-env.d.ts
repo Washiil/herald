@@ -33,6 +33,18 @@ declare namespace Herald {
     failures?: number;
   }
 
+  /** Who a persona's posts come from: a name and, if given, an avatar (an image URL). */
+  interface PersonaFace {
+    name: string;
+    avatar?: string;
+  }
+
+  /** A character Herald posts as. */
+  interface Persona {
+    /** Posts in a channel or thread under the persona's name and avatar: text, or message options (embeds, files, ...). */
+    send(channel: Discord, content: string | Record<string, unknown>): Promise<Discord>;
+  }
+
   /** A bun:sqlite statement. */
   interface Statement {
     all(...params: unknown[]): any[];
@@ -80,6 +92,11 @@ declare namespace Herald {
       set(key: string, value: unknown): void;
       delete(key: string): void;
     };
+    /**
+     * A character Herald posts as, under its own name and avatar, through a webhook Herald keeps in the channel. In a DM, or
+     * where Herald lacks Manage Webhooks, it's a message from Herald headed with the name.
+     */
+    persona(face: PersonaFace): Persona;
     /** This server's active tasks. */
     tasks: {
       list(): TaskSummary[];

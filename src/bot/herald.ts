@@ -4,12 +4,13 @@ import { acting, channelLineage, type ProtectedMembers, type Requester } from ".
 import type { Store, TaskRow } from "../db/index.ts";
 import { type ChannelFinder, resolveChannel } from "../discord/channels.ts";
 import { type MemberFinder, memberFinder } from "../discord/members.ts";
+import { Personas } from "../discord/personas.ts";
 import { buildCtx, type CtxInput, forTask, type HeraldCtx } from "../runtime/ctx.ts";
 import { TaskManager } from "../runtime/tasks/index.ts";
 import { tellUser } from "./notify.ts";
 
 /** What a ctx needs beyond Herald's own state. */
-export type CtxRequest = Omit<CtxInput, "client" | "claude" | "store" | "monarchId" | "tasks">;
+export type CtxRequest = Omit<CtxInput, "client" | "claude" | "store" | "monarchId" | "tasks" | "personas">;
 
 export interface HeraldOptions {
   client: Client;
@@ -28,6 +29,11 @@ export class Herald {
   readonly monarchId: string;
   readonly agent: AgentSetup;
   readonly tasks: TaskManager<HeraldCtx>;
+  /**
+   * The characters Herald's code posts as. Finding or making a channel's webhook for them runs outside whoever is
+   * acting, so a courtier's code can post as a persona without being allowed to manage webhooks.
+   */
+  readonly personas: Personas;
   private readonly guildId: string | undefined;
 
   constructor({ client, store, monarchId, guildId, agent }: HeraldOptions) {
@@ -36,6 +42,7 @@ export class Herald {
     this.monarchId = monarchId;
     this.guildId = guildId;
     this.agent = agent;
+    this.personas = new Personas(client, (fn) => acting.exit(fn));
     this.tasks = new TaskManager({
       client,
       store,
@@ -135,6 +142,7 @@ export class Herald {
       store: this.store,
       monarchId: this.monarchId,
       tasks: this.tasks,
+      personas: this.personas,
       ...input,
     });
   }

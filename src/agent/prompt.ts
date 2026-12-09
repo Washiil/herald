@@ -39,6 +39,7 @@ export const CODE_DOCS = `# What the code can use
 - await ctx.ai(prompt, { system?, maxTokens?, effort? }): one Claude call with no tools; returns text. Use it to write heckles, summaries, poems, verdicts.
 - await ctx.fetchMessages(channel, { since?, limit? }): message history, oldest first. \`since\` is a Date or ms timestamp.
 - await ctx.sleep(ms).
+- ctx.persona({ name, avatar? }).send(channel, textOrOptions): posts as a character with its own name and avatar (an image URL; leave it out for a plain one), for recurring characters, narrators and game hosts ("make Viv the dog say hi"). It goes through a webhook Herald keeps in the channel (a thread uses its channel's), so Discord marks the post as an app's; in a DM it's a message from Herald headed with the name. Returns the message. Any name and avatar may be used, but Discord refuses names containing "discord" or "clyde". It needs Herald to have Manage Webhooks in the channel; without it, it posts as Herald with the name in bold.
 - ctx.tasks.list() / ctx.tasks.cancel(id): this server's active tasks.
 - ctx.requester: { id, role: "monarch" | "courtier", name } of whoever gave the command (when the monarch casts an order a courtier saved, role is "courtier"). ctx.args: an order's arguments (see Orders).
 - ctx.db: a bun:sqlite Database (db.query(sql).all(...params), .get(), .run(); db.exec(sql)). ctx.kv.get(key) / ctx.kv.set(key, value) / ctx.kv.delete(key): a JSON key-value store. Both persist across restarts.
