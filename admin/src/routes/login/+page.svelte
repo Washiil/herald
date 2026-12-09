@@ -2,7 +2,6 @@
 	import { createQuery } from "@tanstack/svelte-query";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import BrandMark from "#lib/components/brand-mark.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -44,10 +43,7 @@
 <svelte:head><title>Sign in · Herald</title></svelte:head>
 
 <div class="flex min-h-svh flex-col items-center justify-center gap-6 bg-linear-to-b from-primary/5 to-transparent p-6">
-	<div class="flex flex-col items-center gap-3">
-		<BrandMark class="size-12 rounded-xl" />
-		<p class="text-lg font-semibold tracking-tight">Herald</p>
-	</div>
+	<p class="text-lg font-semibold tracking-tight">Herald</p>
 	<Card.Root class="w-full max-w-sm">
 		<Card.Header>
 			<Card.Title>Sign in to the panel</Card.Title>
