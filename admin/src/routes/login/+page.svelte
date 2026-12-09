@@ -49,9 +49,9 @@
 		<BrandMark class="size-8 rounded-lg ring-1 ring-border" />
 		<p class="text-lg font-semibold tracking-tight">{bot.data?.name ?? "Herald"}</p>
 	</div>
-	<Card.Root class="w-full max-w-sm">
+	<Card.Root class="w-full max-w-sm [--card-spacing:--spacing(6)]">
 		<Card.Header>
-			<Card.Title>Sign in to the panel</Card.Title>
+			<Card.Title class="text-base">Sign in to the panel</Card.Title>
 			<Card.Description>
 				{discord ? "Sign in with Discord, or with the monarch's token." : "Enter the admin token (HERALD_ADMIN_TOKEN in Herald's .env)."}
 			</Card.Description>

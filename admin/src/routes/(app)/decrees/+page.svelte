@@ -40,6 +40,7 @@
 		label="decrees"
 		data={rows}
 		error={decrees.error}
+		retry={decrees.refetch}
 		columns={decreeColumns}
 		filterable
 		href={(d) => `/decrees/${d.id}`}

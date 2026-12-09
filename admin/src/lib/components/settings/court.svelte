@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LoadError from "#lib/components/load-error.svelte";
 	import Lock from "@lucide/svelte/icons/lock";
 	import UserPlus from "@lucide/svelte/icons/user-plus";
 	import { createQuery } from "@tanstack/svelte-query";
@@ -31,7 +32,7 @@
 		<MonarchOnly><Button variant="outline" size="sm" onclick={() => (appointing = true)}><UserPlus /> Add courtier</Button></MonarchOnly>
 	{/snippet}
 	{#if users.isError}
-		<p class="px-4 py-3.5 text-destructive" role="alert">Couldn't load the court: {users.error.message}</p>
+		<div class="p-3"><LoadError what="the court" error={users.error} retry={users.refetch} /></div>
 	{:else if !users.data}
 		<div class="p-4"><Skeleton class="h-24 w-full" /></div>
 	{:else}

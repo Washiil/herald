@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CodeXml from "@lucide/svelte/icons/code-xml";
 	import Save from "@lucide/svelte/icons/save";
+	import LoadError from "#lib/components/load-error.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { OrderDetail, OrderEditRequest } from "$api";
@@ -40,12 +41,12 @@
 </script>
 
 {#if order.isError}
-	<p class="text-sm text-destructive" role="alert">{order.error.message}</p>
+	<LoadError what="this order" error={order.error} retry={order.refetch} />
 {:else if !o}
 	<Skeleton class="h-96 w-full" />
 {:else}
 	<PageHeader title={o.name} description={o.description}>
-		{#snippet meta()}<span class="rounded-full bg-muted px-2 text-xs text-muted-foreground">cast {o.uses} time{o.uses === 1 ? "" : "s"}</span>{/snippet}
+		{#snippet meta()}<span class="text-muted-foreground">cast {o.uses} time{o.uses === 1 ? "" : "s"}</span>{/snippet}
 	</PageHeader>
 
 	{#if o.owner_id}

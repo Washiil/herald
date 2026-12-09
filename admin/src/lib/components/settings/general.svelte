@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LoadError from "#lib/components/load-error.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { Effort, ModelChoice, ModelRequest, ModelSettings } from "$api";
 	import { action } from "#lib/actions.svelte.ts";
@@ -49,7 +50,7 @@
 
 <SettingsGroup id="model" title="Claude">
 	{#if settings.isError}
-		<p class="px-4 py-3.5 text-destructive" role="alert">Couldn't load the model settings: {settings.error.message}</p>
+		<div class="p-3"><LoadError what="the model settings" error={settings.error} retry={settings.refetch} /></div>
 	{:else if !s}
 		<div class="p-4"><Skeleton class="h-32 w-full" /></div>
 	{:else}

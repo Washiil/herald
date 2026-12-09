@@ -3,6 +3,7 @@
 	import { createQuery } from "@tanstack/svelte-query";
 	import { taskState } from "#lib/badges.ts";
 	import { taskColumns } from "#lib/columns.ts";
+	import LoadError from "#lib/components/load-error.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
 	import LiveTaskCard from "#lib/components/live-task-card.svelte";
 	import MonarchOnly from "#lib/components/monarch-only.svelte";
@@ -39,14 +40,16 @@
 	{/snippet}
 </PageHeader>
 
-{#if tasks.isError}<p class="mb-4 text-destructive" role="alert">Couldn't load the tasks: {tasks.error.message}</p>{/if}
+{#if tasks.isError}<LoadError what="the tasks" error={tasks.error} retry={tasks.refetch} class="mb-6" />{/if}
 
 <div class="grid gap-8">
 	<section class="grid gap-3" aria-label="Live tasks">
 		<SectionHeading title="Live" count={live?.length}>
 			{#if live?.length}<Segmented label="Show" bind:value={show} {options} />{/if}
 		</SectionHeading>
-		{#if !shown}
+		{#if tasks.isError}
+			<!-- (Why is said once, at the top of the page.) -->
+		{:else if !shown}
 			<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{#each { length: 3 }, i (i)}<Skeleton class="h-[5.5rem] rounded-lg" />{/each}</div>
 		{:else if shown.length}
 			<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -68,7 +71,7 @@
 		{#if ended && !ended.length}
 			<p class="rounded-lg border border-dashed px-4 py-5 text-muted-foreground">None ended this week.</p>
 		{:else}
-			<DataTable label="tasks that ended this week" data={ended} error={tasks.error} {columns} filterable href={(t) => `/tasks/${t.id}`}>
+			<DataTable label="tasks that ended this week" data={ended} {columns} filterable href={(t) => `/tasks/${t.id}`}>
 				{#snippet card(task)}<TaskRow {task} />{/snippet}
 			</DataTable>
 		{/if}

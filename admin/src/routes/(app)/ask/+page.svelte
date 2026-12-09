@@ -3,15 +3,14 @@
 	import Copy from "@lucide/svelte/icons/copy";
 	import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
 	import SquarePen from "@lucide/svelte/icons/square-pen";
-	import Sparkles from "@lucide/svelte/icons/sparkles";
 	import { tick, untrack } from "svelte";
 	import type { AskRequest, AskResponse, AskTurn } from "$api";
 	import { AiRequest } from "#lib/ai.svelte.ts";
 	import AiError from "#lib/components/ai-error.svelte";
 	import AskAnswer from "#lib/components/ask-answer.svelte";
-	import BrandMark from "#lib/components/brand-mark.svelte";
 	import ChatComposer from "#lib/components/chat-composer.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
+	import ReplyHeader from "#lib/components/studio/reply-header.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { usd } from "#lib/format.ts";
 
@@ -111,18 +110,15 @@
 		{#each turns as turn (turn.id)}
 			{@const r = turn.request}
 			<div class="flex justify-end pl-10">
-				<p class="max-w-[85%] rounded-2xl rounded-br-sm bg-muted px-4 py-2.5 text-sm whitespace-pre-wrap wrap-anywhere">{turn.question}</p>
+				<p class="max-w-[85%] rounded-lg bg-accent px-3 py-2 whitespace-pre-wrap wrap-anywhere">{turn.question}</p>
 			</div>
-			<div class="flex gap-3">
-				<BrandMark class="size-7 rounded-md" />
-				<div class="grid min-w-0 flex-1 gap-3 pt-0.5">
+			<div class="grid min-w-0 gap-2">
+				<ReplyHeader lookups={[]}>
+					{#if r.pending}<span class="animate-pulse" role="status">Querying the database… {r.seconds}s</span>{/if}
+				</ReplyHeader>
+				<div class="grid min-w-0 gap-3">
 					{#if r.pending}
-						<div class="flex items-center gap-3 text-sm text-muted-foreground" role="status">
-							<span class="flex gap-1" aria-hidden="true">
-								{#each [0, 150, 300] as delay (delay)}<span class="size-1.5 animate-bounce rounded-full bg-primary/60" style={`animation-delay: ${delay}ms`}></span>{/each}
-							</span>
-							Querying the database… {r.seconds}s
-						</div>
+						<!-- (Said in the line above.) -->
 					{:else if r.result}
 						<AskAnswer answer={r.result} />
 					{:else if r.error}
@@ -145,16 +141,15 @@
 			</div>
 		{:else}
 			<div class="flex flex-1 flex-col items-center justify-center gap-6 py-10 text-center">
-				<span class="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Sparkles class="size-6" /></span>
 				<div class="grid gap-1">
-					<h1 class="text-2xl font-semibold tracking-tight">What would you like to know?</h1>
-					<p class="text-sm text-muted-foreground">Ask about decrees, tasks, spend, people or messages. Claude answers from Herald's database.</p>
+					<h1 class="text-xl font-semibold tracking-tight">What would you like to know?</h1>
+					<p class="text-muted-foreground">Ask about decrees, tasks, spend, people or messages. Claude answers from Herald's database.</p>
 				</div>
 				<div class="grid w-full gap-2 sm:grid-cols-2">
 					{#each SUGGESTIONS as suggestion (suggestion)}
 						<button
 							type="button"
-							class="rounded-xl border bg-card px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:border-primary/30 hover:bg-accent/50 hover:text-foreground"
+							class="rounded-lg border bg-card px-3.5 py-2.5 text-left text-muted-foreground transition-colors hover:border-input hover:bg-accent hover:text-foreground"
 							onclick={() => suggest(suggestion)}>{suggestion}</button
 						>
 					{/each}

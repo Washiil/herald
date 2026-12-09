@@ -1,9 +1,12 @@
 <script lang="ts">
 	import SearchX from "@lucide/svelte/icons/search-x";
+	import EmptyState from "#lib/components/empty-state.svelte";
+	import { Button } from "#lib/components/ui/button/index.js";
+
+	/** Any address in the panel that names no page. */
 </script>
 
-<div class="flex flex-col items-center gap-2 py-24 text-center text-muted-foreground">
-	<SearchX class="size-8" />
-	<p class="text-lg font-medium text-foreground">No such page</p>
-	<a class="underline" href="/">Back to the overview</a>
-</div>
+<EmptyState icon={SearchX} title="No such page" class="py-24">
+	Nothing in the panel lives at this address.
+	{#snippet actions()}<Button variant="outline" href="/">Back to the overview</Button>{/snippet}
+</EmptyState>

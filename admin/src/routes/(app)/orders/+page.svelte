@@ -43,6 +43,7 @@
 	label="orders"
 	data={orders.data}
 	error={orders.error}
+	retry={orders.refetch}
 	{columns}
 	filterable
 	href={(o) => `/orders/${o.name}`}

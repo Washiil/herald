@@ -32,10 +32,10 @@
 </script>
 
 <PageHeader>
-	{#snippet meta()}{#if users.data}<span class="rounded-full bg-muted px-2 text-xs text-muted-foreground tabular-nums">{users.data.length}</span>{/if}{/snippet}
+	{#snippet meta()}{#if users.data}<span class="text-muted-foreground tabular-nums">{users.data.length}</span>{/if}{/snippet}
 </PageHeader>
 
-<DataTable label="users" data={shown} error={users.error} {columns} filterable href={(u) => `/users/${u.id}`} sorting={[{ id: "lastSeen", desc: true }]} empty="Nobody has written to Herald yet.">
+<DataTable label="users" data={shown} error={users.error} retry={users.refetch} {columns} filterable href={(u) => `/users/${u.id}`} sorting={[{ id: "lastSeen", desc: true }]} empty="Nobody has written to Herald yet.">
 	{#snippet card(u)}
 		<div class="flex items-center justify-between gap-3">
 			<UserCell id={u.id} name={u.name} avatar={u.avatar} role={u.role} size="md" />

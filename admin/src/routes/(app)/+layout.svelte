@@ -50,7 +50,7 @@
 					<ChevronRight class="hidden size-3.5 shrink-0 text-faint sm:inline" />
 					<span class="truncate font-medium">{detail}</span>
 				{:else}
-					<span class="truncate font-medium">{current?.title ?? "Herald"}</span>
+					<span class="truncate font-medium">{current?.title ?? "Not found"}</span>
 				{/if}
 			</nav>
 			{#if session.user && !session.isMonarch}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LoadError from "#lib/components/load-error.svelte";
 	import Hash from "@lucide/svelte/icons/hash";
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { BlockChange, BlockedChannelsResponse, BlockRequest } from "$api";
@@ -53,7 +54,7 @@
 
 <SettingsGroup title="Blocked" meta={blocked.data ? String(blocked.data.length) : undefined}>
 	{#if blocked.isError}
-		<p class="px-4 py-3.5 text-destructive" role="alert">Couldn't load the blocked channels: {blocked.error.message}</p>
+		<div class="p-3"><LoadError what="the blocked channels" error={blocked.error} retry={blocked.refetch} /></div>
 	{:else if !blocked.data}
 		<div class="p-4"><Skeleton class="h-16 w-full" /></div>
 	{:else}

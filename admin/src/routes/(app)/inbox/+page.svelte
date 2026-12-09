@@ -4,6 +4,7 @@
 	import { createInfiniteQuery, createQuery } from "@tanstack/svelte-query";
 	import type { HandledAs, InboxMessage } from "$api";
 	import { BADGES } from "#lib/badges.ts";
+	import LoadError from "#lib/components/load-error.svelte";
 	import LoadMore from "#lib/components/load-more.svelte";
 	import NewRows from "#lib/components/new-rows.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
@@ -77,17 +78,17 @@
 <NewRows topic="inbox" {filtered} />
 
 {#if inbox.isError}
-	<p class="text-sm text-destructive" role="alert">Couldn't load the inbox: {inbox.error.message}</p>
+	<LoadError what="the inbox" error={inbox.error} retry={inbox.refetch} />
 {:else if !inbox.data}
 	<Skeleton class="h-96 w-full" />
 {:else}
 	<div class="grid gap-6">
 		{#each days as group (group.day)}
 			<section aria-label={dayHeading(group.day)} class="grid gap-2">
-				<h2 class="sticky top-12 z-10 -mx-1 bg-background/90 px-1 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase backdrop-blur">
+				<h2 class="sticky top-12 z-10 -mx-1 bg-background/90 px-1 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur">
 					{dayHeading(group.day)}
 				</h2>
-				<ol class="divide-y overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+				<ol class="divide-y overflow-hidden rounded-lg border bg-card">
 					{#each group.items as m (m.id)}
 						<li class="flex gap-3 px-4 py-3">
 							<a href={`/users/${m.user_id}`} class="shrink-0"><UserAvatar user={{ name: m.from.name ?? m.user_name, avatar: m.from.avatar }} /></a>

@@ -83,7 +83,7 @@
 							onclick={() => choose(m)}
 							class={[
 								"flex items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm disabled:opacity-60",
-								chosen?.id === m.id ? "bg-primary/10 ring-1 ring-primary/40" : "enabled:hover:bg-accent",
+								chosen?.id === m.id ? "bg-accent ring-1 ring-ring" : "enabled:hover:bg-accent",
 							]}
 						>
 							<UserAvatar user={m} />

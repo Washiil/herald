@@ -4,14 +4,15 @@
 	import type { AnyColumn } from "#lib/columns.ts";
 	import type { ModelSpend, UsageResponse } from "$api";
 	import { sortable } from "#lib/columns.ts";
+	import LoadError from "#lib/components/load-error.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
+	import Panel from "#lib/components/panel.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
 	import SpendBars from "#lib/components/spend-bars.svelte";
 	import SpendChart from "#lib/components/spend-chart.svelte";
 	import StatCard from "#lib/components/stat-card.svelte";
 	import StatRow from "#lib/components/stat-row.svelte";
-	import * as Card from "#lib/components/ui/card/index.js";
 	import { renderComponent } from "#lib/components/ui/data-table/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
@@ -43,6 +44,21 @@
 	const top = $derived(u?.byUser.toSorted((a, b) => b.cost - a.cost)[0]);
 
 	type UserRow = UsageResponse["byUser"][number];
+	/** The all-time lists under the charts: what each shows, and its rows from the usage. */
+	const LISTS: { title: string; meta: string; none: string; rows: (u: UsageResponse) => { key: string; href: string; id: string; text: string; cost: number; sub: string | null }[] }[] = [
+		{
+			title: "Priciest decrees",
+			meta: "all time: their turns and ctx.ai calls",
+			none: "No decree has cost anything yet.",
+			rows: (u) => u.topCommands.map((c) => ({ key: `d${c.id}`, href: `/decrees/${c.id}`, id: `#${c.id}`, text: c.text, cost: c.cost, sub: null })),
+		},
+		{
+			title: "Priciest tasks",
+			meta: "all time: their ctx.ai calls",
+			none: "No task has called Claude yet.",
+			rows: (u) => u.topTasks.map((t) => ({ key: `t${t.id}`, href: `/tasks/${t.id}`, id: t.id, text: t.description, cost: t.cost, sub: `${count(t.calls)} calls` })),
+		},
+	];
 	const modelColumns: AnyColumn<ModelSpend>[] = [
 		{ id: "model", accessorFn: (m) => modelName(m.model), header: sortable("Model"), cell: ({ row }) => modelName(row.original.model) },
 		{ accessorKey: "calls", header: sortable("Calls"), cell: ({ row }) => count(row.original.calls), meta: { numeric: true } },
@@ -72,9 +88,9 @@
 	</div>
 {/if}
 
-{#if usage.isError}<p class="mb-4 text-sm text-destructive" role="alert">Couldn't load usage: {usage.error.message}</p>{/if}
+{#if usage.isError}<LoadError what="usage" error={usage.error} retry={usage.refetch} class="mb-6" />{/if}
 
-<div class="grid gap-4 md:gap-6">
+<div class="grid gap-6">
 	<StatRow label="Totals">
 		<StatCard label="Spend" value={u && usd(total ?? 0)}>
 			{#snippet hint()}Estimated from token counts{/snippet}
@@ -90,53 +106,43 @@
 		</StatCard>
 	</StatRow>
 
-	<Card.Root>
-		<Card.Header><Card.Title>Spend per day</Card.Title><Card.Description>By what called Claude</Card.Description></Card.Header>
-		<Card.Content>{#if u}<SpendChart days={u.byDay} range={daysIn(u.from, u.to)} />{:else}<Skeleton class="h-60 w-full" />{/if}</Card.Content>
-	</Card.Root>
+	<Panel title="Spend per day" meta="by what called Claude">
+		<div class="p-4">{#if u}<SpendChart days={u.byDay} range={daysIn(u.from, u.to)} />{:else}<Skeleton class="h-60 w-full" />{/if}</div>
+	</Panel>
 
-	<div class="grid gap-4 md:gap-6 lg:grid-cols-2">
-		<Card.Root>
-			<Card.Header><Card.Title>By model</Card.Title></Card.Header>
-			<Card.Content class="grid gap-4">
-				{#if u}<SpendBars label="Spend by model" rows={u.byModel.map((m) => ({ label: modelName(m.model), cost: m.cost }))} />{/if}
-				<DataTable label="spend by model" data={u?.byModel} columns={modelColumns} sorting={[{ id: "cost", desc: true }]} />
-			</Card.Content>
-		</Card.Root>
-		<Card.Root>
-			<Card.Header><Card.Title>By person</Card.Title><Card.Description>Their decrees and their tasks' ctx.ai calls; the rest is the monarch's</Card.Description></Card.Header>
-			<Card.Content class="grid gap-4">
-				{#if u}<SpendBars label="Spend by person" rows={u.byUser.map((x) => ({ label: x.name ?? x.userId, cost: x.cost }))} />{/if}
-				<DataTable label="spend by person" data={u?.byUser} columns={userColumns} href={(x) => `/users/${x.userId}`} sorting={[{ id: "cost", desc: true }]} />
-			</Card.Content>
-		</Card.Root>
+	<div class="grid gap-3 lg:grid-cols-2">
+		<Panel title="By model">
+			{#if u}<div class="p-4"><SpendBars label="Spend by model" rows={u.byModel.map((m) => ({ label: modelName(m.model), cost: m.cost }))} /></div>{/if}
+			<DataTable label="spend by model" data={u?.byModel} columns={modelColumns} sorting={[{ id: "cost", desc: true }]} flush />
+		</Panel>
+		<Panel title="By person" meta="their decrees and tasks' ctx.ai; the rest is the monarch's">
+			{#if u}<div class="p-4"><SpendBars label="Spend by person" rows={u.byUser.map((x) => ({ label: x.name ?? x.userId, cost: x.cost }))} /></div>{/if}
+			<DataTable label="spend by person" data={u?.byUser} columns={userColumns} href={(x) => `/users/${x.userId}`} sorting={[{ id: "cost", desc: true }]} flush />
+		</Panel>
 	</div>
 
-	<div class="grid gap-4 md:gap-6 lg:grid-cols-2">
-		{#each [{ title: "Priciest decrees", description: "All time: their turns and their ctx.ai calls", rows: u?.topCommands.map((c) => ({ key: `d${c.id}`, href: `/decrees/${c.id}`, id: `#${c.id}`, text: c.text, cost: c.cost, sub: null })) ?? [], none: "No decree has cost anything yet." }, { title: "Priciest tasks", description: "All time: their ctx.ai calls", rows: u?.topTasks.map((t) => ({ key: `t${t.id}`, href: `/tasks/${t.id}`, id: t.id, text: t.description, cost: t.cost, sub: `${count(t.calls)} calls` })) ?? [], none: "No task has called Claude yet." }] as list (list.title)}
-			<Card.Root>
-				<Card.Header><Card.Title>{list.title}</Card.Title><Card.Description>{list.description}</Card.Description></Card.Header>
-				<Card.Content>
-					{#if !u}
-						<Skeleton class="h-40 w-full" />
-					{:else}
-						<ol class="grid gap-0.5">
-							{#each list.rows as row, i (row.key)}
-								<li>
-									<a href={row.href} class="-mx-2 flex items-start gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-accent/60">
-										<span class="w-4 shrink-0 pt-0.5 text-right text-xs text-muted-foreground tabular-nums">{i + 1}</span>
-										<span class="shrink-0 rounded bg-muted px-1.5 font-mono text-xs leading-5">{row.id}</span>
-										<span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere" title={row.text}>{row.text}</span>
-										<span class="shrink-0 text-right tabular-nums">{usd(row.cost)}{#if row.sub}<br /><span class="text-xs text-muted-foreground">{row.sub}</span>{/if}</span>
-									</a>
-								</li>
-							{:else}
-								<li class="py-6 text-center text-sm text-muted-foreground">{list.none}</li>
-							{/each}
-						</ol>
-					{/if}
-				</Card.Content>
-			</Card.Root>
+	<div class="grid gap-3 lg:grid-cols-2">
+		{#each LISTS as list (list.title)}
+			<Panel title={list.title} meta={list.meta}>
+				{#if !u}
+					<div class="p-4"><Skeleton class="h-40 w-full" /></div>
+				{:else}
+					<ol class="divide-y">
+						{#each list.rows(u) as row, i (row.key)}
+							<li>
+								<a href={row.href} class="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
+									<span class="w-4 shrink-0 text-right text-xs leading-5 text-faint tabular-nums">{i + 1}</span>
+									<span class="shrink-0 font-mono text-xs leading-5 text-muted-foreground">{row.id}</span>
+									<span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere" title={row.text}>{row.text}</span>
+									<span class="shrink-0 text-right tabular-nums">{usd(row.cost)}{#if row.sub}<br /><span class="text-xs text-muted-foreground">{row.sub}</span>{/if}</span>
+								</a>
+							</li>
+						{:else}
+							<li class="px-4 py-8 text-center text-muted-foreground">{list.none}</li>
+						{/each}
+					</ol>
+				{/if}
+			</Panel>
 		{/each}
 	</div>
 </div>

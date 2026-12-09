@@ -4,6 +4,7 @@
 	import type { TaskEditRequest, TaskEditResponse } from "$api";
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
+	import LoadError from "#lib/components/load-error.svelte";
 	import CodeEditor from "#lib/components/code-editor.svelte";
 	import CodeWorkbench from "#lib/components/code-workbench.svelte";
 	import CopilotPanel from "#lib/components/copilot-panel.svelte";
@@ -112,7 +113,7 @@
 </script>
 
 {#if task.isError}
-	<p class="text-sm text-destructive" role="alert">{task.error.message}</p>
+	<LoadError what="this task" error={task.error} retry={task.refetch} />
 {:else if !t}
 	<Skeleton class="h-96 w-full" />
 {:else}
