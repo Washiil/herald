@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { textOf, usageRecorder } from "../ai/index.ts";
 import { isMonarch } from "../court/index.ts";
-import type { Outcome } from "../util/outcome.ts";
+import { declinedText, type Outcome } from "../util/outcome.ts";
 import { buildTools } from "./tools/index.ts";
 import type { AgentDeps, AgentSetup } from "./types.ts";
 
@@ -37,7 +37,7 @@ function userContent(command: string, context: string, deps: AgentDeps, attachme
 export function outcomeOf(final: Anthropic.Beta.BetaMessage): Outcome {
   const text = textOf(final);
   if (final.stop_reason === "refusal") {
-    return { ok: false, text: `The herald declines this decree (${final.stop_details?.category ?? "policy"}).` };
+    return { ok: false, text: declinedText(final.stop_details?.category) };
   }
   if (final.stop_reason === "tool_use") {
     return { ok: false, text: text || "I ran out of attempts before finishing. Check `@herald code` for what ran." };

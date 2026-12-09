@@ -3,12 +3,15 @@ import { isMonarch, type Requester } from "../court/index.ts";
 import type { CommandRow, Store } from "../db/index.ts";
 import { commandCode, formatCode } from "../db/index.ts";
 import type { TaskSummary } from "../runtime/tasks/index.ts";
-import { listOr, truncate } from "../util/text.ts";
+import { isDeclined } from "../util/outcome.ts";
+import { clip, listOr, truncate } from "../util/text.ts";
 
 const MAX_CHANNELS = 50;
 const RECENT_COMMANDS = 5;
 /** How much of a followed-up decree's code goes into the context. */
 const MAX_FOLLOW_UP_CODE = 6000;
+/** How much of a recent decree's text and outcome goes into the context. */
+const MAX_RECENT_TEXT = 200;
 
 /** What the context block is built from. */
 export interface ContextInput {
@@ -96,6 +99,15 @@ function stateLines(store: Store, activeTasks: TaskSummary[]): string[] {
 }
 
 /**
+ * An earlier decree's text, quoted, cut to `max` if given. A declined decree's text is left out:
+ * Claude's safety classifiers read the whole request, so repeating it would get later decrees declined too.
+ */
+function quoted(row: Pick<CommandRow, "text" | "outcome">, max?: number): string {
+  if (isDeclined(row.outcome)) return "(text left out: it was declined)";
+  return `"${max ? clip(row.text, max) : row.text}"`;
+}
+
+/**
  * The earlier decree this command replies to: what it asked, how it ended, the tasks it left running
  * and, for the monarch or whoever gave it, the code it ran, so the command can refine, redo, extend
  * or undo it.
@@ -104,7 +116,7 @@ export function followUpLines(row: CommandRow | null | undefined, store: Store, 
   if (!row) return [];
   const by = row.user_id === requester.id ? "by the same requester" : row.user_id ? `by user ${row.user_id}` : "by an unknown requester";
   const lines = [
-    `FOLLOW-UP: this command replies to decree #${row.id}, "${row.text}", given ${by}. It ended ${row.status}${row.outcome ? `: ${row.outcome}` : "."}`,
+    `FOLLOW-UP: this command replies to decree #${row.id}, ${quoted(row)}, given ${by}. It ended ${row.status}${row.outcome ? `: ${row.outcome}` : "."}`,
   ];
   const tasks = store.activeTasksOf(row.id);
   if (tasks.length)
@@ -118,13 +130,14 @@ export function followUpLines(row: CommandRow | null | undefined, store: Store, 
 }
 
 /** The decrees before this one in the same server, oldest first. */
-function recentLines(store: Store, guild: Guild | null): string[] {
+export function recentLines(store: Store, guild: Pick<Guild, "id"> | null): string[] {
   const recent = store
     .recentCommands(RECENT_COMMANDS + 1, guild?.id)
     .slice(1)
     .reverse(); // skip the current command
   if (!recent.length) return [];
-  const line = (c: (typeof recent)[number]) => `- #${c.id} "${c.text}" -> ${c.status}${c.outcome ? `: ${c.outcome.slice(0, 200)}` : ""}`;
+  const line = (c: (typeof recent)[number]) =>
+    `- #${c.id} ${quoted(c, MAX_RECENT_TEXT)} -> ${c.status}${c.outcome ? `: ${c.outcome.slice(0, MAX_RECENT_TEXT)}` : ""}`;
   return [`Recent commands (oldest first):\n${recent.map(line).join("\n")}`];
 }
 

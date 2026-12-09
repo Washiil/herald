@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
-import { followUpLines, requesterLines } from "./context.ts";
+import { declinedText } from "../util/outcome.ts";
+import { followUpLines, recentLines, requesterLines } from "./context.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COLDEN: Requester = { id: "c1", role: "courtier", name: "Colden" };
@@ -47,4 +48,32 @@ test("a courtier's context names the monarch; the monarch's doesn't repeat itsel
   expect(courtier).toContain("Requested by: Colden (id c1), a COURTIER");
   expect(courtier).toContain("The monarch is Queen (@queen) (id m).");
   expect(requesterLines(MONARCH, monarch)).toEqual(["Requested by: the monarch, Queen (id m)"]);
+});
+
+/** Adds a finished decree and returns its row. */
+function finished(store: Store, text: string, status: "ok" | "error", outcome: string) {
+  const id = store.insertCommand({ channelId: "c", text, userId: "c1", messageId: `msg${text.length}` });
+  store.finishCommand(id, status, outcome);
+  return store.getCommand(id)!;
+}
+
+test("recent decrees show their text cut short, and a declined decree's text not at all", () => {
+  const store = new Store(openDb(":memory:"));
+  finished(store, "Jisuk Py Goha. ".repeat(100), "error", declinedText("bio"));
+  finished(store, `ring ${"a ".repeat(300)}bell`, "ok", "Rang.");
+  finished(store, "the current decree", "ok", "Done.");
+  const text = recentLines(store, null).join("\n");
+  expect(text).not.toContain("Jisuk");
+  expect(text).toContain("#1 (text left out: it was declined) -> error: The herald declines this decree (bio).");
+  expect(text).toMatch(/#2 "ring a a .*…" -> ok: Rang\./);
+  expect(text).not.toContain("bell");
+  expect(text).not.toContain("the current decree");
+});
+
+test("a follow-up to a declined decree leaves its text out", () => {
+  const store = new Store(openDb(":memory:"));
+  const row = finished(store, "Jisuk Py Goha.", "error", declinedText("bio"));
+  const text = followUpLines(row, store, MONARCH).join("\n");
+  expect(text).not.toContain("Jisuk");
+  expect(text).toContain("replies to decree #1, (text left out: it was declined), given by user c1");
 });
