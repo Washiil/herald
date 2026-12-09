@@ -22,6 +22,9 @@
 
 	let { value = $bindable(), language = "javascript", readonly = false, problems = [], onSave, height = "100%", label }: Props = $props();
 
+	/** Read-only code is shown as a language that checks nothing (see setup.ts). */
+	const shownAs = $derived(readonly && language === "javascript" ? READ_ONLY_LANGUAGE : language);
+
 	let host: HTMLDivElement;
 	let monaco = $state<Monaco>();
 	let view = $state<editor.IStandaloneCodeEditor>();
@@ -33,7 +36,7 @@
 			monaco = m;
 			view = m.editor.create(host, {
 				value,
-				language: readonly && language === "javascript" ? READ_ONLY_LANGUAGE : language,
+				language: shownAs,
 				readOnly: readonly,
 				automaticLayout: true,
 				minimap: { enabled: false },
@@ -59,6 +62,11 @@
 		if (view && value !== view.getValue()) view.setValue(value);
 	});
 	$effect(() => view?.updateOptions({ readOnly: readonly }));
+	// An editor that becomes editable (its code has loaded) is checked from then on, and one locked stops being checked.
+	$effect(() => {
+		const model = view?.getModel();
+		if (monaco && model && model.getLanguageId() !== shownAs) monaco.editor.setModelLanguage(model, shownAs);
+	});
 	$effect(() => monaco?.editor.setTheme(mode.current === "dark" ? "vs-dark" : "vs"));
 	$effect(() => {
 		const model = view?.getModel();
