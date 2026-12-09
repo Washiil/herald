@@ -34,19 +34,19 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Sidebar.MenuButton size="lg" class="data-[state=open]:bg-sidebar-accent group-data-[collapsible=icon]:p-0!" {...props}>
-						<UserAvatar {user} class="rounded-lg" />
+					<Sidebar.MenuButton class="h-10 data-[state=open]:bg-sidebar-accent group-data-[collapsible=icon]:p-1!" {...props}>
+						<UserAvatar {user} class="size-6" />
 						<span class="grid min-w-0 flex-1 text-left leading-tight">
 							<span class="truncate font-medium">{user.name}</span>
-							<span class="truncate text-xs text-muted-foreground capitalize">{user.role ?? "Read-only"}</span>
+							<span class="truncate text-[11px] text-faint capitalize">{user.role ?? "Read-only"}</span>
 						</span>
-						<ChevronsUpDown class="ml-auto size-4 text-muted-foreground" />
+						<ChevronsUpDown class="ml-auto size-3.5! text-faint" />
 					</Sidebar.MenuButton>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content class="w-(--bits-dropdown-menu-anchor-width) min-w-60" side={sidebar.isMobile ? "bottom" : "right"} align="end" sideOffset={6}>
 				<DropdownMenu.Label class="flex items-center gap-2 font-normal">
-					<UserAvatar {user} class="rounded-lg" />
+					<UserAvatar {user} />
 					<span class="grid min-w-0 flex-1 gap-1 leading-tight">
 						<span class="truncate font-medium text-foreground">{user.name}</span>
 						{#if user.role}<StatusBadge kind="role" status={user.role} />{/if}
@@ -63,7 +63,7 @@
 				</DropdownMenu.RadioGroup>
 				<DropdownMenu.Separator />
 				<DropdownMenu.Item variant="destructive" onSelect={() => logout(client)}><LogOut /> Log out</DropdownMenu.Item>
-				<p class="px-2 pt-1 pb-0.5 font-mono text-[10px] text-muted-foreground/70">build {version}</p>
+				<p class="px-2 pt-1 pb-0.5 font-mono text-[10px] text-faint">build {version}</p>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</Sidebar.MenuItem>

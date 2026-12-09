@@ -1,51 +1,74 @@
 <script lang="ts">
+	import Search from "@lucide/svelte/icons/search";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { page } from "$app/state";
+	import BrandMark from "#lib/components/brand-mark.svelte";
+	import OnlineStatus from "#lib/components/online-status.svelte";
 	import UserMenu from "#lib/components/user-menu.svelte";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
+	import { MOD } from "#lib/keys.ts";
 	import { groupsFor, pageOf } from "#lib/nav.ts";
 	import { queries } from "#lib/queries.ts";
 	import { session } from "#lib/session.ts";
-	import { TONE_BADGE } from "#lib/tones.ts";
+	import { TONE_TEXT } from "#lib/tones.ts";
+
+	/** The panel's sidebar: Herald and whether it's online, search, every page by section, and who's signed in. */
+	let { onsearch }: { onsearch: () => void } = $props();
 
 	const current = $derived(pageOf(page.url.pathname));
 	const sidebar = Sidebar.useSidebar();
 	/** For the counts beside some pages; the live stream keeps it fresh. */
 	const overview = createQuery(() => queries.overview());
+	const bot = createQuery(() => queries.bot());
+	const close = () => sidebar.setOpenMobile(false);
 </script>
 
 <Sidebar.Root collapsible="icon">
-	<Sidebar.Header class="group-data-[collapsible=icon]:hidden">
+	<Sidebar.Header class="gap-2 pb-1">
 		<Sidebar.Menu>
 			<Sidebar.MenuItem>
-				<Sidebar.MenuButton size="lg">
+				<Sidebar.MenuButton tooltipContent={bot.data?.name ?? "Herald"} class="pr-24 group-data-[collapsible=icon]:pr-2">
 					{#snippet child({ props })}
-						<a href="/" {...props} onclick={() => sidebar.setOpenMobile(false)}>
-							<span class="grid leading-tight">
-								<span class="font-semibold tracking-tight">Herald</span>
-								<span class="text-xs text-muted-foreground">Admin panel</span>
-							</span>
+						<a href="/" {...props} onclick={close}>
+							<BrandMark class="size-5! rounded-md ring-1 ring-border" />
+							<span class="truncate font-semibold tracking-tight">{bot.data?.name ?? "Herald"}</span>
 						</a>
 					{/snippet}
+				</Sidebar.MenuButton>
+				<div class="absolute top-0 right-2 flex h-8 items-center group-data-[collapsible=icon]:hidden"><OnlineStatus /></div>
+			</Sidebar.MenuItem>
+			<Sidebar.MenuItem>
+				<Sidebar.MenuButton
+					variant="outline"
+					tooltipContent="Search"
+					class="bg-transparent text-muted-foreground shadow-[0_0_0_1px_var(--sidebar-border)] hover:text-foreground"
+					onclick={() => {
+						close();
+						onsearch();
+					}}
+				>
+					<Search class="size-3.5!" />
+					<span>Search</span>
+					<kbd class="ml-auto rounded border px-1 font-mono text-[10px] text-faint group-data-[collapsible=icon]:hidden">{MOD} K</kbd>
 				</Sidebar.MenuButton>
 			</Sidebar.MenuItem>
 		</Sidebar.Menu>
 	</Sidebar.Header>
-	<Sidebar.Content>
+	<Sidebar.Content class="gap-0">
 		{#each groupsFor(session.isMonarch) as { group, pages } (group)}
-			<Sidebar.Group>
-				<Sidebar.GroupLabel>{group}</Sidebar.GroupLabel>
+			<Sidebar.Group class="py-1">
+				<Sidebar.GroupLabel class="h-7 text-[11px] font-normal text-faint">{group}</Sidebar.GroupLabel>
 				<Sidebar.GroupContent>
-					<Sidebar.Menu>
+					<Sidebar.Menu class="gap-px">
 						{#each pages as item (item.href)}
 							<Sidebar.MenuItem>
 								<Sidebar.MenuButton
 									isActive={current === item}
 									tooltipContent={item.title}
-									class="relative data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-0.5 data-active:before:rounded-full data-active:before:bg-sidebar-primary data-active:[&_svg]:text-sidebar-primary"
+									class="h-7 text-muted-foreground hover:text-foreground data-active:text-foreground [&_svg]:size-3.5! [&_svg]:opacity-80"
 								>
 									{#snippet child({ props })}
-										<a href={item.href} {...props} onclick={() => sidebar.setOpenMobile(false)}>
+										<a href={item.href} {...props} onclick={close}>
 											<item.icon />
 											<span>{item.title}</span>
 										</a>
@@ -53,7 +76,8 @@
 								</Sidebar.MenuButton>
 								{@const badge = overview.data && item.badge?.(overview.data)}
 								{#if badge}
-									<Sidebar.MenuBadge class={["rounded-full border px-1.5 text-[11px]", TONE_BADGE[badge.tone]]} title={`${badge.count} ${badge.title}`}>{badge.count}</Sidebar.MenuBadge>
+									<!-- The colour is on the count, as the badge itself takes the menu button's on hover and on the current page. -->
+									<Sidebar.MenuBadge class="top-1! text-[11px]" title={`${badge.count} ${badge.title}`}><span class={TONE_TEXT[badge.tone]}>{badge.count}</span></Sidebar.MenuBadge>
 								{/if}
 							</Sidebar.MenuItem>
 						{/each}
@@ -62,7 +86,7 @@
 			</Sidebar.Group>
 		{/each}
 	</Sidebar.Content>
-	<Sidebar.Footer>
+	<Sidebar.Footer class="border-t">
 		<UserMenu />
 	</Sidebar.Footer>
 	<Sidebar.Rail />

@@ -17,16 +17,16 @@
 	const current = $derived(pageOf(page.url.pathname));
 </script>
 
-<header class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+<header class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
 	<div class="flex min-w-0 flex-1 items-center gap-4">
 		{@render leading?.()}
-		<div class="grid min-w-0 flex-1 gap-1">
+		<div class="grid min-w-0 flex-1 gap-0.5">
 			<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-				<h1 class="text-2xl font-semibold tracking-tight wrap-anywhere">{title ?? current?.title}</h1>
+				<h1 class="text-xl font-semibold tracking-tight wrap-anywhere">{title ?? current?.title}</h1>
 				{@render meta?.()}
 			</div>
 			{#if description !== null && (description ?? current?.description)}
-				<p class="text-sm text-muted-foreground">{description ?? current?.description}</p>
+				<p class="text-muted-foreground">{description ?? current?.description}</p>
 			{/if}
 		</div>
 	</div>

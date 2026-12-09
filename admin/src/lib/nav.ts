@@ -9,9 +9,9 @@ import Gavel from "@lucide/svelte/icons/gavel";
 import Inbox from "@lucide/svelte/icons/inbox";
 import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
 import ListChecks from "@lucide/svelte/icons/list-checks";
+import MessageCircleQuestionMark from "@lucide/svelte/icons/message-circle-question-mark";
 import ScrollText from "@lucide/svelte/icons/scroll-text";
 import Settings from "@lucide/svelte/icons/settings";
-import Sparkles from "@lucide/svelte/icons/sparkles";
 import Users from "@lucide/svelte/icons/users";
 
 /** The sidebar's sections, in order. */
@@ -20,8 +20,8 @@ export type Group = (typeof GROUPS)[number];
 
 /** How a page sits under the top bar, as the classes of the box it's rendered in. */
 export const LAYOUTS = {
-	/** A padded column, at most 7xl wide, that scrolls with the window. */
-	page: "mx-auto w-full max-w-7xl flex-1 p-4 md:p-6",
+	/** A padded column, at most 1200px wide, that scrolls with the window. */
+	page: "mx-auto w-full max-w-[1200px] flex-1 px-4 py-5 md:px-8 md:py-7",
 	/** Exactly the screen under the top bar, edge to edge: for pages with panes or a composer of their own, which scroll inside. */
 	workspace: "flex h-[calc(100svh-3rem)] min-h-0 w-full flex-col",
 } as const;
@@ -74,7 +74,7 @@ export const PAGES: Page[] = [
 		monarchOnly: true,
 	},
 	{ href: "/orders", title: "Orders", description: "Saved commands anyone in the court can cast by name.", icon: ScrollText, group: "Automation" },
-	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: Sparkles, group: "Tools", layout: "workspace", monarchOnly: true },
+	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: MessageCircleQuestionMark, group: "Tools", layout: "workspace", monarchOnly: true },
 	{ href: "/settings", title: "Settings", description: "Herald's model, the court and blocked channels.", icon: Settings, group: "Tools" },
 ];
 

@@ -2,6 +2,7 @@
 	import { createQuery } from "@tanstack/svelte-query";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
+	import BrandMark from "#lib/components/brand-mark.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -17,6 +18,7 @@
 	let busy = $state(false);
 
 	const providers = createQuery(() => queries.providers());
+	const bot = createQuery(() => queries.bot());
 	const discord = $derived(providers.data?.discord === true);
 	/** Why signing in with Discord sent them back here, if it did. */
 	const sentBack = $derived(loginErrorMessage(page.url.searchParams.get("error")));
@@ -42,8 +44,11 @@
 
 <svelte:head><title>Sign in · Herald</title></svelte:head>
 
-<div class="flex min-h-svh flex-col items-center justify-center gap-6 bg-linear-to-b from-primary/5 to-transparent p-6">
-	<p class="text-lg font-semibold tracking-tight">Herald</p>
+<div class="flex min-h-svh flex-col items-center justify-center gap-6 p-6">
+	<div class="flex items-center gap-2.5">
+		<BrandMark class="size-8 rounded-lg ring-1 ring-border" />
+		<p class="text-lg font-semibold tracking-tight">{bot.data?.name ?? "Herald"}</p>
+	</div>
 	<Card.Root class="w-full max-w-sm">
 		<Card.Header>
 			<Card.Title>Sign in to the panel</Card.Title>

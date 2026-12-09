@@ -5,13 +5,13 @@
 	import { page } from "$app/state";
 	import AppSidebar from "#lib/components/app-sidebar.svelte";
 	import CommandPalette from "#lib/components/command-palette.svelte";
-	import LiveDot from "#lib/components/live-dot.svelte";
+	import OnlineStatus from "#lib/components/online-status.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
+	import { Button } from "#lib/components/ui/button/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
 	import { crumb } from "#lib/crumb.svelte.ts";
-	import { MOD } from "#lib/keys.ts";
 	import { live } from "#lib/live.svelte.ts";
 	import { LAYOUTS, pageOf } from "#lib/nav.ts";
 	import { session } from "#lib/session.ts";
@@ -39,38 +39,30 @@
 </svelte:head>
 
 <Sidebar.Provider>
-	<AppSidebar />
+	<AppSidebar onsearch={() => (searching = true)} />
 	<Sidebar.Inset class="min-w-0">
-		<header class="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur md:px-4">
-			<Sidebar.Trigger class="-ml-1" />
+		<header class="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur md:px-5">
+			<Sidebar.Trigger class="-ml-1 text-muted-foreground" />
 			<Separator orientation="vertical" class="mr-1 data-[orientation=vertical]:h-4" />
 			<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1 text-sm">
 				{#if detail && current}
 					<a href={current.href} class="hidden text-muted-foreground hover:text-foreground sm:inline">{current.title}</a>
-					<ChevronRight class="hidden size-3.5 shrink-0 text-muted-foreground/60 sm:inline" />
+					<ChevronRight class="hidden size-3.5 shrink-0 text-faint sm:inline" />
 					<span class="truncate font-medium">{detail}</span>
 				{:else}
 					<span class="truncate font-medium">{current?.title ?? "Herald"}</span>
 				{/if}
 			</nav>
 			{#if session.user && !session.isMonarch}
-				<Badge variant="secondary" title="You're signed in as a courtier: you can see everything here, but only the monarch can change anything.">
+				<Badge variant="outline" title="You're signed in as a courtier: you can see everything here, but only the monarch can change anything.">
 					Read-only
 				</Badge>
 			{/if}
-			<div class="ml-auto flex items-center gap-2">
-				<button
-					type="button"
-					class="flex h-8 items-center gap-2 rounded-md border bg-muted/40 px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:w-56"
-					onclick={() => (searching = true)}
-					aria-label="Search pages and actions"
-				>
-					<Search class="size-4" />
-					<span class="hidden sm:inline">Search…</span>
-					<kbd class="ml-auto hidden rounded border bg-background px-1.5 font-mono text-[10px] sm:inline">{MOD} K</kbd>
-				</button>
-				<LiveDot />
-			</div>
+			<!-- The sidebar has Herald's status and search; on a phone, where it's tucked away, they're here too. -->
+			<div class="ml-auto md:hidden"><OnlineStatus /></div>
+			<Button variant="ghost" size="icon-sm" class="text-muted-foreground md:hidden" onclick={() => (searching = true)} aria-label="Search pages and actions">
+				<Search />
+			</Button>
 		</header>
 		<div class={frame}>
 			{#if refused && current}
