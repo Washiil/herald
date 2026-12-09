@@ -30,12 +30,14 @@
 		toolbar?: Snippet;
 		/** The page a row opens: the whole row is then clickable (its own links and buttons still work). */
 		href?: (row: TData) => string;
+		/** Shows only the first this many rows, after sorting and filtering (so sorting covers every row). */
+		limit?: number;
 		/** How a row reads on a phone, as a compact item in place of the table's columns. */
 		card?: Snippet<[TData]>;
 		label: string;
 	}
 
-	let { data, columns, error = null, empty = "Nothing here yet.", filterable = false, sorting: initial = [], footer, toolbar, href, card, label }: Props = $props();
+	let { data, columns, error = null, empty = "Nothing here yet.", filterable = false, sorting: initial = [], footer, toolbar, href, card, limit, label }: Props = $props();
 	const mobile = new IsMobile(640);
 
 	/** Where a column's header and cells go: right for figures, hidden on narrow screens for minor ones. */
@@ -94,7 +96,7 @@
 			{#if data === undefined && !error}
 				{#each { length: 5 }, i (i)}<li class="p-3"><Skeleton class="h-10 w-full" /></li>{/each}
 			{:else}
-				{#each table.getRowModel().rows as row (row.id)}
+				{#each table.getRowModel().rows.slice(0, limit) as row (row.id)}
 					<li>
 						{#if href}
 							<div
@@ -139,7 +141,7 @@
 						</Table.Row>
 					{/each}
 				{:else}
-					{#each table.getRowModel().rows as row (row.id)}
+					{#each table.getRowModel().rows.slice(0, limit) as row (row.id)}
 						<Table.Row class={href && "cursor-pointer"} onclick={(event: MouseEvent) => open(event, row.original)}>
 							{#each row.getVisibleCells() as cell (cell.id)}
 								<Table.Cell class={["align-middle", ...placement(cell.column.columnDef.meta)]}>

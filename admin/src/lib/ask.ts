@@ -20,14 +20,19 @@ export function hasTable(markdown: string): boolean {
 	return /^\s*\|.*\|\s*\n\s*\|?\s*:?-{3,}/m.test(markdown);
 }
 
-/**
- * One sortable column per result column; numbers sort as numbers, the rest as text. `show` draws a cell (say, an id as
- * the person's name); without it, or when it returns undefined, the cell is its text.
- */
-export function resultColumns(columns: string[], rows: Row[], show?: (value: unknown) => unknown): AnyColumn<Row>[] {
+/** How the panel draws a result table's pieces; left out, a header is its column's name and a cell is its text. */
+export interface ResultLook {
+	/** A cell: undefined draws its text. */
+	show?: (value: unknown) => unknown;
+	/** A column's header, e.g. one that sorts it. */
+	header?: (name: string) => unknown;
+}
+
+/** One sortable column per result column; numbers sort as numbers, the rest as text. */
+export function resultColumns(columns: string[], rows: Row[], { show, header }: ResultLook = {}): AnyColumn<Row>[] {
 	return columns.map((name, i) => ({
 		id: `${i}:${name}`,
-		header: name,
+		header: (header?.(name) ?? name) as AnyColumn<Row>["header"],
 		accessorFn: (row: Row) => row[i],
 		cell: ({ getValue }: { getValue: () => unknown }) => show?.(getValue()) ?? cellText(getValue()),
 		sortingFn: rows.every((r) => r[i] === null || typeof r[i] === "number") ? "basic" : "alphanumeric",

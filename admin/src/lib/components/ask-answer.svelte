@@ -3,6 +3,7 @@
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { AskResponse } from "$api";
 	import { cellText, hasTable, isSnowflake, resultColumns } from "#lib/ask.ts";
+	import { sortable } from "#lib/columns.ts";
 	import Truncated from "#lib/components/truncated.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import AnswerChart from "#lib/components/answer-chart.svelte";
@@ -31,19 +32,18 @@
 	/** Rows shown before "Show all": enough to read at a glance without a scroller inside the answer. */
 	const FIRST_ROWS = 10;
 	let allRows = $state(false);
-	const rows = $derived(answer.table ? (allRows ? answer.table.rows : answer.table.rows.slice(0, FIRST_ROWS)) : []);
-	const columns = $derived(answer.table ? resultColumns(answer.table.columns, answer.table.rows, show) : []);
+	const columns = $derived(answer.table ? resultColumns(answer.table.columns, answer.table.rows, { show, header: (name) => sortable<unknown[]>(name) }) : []);
 	/** Claude wrote the result out itself, so the table would say it twice. */
 	const tucked = $derived(hasTable(answer.answer));
 </script>
 
 {#snippet result()}
 	{#if answer.table}
-		<DataTable label="the result" data={rows} {columns} empty="The query returned no rows.">
+		<DataTable label="the result" data={answer.table.rows} {columns} limit={allRows ? undefined : FIRST_ROWS} empty="The query returned no rows.">
 			{#snippet footer()}
 				{#if answer.table && answer.table.rows.length > FIRST_ROWS}
 					<div class="flex items-center gap-2 text-xs text-muted-foreground">
-						<span>{rows.length} of {answer.table.rows.length} rows</span>
+						<span>{allRows ? answer.table.rows.length : FIRST_ROWS} of {answer.table.rows.length} rows</span>
 						<Button variant="link" size="xs" class="h-auto p-0" onclick={() => (allRows = !allRows)}>{allRows ? "Show fewer" : "Show all"}</Button>
 					</div>
 				{/if}
