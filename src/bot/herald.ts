@@ -139,12 +139,13 @@ export class Herald {
     });
   }
 
-  /** Rebuilds a task's ctx at boot, pointing at the channel where it was created. */
+  /** Rebuilds a task's ctx at boot, pointing at the channel where it was created (and its own server, if it had none). */
   private async restoreCtx(row: TaskRow): Promise<HeraldCtx> {
     const channelId = row.command_id ? this.store.getCommand(row.command_id)?.channel_id : undefined;
     const fetched = channelId ? await this.client.channels.fetch(channelId).catch(() => null) : null;
     const channel = fetched?.isTextBased() ? fetched : null;
-    const guild = (channel && !channel.isDMBased() ? channel.guild : null) ?? this.homeGuild();
+    const own = row.guild_id ? this.client.guilds.cache.get(row.guild_id) : undefined;
+    const guild = (channel && !channel.isDMBased() ? channel.guild : null) ?? own ?? this.homeGuild();
     const requester = row.owner_id ? this.courtier(row.owner_id) : this.monarch();
     return this.buildCtx({ requester, guild, channel });
   }
