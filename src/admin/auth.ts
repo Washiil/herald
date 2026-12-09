@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { CourtierLogin } from "../config/index.ts";
 import { DAY_MS } from "../util/time.ts";
 import type { SessionUser } from "./api.ts";
 
@@ -17,7 +18,10 @@ const MAX_TRACKED_ADDRESSES = 1000;
 /** Methods that change something: they must send JSON, which a cross-site form can't (CSRF protection on top of SameSite). */
 const MUTATIONS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-export type LoginResult = { ok: true } | { ok: false; retryAfterSeconds?: number };
+/** Whose token was given: the monarch's, or the courtier login's (with who it signs in as). */
+export type TokenOwner = { as: "monarch" } | { as: "courtier"; userId: string };
+
+export type LoginResult = ({ ok: true } & TokenOwner) | { ok: false; retryAfterSeconds?: number };
 
 /** Who may call a route: anyone ("public"), any court member ("court": the monarch or a courtier) or the monarch alone. */
 export type Access = "public" | "court" | "monarch";
@@ -40,13 +44,18 @@ export type Checked = { ok: true; user: SessionUser | null } | ({ ok: false } & 
 export interface AuthOptions {
   /** HERALD_ADMIN_TOKEN, the token login's password. It lives in createAuth's closure and nowhere else. */
   token: string;
+  /** A second token that signs in as one courtier (admin.courtier_login), if set up. Kept in the closure as the first is. */
+  courtier?: CourtierLogin;
   /** A user's role in the court right now, or null if they have none (never had one, or were dismissed). Asked on every request. */
   roleOf(userId: string): SessionUser["role"] | null;
 }
 
 /** The admin panel's sessions. */
 export interface Auth {
-  /** Checks a token login attempt from `address`: ok, or how long that address must wait. It starts no session: `signIn` does. */
+  /**
+   * Checks a token login attempt from `address`: whose token it is, or how long that address must wait. It starts no
+   * session: `signIn` does. Both tokens share one count of failures.
+   */
   login(token: string, address: string): LoginResult;
   /** Starts a session for `user`, which is how every way of logging in ends; returns the Set-Cookie value. */
   signIn(user: Identity, req: Request): string;
@@ -77,8 +86,20 @@ const lockout = (count: number) => (count < FREE_FAILURES ? 0 : Math.min(MAX_LOC
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
 
-export function createAuth({ token, roleOf }: AuthOptions): Auth {
-  const expected = digest(token); // comparing digests keeps timingSafeEqual's lengths equal
+export function createAuth({ token, courtier, roleOf }: AuthOptions): Auth {
+  // Comparing digests keeps timingSafeEqual's lengths equal.
+  const expected = digest(token);
+  const courtierExpected = courtier && digest(courtier.token);
+
+  /** Whose token `given` is, if anyone's. Both are always compared, so the time taken doesn't say which was close. */
+  function ownerOf(given: string): TokenOwner | null {
+    const hash = digest(given);
+    const isMonarch = timingSafeEqual(hash, expected);
+    const isCourtier = !!courtierExpected && timingSafeEqual(hash, courtierExpected);
+    if (isMonarch) return { as: "monarch" };
+    if (isCourtier && courtier) return { as: "courtier", userId: courtier.userId };
+    return null;
+  }
   /** Session id → who it's for and when it expires. Expired ones are dropped when looked up, and at each sign-in. */
   const sessions = new Map<string, Session>();
   /** Address → its recent failed logins, oldest address first. */
@@ -121,12 +142,13 @@ export function createAuth({ token, roleOf }: AuthOptions): Auth {
       const f = failuresOf(address, now);
       const lockedUntil = f ? f.lastAt + lockout(f.count) : 0;
       if (lockedUntil > now) return { ok: false, retryAfterSeconds: Math.ceil((lockedUntil - now) / 1000) };
-      if (!timingSafeEqual(digest(given), expected)) {
+      const owner = ownerOf(given);
+      if (!owner) {
         recordFailure(address, now);
         return { ok: false };
       }
       failures.delete(address);
-      return { ok: true };
+      return { ok: true, ...owner };
     },
     signIn(user, req) {
       const now = Date.now();

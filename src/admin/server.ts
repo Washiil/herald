@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Herald } from "../bot/herald.ts";
-import type { DiscordLogin } from "../config/index.ts";
+import type { CourtierLogin, DiscordLogin } from "../config/index.ts";
 import { logger } from "../util/log.ts";
 import { SqlRunner } from "./ai/sql.ts";
 import { type Auth, createAuth } from "./auth.ts";
@@ -23,6 +23,8 @@ export interface AdminOptions {
   staticDir: string;
   /** Herald's database file, which the AI's SQL reads through its own read-only connection. */
   dbPath: string;
+  /** The courtier token (config.admin.courtierLogin), for seeing the panel as the court does; off without it. */
+  courtierLogin?: CourtierLogin;
   /** Signing in with Discord (config.admin.discord); without it the token is the only way in. */
   discord?: DiscordLogin;
   /** `fetch` as Discord's API is reached with. Tests pass a fake. */
@@ -38,7 +40,10 @@ export interface AdminServer {
 }
 
 /** Serves the admin API, and the built panel for every other path. */
-export function startAdmin(herald: Herald, { host, port, token, staticDir, dbPath, discord, fetchDiscord }: AdminOptions): AdminServer {
+export function startAdmin(
+  herald: Herald,
+  { host, port, token, courtierLogin, staticDir, dbPath, discord, fetchDiscord }: AdminOptions,
+): AdminServer {
   const root = resolve(staticDir);
   const index = join(root, "index.html");
   if (!existsSync(index)) log.warn("Admin UI not built: run `bun run admin:build`");
@@ -46,7 +51,7 @@ export function startAdmin(herald: Herald, { host, port, token, staticDir, dbPat
   const hub = createEventHub();
   const sql = new SqlRunner(dbPath);
   // A user's role is asked on every request, so appointing or dismissing someone takes effect at once.
-  const auth = createAuth({ token, roleOf: (userId) => herald.requesterFor(userId, userId)?.role ?? null });
+  const auth = createAuth({ token, courtier: courtierLogin, roleOf: (userId) => herald.requesterFor(userId, userId)?.role ?? null });
   const oauth = discord && createDiscordOAuth(discord, fetchDiscord);
   let server: Bun.Server<undefined>;
   try {

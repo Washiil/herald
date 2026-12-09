@@ -70,6 +70,11 @@ export const settingsSchema = z
          * Discord sends people back to it after they sign in, so Herald never takes it from a request. Empty: not set.
          */
         public_url: z.union([httpsOrigin, z.literal("")]).default(""),
+        /**
+         * The courtier HERALD_ADMIN_COURTIER_TOKEN signs in as, to see the panel as the court does. Both set: on; neither: off.
+         * They must be in the court when signing in. Empty: not set.
+         */
+        courtier_login: z.union([snowflake, z.literal("")]).default(""),
         /** Signing in with Discord, beside the token: on when client_id, public_url and DISCORD_CLIENT_SECRET (in .env) are all set. */
         discord: z
           .object({

@@ -26,6 +26,7 @@ test("the obvious routes to secrets and the host are blocked", () => {
     '(async () => {}).constructor("return 1")',
     'const k = "DISCORD_TOKEN"',
     'const t = "HERALD_ADMIN_TOKEN"',
+    'const c = "HERALD_ADMIN_COURTIER_TOKEN"',
     'const s = "DISCORD_CLIENT_SECRET"',
     "return `${ctx.client.token}`",
   ];

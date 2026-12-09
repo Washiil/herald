@@ -41,8 +41,11 @@ afterEach(async () => {
   for (const r of running.splice(0)) await r.stop();
 });
 
-function start(staticDir = build) {
-  const admin = startAdmin(herald, { host: "127.0.0.1", port: 0, token: TOKEN, staticDir, dbPath: ":memory:" });
+/** The courtier login's token, in the tests that turn it on. */
+const COURTIER_TOKEN = "a-long-enough-courtier-token-for-tests";
+
+function start(staticDir = build, courtierLogin?: { token: string; userId: string }) {
+  const admin = startAdmin(herald, { host: "127.0.0.1", port: 0, token: TOKEN, courtierLogin, staticDir, dbPath: ":memory:" });
   running.push(admin);
   const call = (path: string, init: RequestInit = {}) => fetch(admin.url + path, init);
   const post = (path: string, body: unknown, cookie = "") =>
@@ -69,6 +72,36 @@ test("the API needs a session: log in with the token, use the cookie, log out", 
   const out = await post("/api/logout", {}, cookie);
   expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
   expect((await call("/api/session", { headers: { cookie } })).status).toBe(401);
+});
+
+test("the courtier token signs in as its courtier, who may look but not change anything", async () => {
+  const { call, post } = start(build, { token: COURTIER_TOKEN, userId: COURTIER });
+  const res = await post("/api/login", { token: COURTIER_TOKEN });
+  expect(await res.json()).toEqual({ authenticated: true, user: { id: COURTIER, name: "Colden", avatar: null, role: "courtier" } });
+  const cookie = res.headers.get("set-cookie")!.split(";")[0]!;
+  expect((await call("/api/session", { headers: { cookie } })).status).toBe(200);
+  const put = await call("/api/settings/model", {
+    method: "PUT",
+    headers: { ...JSON_HEADERS, cookie },
+    body: JSON.stringify({ model: "claude-haiku-5-5", effort: "low" }),
+  });
+  expect(put.status).toBe(403);
+  // The monarch's token still signs in as the monarch beside it.
+  expect(await (await post("/api/login", { token: TOKEN })).json()).toEqual(MONARCH_SESSION);
+});
+
+test("the courtier token signs no one in when its user isn't a courtier, the monarch included", async () => {
+  for (const userId of [MONARCH, "300000000000000003"]) {
+    const { post } = start(build, { token: COURTIER_TOKEN, userId });
+    const res = await post("/api/login", { token: COURTIER_TOKEN });
+    expect(res.status).toBe(403);
+    expect(res.headers.get("set-cookie")).toBeNull();
+  }
+});
+
+test("without a courtier login set up, its token is just a wrong one", async () => {
+  const { post } = start();
+  expect((await post("/api/login", { token: COURTIER_TOKEN })).status).toBe(401);
 });
 
 test("repeated failed logins from one address are refused for a while, even with the right token", async () => {

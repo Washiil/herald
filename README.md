@@ -133,6 +133,7 @@ Settings in `herald.toml` (see `herald.example.toml` for a commented copy):
 | `admin.port` | `8787` | Port the admin panel listens on |
 | `admin.inbox_retention_days` | `30` | Days to keep the log of DMs and @mentions sent to Herald, and of the DMs it sends (applies even with the panel off) |
 | `admin.public_url` | *(unset)* | The panel's public address: an https origin with no path, such as the one `tailscale serve` gives it (`https://herald.your-tailnet.ts.net`). Discord sends people back to it after they sign in |
+| `admin.courtier_login` | *(unset)* | A courtier's id. With `HERALD_ADMIN_COURTIER_TOKEN` in `.env`, that token signs in to the panel as them, to see it as the court does (see [the admin panel](#admin-panel)) |
 | `admin.discord.client_id` | *(unset)* | Your Discord application's client id. Turns on "Sign in with Discord" (see [the admin panel](#signing-in-with-discord-and-https)) |
 | `admin.discord.scopes` | `["identify"]` | What Discord asks people to allow when they sign in. Only `identify` is used, so it has to stay in the list. Leave it alone: anything more only lengthens the consent screen, and Discord refuses the whole sign-in (`invalid_scope`) over some scopes it documents as open |
 
@@ -179,6 +180,8 @@ The pages:
 The AI features (Ask, the code copilot on task and order pages, and failure triage) use Herald's own Claude connection, model and effort, and their spend is recorded as source `admin`, shown under each answer and in Usage. Cancelling one stops the Claude call. They are the monarch's alone.
 
 ### Signing in with Discord, and HTTPS
+
+**Seeing the panel as a courtier.** To check what the court sees without a second Discord account, set `admin.courtier_login` in `herald.toml` to a courtier's id and `HERALD_ADMIN_COURTIER_TOKEN` in `.env` to a second token (24+ characters, not the monarch's). Signing in with that token gives that courtier's read-only panel. It signs no one in if they aren't in the court (the monarch's id included), and it shares the wrong-token lockout with the monarch's token. Leave both unset to turn it off.
 
 The token is one way in. With Discord login on, you and the court can sign in with your Discord accounts too:
 
@@ -246,7 +249,7 @@ bun run dev:admin   # the admin panel's Vite dev server, with hot reload
 - The blocked-channel guard is the same kind of in-process check: it covers discord.js's REST calls and gateway events, but discord.js still caches the messages it receives from those channels, and generated code determined to get around it (through that cache or an existing webhook) could. Treat it as keeping Herald out of a channel, not as a security boundary.
 - Code blocklist: before any decree, task or order runs, its code is checked against a list of patterns (`src/court/code-guard.ts`): the bot token, Herald's secret names, `process`, `globalThis`, `Bun`, `require`, `import()`, `eval`, `Function` and `.constructor`. It applies to everyone, the monarch included, and catches Claude being talked into leaking the token. Deliberately obfuscated code can still get past a pattern, so it narrows the risk rather than removing it.
 - Prompt injection: when Herald reads other people's messages (for example to summarize them), their text could try to steer it. The system prompt treats that text as data, and `ctx.ai` has no tools, but stay alert.
-- The admin panel can change live code: whoever has `HERALD_ADMIN_TOKEN`, or signs in with the monarch's Discord account, can rewrite any task or order, run it as the monarch, and read everything Herald has stored. Guard the token and `DISCORD_CLIENT_SECRET` like the bot token, and rotate them (restarting Herald) if they leak.
+- The admin panel can change live code: whoever has `HERALD_ADMIN_TOKEN`, or signs in with the monarch's Discord account, can rewrite any task or order, run it as the monarch, and read everything Herald has stored. Guard the token and `DISCORD_CLIENT_SECRET` like the bot token, and rotate them (restarting Herald) if they leak. `HERALD_ADMIN_COURTIER_TOKEN` can't change anything, but reads everything a courtier's panel shows (the inbox, logs and everyone's code), so guard it too.
 - Courtiers who sign in to the panel can read everything it shows, not only their own: the inbox (strangers' DMs to Herald included), the logs, spend, and every task's and order's code. They can't change anything. Weigh the court's trust before turning Discord login on.
 - The panel speaks plain http on its own port: it has no TLS of its own. Put it behind `tailscale serve` (see [Signing in with Discord, and HTTPS](#signing-in-with-discord-and-https)), which adds HTTPS for your tailnet only, and set `admin.host = "127.0.0.1"` so that is the only way in. With `admin.host` left at `0.0.0.0` the panel also answers, unencrypted, on every network the machine is on. Don't expose it to the internet (no Funnel, no port forward).
 - The admin panel runs inside the bot process, so generated code that freezes Herald freezes the panel too. Safe mode (`HERALD_SAFE_MODE=1`) still starts the panel, with tasks not restored, so you can fix the task there.

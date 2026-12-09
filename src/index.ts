@@ -77,6 +77,7 @@ if (config.admin.enabled) {
       host: config.admin.host,
       port: config.admin.port,
       token: config.admin.token,
+      courtierLogin: config.admin.courtierLogin,
       staticDir: resolve(ROOT, "admin/build"),
       dbPath: config.dbPath,
       discord: config.admin.discord,

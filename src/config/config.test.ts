@@ -157,6 +157,26 @@ test("public_url must be an https origin, and the redirect URI is built from it"
   }
 });
 
+test("the courtier login needs admin.courtier_login and its own long-enough token together", () => {
+  const withCourtier = withDiscord(`courtier_login = "${CLIENT_ID}"`);
+  const courtierToken = "c".repeat(24);
+  expect(problems(withCourtier, ADMIN_ENV)).toContain("- HERALD_ADMIN_COURTIER_TOKEN: missing, but admin.courtier_login is set");
+  expect(problems(withDiscord(), { ...ADMIN_ENV, HERALD_ADMIN_COURTIER_TOKEN: courtierToken })).toContain(
+    "- admin.courtier_login: missing, but HERALD_ADMIN_COURTIER_TOKEN is set",
+  );
+  expect(problems(withCourtier, { ...ADMIN_ENV, HERALD_ADMIN_COURTIER_TOKEN: "short" })).toContain(
+    "- HERALD_ADMIN_COURTIER_TOKEN: too short (5 characters",
+  );
+  expect(problems(withCourtier, { ...ADMIN_ENV, HERALD_ADMIN_COURTIER_TOKEN: ADMIN_ENV.HERALD_ADMIN_TOKEN })).toContain(
+    "- HERALD_ADMIN_COURTIER_TOKEN: the same as HERALD_ADMIN_TOKEN",
+  );
+  expect(problems(withDiscord('courtier_login = "12"'), ADMIN_ENV)).toContain("- admin.courtier_login");
+
+  const admin = parseConfig(withCourtier, { ...ADMIN_ENV, HERALD_ADMIN_COURTIER_TOKEN: courtierToken }).admin;
+  expect(admin.enabled && admin.courtierLogin).toEqual({ token: courtierToken, userId: CLIENT_ID });
+  expect(parseConfig(withDiscord(), ADMIN_ENV).admin).not.toHaveProperty("courtierLogin");
+});
+
 test("Discord scopes default to identify and may be widened, but must be scope names that include it", () => {
   const scoped = (...lines: string[]) => parseConfig(withDiscord(PUBLIC_URL, ...CLIENT, ...lines), DISCORD_ENV).admin;
   expect(scoped()).toMatchObject({ discord: { scopes: ["identify"] } });

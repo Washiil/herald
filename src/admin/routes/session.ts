@@ -13,10 +13,10 @@ const log = logger("admin");
 
 const signedIn = (user: SessionUser): SessionResponse => ({ authenticated: true, user });
 
-/** The monarch as the token login shows them: a token comes with no Discord profile, so there's no avatar. */
-const monarchIdentity = (herald: Herald): Identity => ({
-  id: herald.monarchId,
-  name: nameOf(herald, herald.monarchId) ?? "the monarch",
+/** Someone as a token login shows them: a token comes with no Discord profile, so there's no avatar. */
+const tokenIdentity = (herald: Herald, id: string, fallback: string): Identity => ({
+  id,
+  name: nameOf(herald, id) ?? fallback,
   avatar: null,
 });
 
@@ -67,9 +67,17 @@ export const sessionRoutes = [
     body: z.object({ token: z.string() }),
     run: ({ auth, herald, req, server, body }) => {
       const result = auth.login(body.token, clientAddress(req, server));
-      if (result.ok) {
-        const monarch = monarchIdentity(herald); // the token is the monarch's
+      if (result.ok && result.as === "monarch") {
+        const monarch = tokenIdentity(herald, herald.monarchId, "the monarch");
         return json(signedIn({ ...monarch, role: "monarch" }), 200, { "set-cookie": auth.signIn(monarch, req) });
+      }
+      if (result.ok) {
+        // Only ever a courtier: if admin.courtier_login names the monarch or someone dismissed, it signs no one in.
+        if (auth.roleOf(result.userId) !== "courtier") {
+          return apiError("The courtier token's user (admin.courtier_login) isn't in the court.", 403);
+        }
+        const courtier = tokenIdentity(herald, result.userId, "a courtier");
+        return json(signedIn({ ...courtier, role: "courtier" }), 200, { "set-cookie": auth.signIn(courtier, req) });
       }
       if (result.retryAfterSeconds === undefined) return apiError("Wrong token.", 401);
       const wait = String(result.retryAfterSeconds);

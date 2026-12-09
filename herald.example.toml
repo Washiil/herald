@@ -40,6 +40,9 @@ inbox_retention_days = 30
 # The panel's public address, an https origin without a path (what `tailscale serve` gives it). Discord sends people back
 # to it after they sign in, so it's never taken from a request. Needed for Discord login; empty means not set.
 public_url = ""
+# A courtier's id: HERALD_ADMIN_COURTIER_TOKEN (in .env) then signs in as them, to see the panel as the court does.
+# Set both or neither; they must be in the court when signing in. Empty means off.
+courtier_login = ""
 
 [admin.discord]
 # Sign in with Discord, beside the token: you (the monarch) and the court. Courtiers can look but not change anything.

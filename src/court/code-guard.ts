@@ -21,7 +21,7 @@ const BLOCKED_CODE: CodeRule[] = [
   { pattern: /\.\s*token\b/, what: "reading Herald's bot token" },
   { pattern: /\[\s*(["'`])token\1\s*\]/, what: "reading Herald's bot token", inText: true },
   {
-    pattern: /\b(DISCORD_TOKEN|ANTHROPIC_API_KEY|HERALD_ADMIN_TOKEN|DISCORD_CLIENT_SECRET)\b/,
+    pattern: /\b(DISCORD_TOKEN|ANTHROPIC_API_KEY|HERALD_ADMIN_TOKEN|HERALD_ADMIN_COURTIER_TOKEN|DISCORD_CLIENT_SECRET)\b/,
     what: "naming Herald's secrets",
     inText: true,
   },

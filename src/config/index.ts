@@ -57,7 +57,17 @@ export type AdminConfig =
       token: string;
       /** Set when client_id, DISCORD_CLIENT_SECRET and public_url all are; the token login works either way. */
       discord?: DiscordLogin;
+      /** Set when admin.courtier_login and HERALD_ADMIN_COURTIER_TOKEN both are. */
+      courtierLogin?: CourtierLogin;
     });
+
+/** A second token, which signs in as one courtier: for seeing the panel as the court does. */
+export interface CourtierLogin {
+  /** HERALD_ADMIN_COURTIER_TOKEN. */
+  token: string;
+  /** admin.courtier_login: who it signs in as. */
+  userId: string;
+}
 
 /** The shortest HERALD_ADMIN_TOKEN accepted, so the panel's password can't be guessed. */
 const MIN_ADMIN_TOKEN_LENGTH = 24;
@@ -78,18 +88,34 @@ function describeIssue(issue: z.core.$ZodIssue): string[] {
   return [`- ${at(issue.path) || "(file)"}: ${issue.message}`];
 }
 
+const TOKEN_HINT = "make one with `openssl rand -hex 32` and set it in .env";
+
+/** Why a login token called `name` is too short to guard the panel, or null if it's long enough. */
+function shortTokenProblem(name: string, token: string): string | null {
+  if (token.length >= MIN_ADMIN_TOKEN_LENGTH) return null;
+  return `- ${name}: too short (${token.length} characters, at least ${MIN_ADMIN_TOKEN_LENGTH} needed); ${TOKEN_HINT}`;
+}
+
 /** Why HERALD_ADMIN_TOKEN can't guard an enabled admin panel, or null if it can. */
 function adminTokenProblem(token: string | undefined): string | null {
-  const hint = "make one with `openssl rand -hex 32` and set it in .env";
-  if (!token) return `- HERALD_ADMIN_TOKEN: missing, but admin.enabled is on; ${hint}`;
-  if (token.length < MIN_ADMIN_TOKEN_LENGTH) {
-    return `- HERALD_ADMIN_TOKEN: too short (${token.length} characters, at least ${MIN_ADMIN_TOKEN_LENGTH} needed); ${hint}`;
-  }
-  return null;
+  if (!token) return `- HERALD_ADMIN_TOKEN: missing, but admin.enabled is on; ${TOKEN_HINT}`;
+  return shortTokenProblem("HERALD_ADMIN_TOKEN", token);
+}
+
+/** The problems with the courtier login: half set up, a short token, or the monarch's token reused (it would sign in as the monarch). */
+function courtierLoginProblems(admin: RawAdmin | undefined, env: Env): string[] {
+  const userId = isSet(admin?.courtier_login);
+  const token = env.HERALD_ADMIN_COURTIER_TOKEN;
+  if (!userId && !token) return [];
+  if (!token) return ["- HERALD_ADMIN_COURTIER_TOKEN: missing, but admin.courtier_login is set; they go together"];
+  if (!userId) return ["- admin.courtier_login: missing, but HERALD_ADMIN_COURTIER_TOKEN is set; they go together"];
+  if (token === env.HERALD_ADMIN_TOKEN) return ["- HERALD_ADMIN_COURTIER_TOKEN: the same as HERALD_ADMIN_TOKEN; it must differ"];
+  const short = shortTokenProblem("HERALD_ADMIN_COURTIER_TOKEN", token);
+  return short ? [short] : [];
 }
 
 /** The admin settings read before validation, so their problems are listed even when other settings are wrong too. */
-type RawAdmin = { enabled?: unknown; public_url?: unknown; discord?: { client_id?: unknown } };
+type RawAdmin = { enabled?: unknown; public_url?: unknown; courtier_login?: unknown; discord?: { client_id?: unknown } };
 
 const isSet = (value: unknown) => typeof value === "string" && value !== "";
 
@@ -116,6 +142,11 @@ function discordLogin({ public_url, discord }: Settings["admin"], secret: string
   return { discord: { clientId: discord.client_id, clientSecret: secret, scopes: discord.scopes, redirectUri } };
 }
 
+/** The courtier login, or nothing when it isn't set up (a half-set-up one was reported before this is reached). */
+function courtierLogin(userId: string, token: string | undefined): { courtierLogin?: CourtierLogin } {
+  return userId && token ? { courtierLogin: { token, userId } } : {};
+}
+
 /** Builds the config from herald.toml's text and the environment, listing every problem at once. */
 export function parseConfig(toml: string, env: Env, root = ROOT): Config {
   let raw: unknown;
@@ -132,7 +163,7 @@ export function parseConfig(toml: string, env: Env, root = ROOT): Config {
   const adminEnabled = rawAdmin?.enabled === true;
   const tokenProblem = adminEnabled ? adminTokenProblem(env.HERALD_ADMIN_TOKEN) : null;
   if (tokenProblem) problems.push(tokenProblem);
-  if (adminEnabled) problems.push(...discordLoginProblems(rawAdmin, env));
+  if (adminEnabled) problems.push(...discordLoginProblems(rawAdmin, env), ...courtierLoginProblems(rawAdmin, env));
   if (!parsed.success || problems.length) throw new ConfigError(`Herald's configuration has problems:\n${problems.join("\n")}`);
 
   const s = parsed.data;
@@ -150,7 +181,13 @@ export function parseConfig(toml: string, env: Env, root = ROOT): Config {
     blockedByDefault: s.channels.blocked_by_default,
     // An enabled panel's token was checked above.
     admin: s.admin.enabled
-      ? { ...adminSettings, enabled: true, token: env.HERALD_ADMIN_TOKEN!, ...discordLogin(s.admin, env.DISCORD_CLIENT_SECRET) }
+      ? {
+          ...adminSettings,
+          enabled: true,
+          token: env.HERALD_ADMIN_TOKEN!,
+          ...discordLogin(s.admin, env.DISCORD_CLIENT_SECRET),
+          ...courtierLogin(s.admin.courtier_login, env.HERALD_ADMIN_COURTIER_TOKEN),
+        }
       : { ...adminSettings, enabled: false },
   };
 }
