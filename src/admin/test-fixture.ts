@@ -48,9 +48,14 @@ export function fixtureHerald(opts: { dbPath?: string; claude?: Claude } = {}) {
     ws: { ping: 42 },
     guilds: { cache: new Collection([["g1", guild]]) },
     channels: { cache: new Collection(), fetch: async () => null },
-    users: { cache: new Collection([[MONARCH, { username: "queen" }]]) },
+    users: { cache: new Collection([[MONARCH, { username: "queen", displayAvatarURL: () => "https://cdn.example/queen.png" }]]) },
   }) as any;
-  const herald = new Herald({ client, store, monarchId: MONARCH, agent: { claude: opts.claude ?? ({} as Claude), systemPrompt: "" } });
+  const herald = new Herald({
+    client,
+    store,
+    monarchId: MONARCH,
+    agent: { claude: opts.claude ?? new Claude("claude-opus-5-5", "medium", {} as Anthropic), systemPrompt: "" },
+  });
   return { store, client, herald };
 }
 

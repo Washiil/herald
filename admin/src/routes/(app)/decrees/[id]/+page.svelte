@@ -27,7 +27,7 @@
 		<header class="grid gap-2">
 			<h2 class="flex flex-wrap items-center gap-2 text-xl font-semibold">Decree #{d.id} <StatusBadge kind="decree" status={d.status} /></h2>
 			<p class="text-sm text-muted-foreground">
-				Given by <UserCell id={d.user_id} /> · <RelativeTime at={d.at} /> · cost {usd(d.cost)}
+				Given by <UserCell {...d.by} /> · <RelativeTime at={d.at} /> · cost {usd(d.cost)}
 			</p>
 			<blockquote class="border-l-2 pl-3 text-base">{d.text}</blockquote>
 			{#if d.outcome}<p class={["text-sm", d.status === "error" && "text-destructive"]}>{d.outcome}</p>{/if}

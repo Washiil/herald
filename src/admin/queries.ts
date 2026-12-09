@@ -3,9 +3,9 @@
  * database and runs only when the panel asks.
  */
 import type { Database } from "bun:sqlite";
-import type { CommandRow, InboundRow, TaskRow } from "../db/index.ts";
+import type { CommandRow, InboundRow, TaskRow, UsageTotals } from "../db/index.ts";
 import { startOfDay } from "../util/time.ts";
-import type { DaySpend, ModelSpend, UserSpend } from "./api.ts";
+import type { DayDecrees, DaySpend, ModelSpend, UserSpend } from "./api.ts";
 
 /** A time range in ms: from inclusive, to exclusive. */
 export interface Range {
@@ -54,6 +54,17 @@ function localDay(text: string): Date {
   return new Date(year!, month! - 1, day!);
 }
 
+/** Calls, tokens and spend in a range. */
+export function usageIn(db: Database, r: Range): UsageTotals {
+  return db
+    .query(
+      `SELECT COUNT(*) AS calls, COALESCE(SUM(input_tokens + cache_read_tokens + cache_write_tokens), 0) AS input,
+              COALESCE(SUM(output_tokens), 0) AS output, COALESCE(SUM(cost_usd), 0) AS cost
+       FROM usage WHERE at >= $from AND at < $to`,
+    )
+    .get(range(r)) as UsageTotals;
+}
+
 /** Spend per local day and source, oldest first; just one user's if `userId` is given. */
 export function spendByDay(db: Database, monarchId: string, r: Range, userId: string | null = null): DaySpend[] {
   return db
@@ -85,6 +96,8 @@ export interface UserFacts {
   id: string;
   /** Their name in the court list, if they're a courtier. */
   courtier_name: string | null;
+  /** When they joined the court, if they're a courtier. */
+  court_since: number | null;
   /** The display name on their latest message to Herald. */
   seen_name: string | null;
   decrees: number;
@@ -104,7 +117,7 @@ export function userFacts(db: Database, monarchId: string, opts: { userId?: stri
          SELECT user_id FROM inbound_messages UNION SELECT COALESCE(user_id, $monarch) FROM commands
          UNION SELECT user_id FROM courtiers UNION SELECT $monarch
        )
-       SELECT ids.id, c.name AS courtier_name,
+       SELECT ids.id, c.name AS courtier_name, c.added_at AS court_since,
               (SELECT user_name FROM inbound_messages WHERE user_id = ids.id ORDER BY id DESC LIMIT 1) AS seen_name,
               COALESCE(d.decrees, 0) AS decrees, COALESCE(t.active_tasks, 0) AS active_tasks, COALESCE(s.spend, 0) AS spend,
               NULLIF(MAX(COALESCE(d.last_decree, 0), COALESCE(m.last_message, 0)), 0) AS last_seen
@@ -143,8 +156,43 @@ export function decreesPage(db: Database, opts: { before?: number; limit: number
     .all({ $before: opts.before ?? null, $limit: opts.limit }) as CommandRow[];
 }
 
-export function decreesSince(db: Database, since: number): number {
-  return (db.query("SELECT COUNT(*) AS n FROM commands WHERE at >= ?").get(since) as { n: number }).n;
+/** How many decrees were given in a range, and how many of them failed. */
+export function decreeCounts(db: Database, r: Range): { decrees: number; failed: number } {
+  return db
+    .query("SELECT COUNT(*) AS decrees, COALESCE(SUM(status = 'error'), 0) AS failed FROM commands WHERE at >= $from AND at < $to")
+    .get(range(r)) as { decrees: number; failed: number };
+}
+
+/** Decrees per local day (only days with any), oldest first, with how many failed. */
+export function decreesByDay(db: Database, r: Range): DayDecrees[] {
+  return db
+    .query(
+      `SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS decrees, SUM(status = 'error') AS failed
+       FROM commands WHERE at >= $from AND at < $to GROUP BY day ORDER BY day`,
+    )
+    .all(range(r)) as DayDecrees[];
+}
+
+/** Decrees that failed in a range, newest first. */
+export function failedDecrees(db: Database, r: Range, limit: number): CommandRow[] {
+  return db
+    .query("SELECT * FROM commands WHERE status = 'error' AND at >= $from AND at < $to ORDER BY id DESC LIMIT $limit")
+    .all({ ...range(r), $limit: limit }) as CommandRow[];
+}
+
+/** Who gave the most decrees in a range (older rows without a giver count as the monarch's), with how many failed. */
+export function decreesByUser(
+  db: Database,
+  monarchId: string,
+  r: Range,
+  limit: number,
+): { userId: string; decrees: number; failed: number }[] {
+  return db
+    .query(
+      `SELECT COALESCE(user_id, $monarch) AS userId, COUNT(*) AS decrees, SUM(status = 'error') AS failed
+       FROM commands WHERE at >= $from AND at < $to GROUP BY 1 ORDER BY decrees DESC LIMIT $limit`,
+    )
+    .all({ $monarch: monarchId, $limit: limit, ...range(r) }) as { userId: string; decrees: number; failed: number }[];
 }
 
 /** Every task a decree started, whatever became of it. */

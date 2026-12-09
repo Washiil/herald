@@ -49,7 +49,7 @@
 	{#if o.owner_id}
 		<Alert class="mb-3">
 			<AlertDescription>
-				A courtier's order: it keeps courtier limits whoever casts it, edits here included, and <UserCell id={o.owner_id} /> can
+				A courtier's order: it keeps courtier limits whoever casts it, edits here included, and <UserCell {...o.owner} /> can
 				still change or delete it.
 			</AlertDescription>
 		</Alert>
@@ -68,7 +68,7 @@
 				<Tabs.Content value="details" class="pt-3">
 					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
 						<dt class="text-muted-foreground">Owner</dt>
-						<dd><UserCell id={o.owner_id} name={o.owner_id ? undefined : "the monarch"} /></dd>
+						<dd><UserCell {...o.owner} /></dd>
 						<dt class="text-muted-foreground">Cast</dt>
 						<dd>{o.uses} times, last <RelativeTime at={o.last_used_at} /></dd>
 						<dt class="text-muted-foreground">Saved</dt>

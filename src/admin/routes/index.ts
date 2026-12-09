@@ -9,6 +9,7 @@ import { logRoutes } from "./logs.ts";
 import { orderRoutes } from "./orders.ts";
 import { overviewRoutes } from "./overview.ts";
 import { sessionRoutes } from "./session.ts";
+import { settingsRoutes } from "./settings.ts";
 import { taskRoutes } from "./tasks.ts";
 import { usageRoutes } from "./usage.ts";
 import { userRoutes } from "./users.ts";
@@ -25,6 +26,7 @@ export const ROUTES: ApiRoute<any, any>[] = [
   ...taskRoutes,
   ...orderRoutes,
   ...channelRoutes,
+  ...settingsRoutes,
   ...logRoutes,
   ...codeRoutes,
   ...aiRoutes,

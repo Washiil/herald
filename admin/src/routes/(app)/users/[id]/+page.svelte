@@ -16,6 +16,7 @@
 	import TimelineList from "#lib/components/timeline-list.svelte";
 	import { count, usd } from "#lib/format.ts";
 	import { queries } from "#lib/queries.ts";
+	import { lastDays } from "#lib/days.ts";
 
 	const user = createQuery(() => queries.user(page.params.id!));
 	const u = $derived(user.data);
@@ -59,7 +60,7 @@
 			<Tabs.Content value="orders" class="pt-4">
 				<DataTable label="their orders" data={u.orders} columns={orderColumns} empty="No orders." />
 			</Tabs.Content>
-			<Tabs.Content value="spend" class="pt-4"><SpendChart days={u.spendByDay} /></Tabs.Content>
+			<Tabs.Content value="spend" class="pt-4"><SpendChart days={u.spendByDay} range={lastDays(30)} /></Tabs.Content>
 		</Tabs.Root>
 	</div>
 {/if}

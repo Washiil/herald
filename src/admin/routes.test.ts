@@ -4,6 +4,8 @@ import type {
   DecreeDetail,
   DecreeSummary,
   InboxResponse,
+  MemberMatch,
+  ModelSettings,
   OrderDetail,
   OrderSummary,
   OverviewResponse,
@@ -204,28 +206,46 @@ test("a running task counts as failing only while its latest run failed", async 
     commandId: null,
     ctx: {} as any,
   });
-  const failing = async () => (await get<OverviewResponse>("/api/overview")).failingTasks;
+  const failing = async () => (await get<OverviewResponse>("/api/overview")).failingTasks.map((t) => t.id);
   const run = async (fail: boolean) => {
     const ran = nextEvent("task.run", (e) => e.id === id);
     client.emit("messageCreate", { author: { id: STRANGER }, fail });
     await ran;
   };
   await run(true);
-  expect(await failing()).toBe(1);
+  expect(await failing()).toEqual([id]);
   await run(false); // recovered, though the row still holds the last error
   expect(store.getTask(id)!.last_error).toContain("flake");
-  expect(await failing()).toBe(0);
+  expect(await failing()).toEqual([]);
   herald.tasks.cancel(id);
 });
 
 test("orders are listed without their code, and each one's page has it", async () => {
   store.saveOrder({ name: "wave", description: "wave back", code: "return 1;", ownerId: COURTIER });
   expect(await get<OrderSummary[]>("/api/orders")).toEqual([
-    { name: "wave", description: "wave back", created_at: expect.any(Number), uses: 0, last_used_at: null, owner_id: COURTIER },
+    {
+      name: "wave",
+      description: "wave back",
+      created_at: expect.any(Number),
+      uses: 0,
+      last_used_at: null,
+      owner_id: COURTIER,
+      owner: { id: COURTIER, name: "Colden", avatar: null },
+    },
   ]);
   expect(await get<OrderDetail>("/api/orders/wave")).toMatchObject({ name: "wave", code: "return 1;" });
   expect((await call("/api/orders/nope")).status).toBe(404);
   expect((await get<UserDetail>(`/api/users/${COURTIER}`)).orders.map((o) => o.name)).toEqual(["wave"]);
+});
+
+test("people to appoint are found by name or id among everyone Herald has heard from", async () => {
+  expect(await get<MemberMatch[]>("/api/members")).toEqual([]);
+  expect(await get<MemberMatch[]>("/api/members?q=cold")).toEqual([
+    { id: COURTIER, name: "Colden", username: null, avatar: null, role: "courtier", bot: false },
+  ]);
+  expect((await get<MemberMatch[]>(`/api/members?q=<@${MONARCH}>`)).map((m) => [m.id, m.role, m.avatar])).toEqual([
+    [MONARCH, "monarch", "https://cdn.example/queen.png"],
+  ]);
 });
 
 test("the court can be changed, but not to include or exclude the monarch; dismissal cancels the courtier's tasks", async () => {
@@ -276,7 +296,12 @@ test("the overview sums spend and counts today's decrees and tasks", async () =>
   const overview = await get<OverviewResponse>("/api/overview");
   expect(overview.health).toMatchObject({ ready: true, pingMs: 42, guilds: 1 });
   expect(overview.spend.allTime.cost).toBeCloseTo(1.9);
-  expect(overview).toMatchObject({ decreesToday: 3, failingTasks: 0 });
+  expect(overview.decrees.lastDay.decrees).toBe(3);
+  expect(overview.failingTasks).toEqual([]);
+  expect(overview.model).toEqual({ model: "claude-opus-5-5", effort: "medium" });
+  expect(overview.recentDecrees.map((d) => d.id)).toEqual([...overview.recentDecrees.map((d) => d.id)].sort((a, b) => b - a));
+  expect(overview.decreesByDay.reduce((n, d) => n + d.decrees, 0)).toBeGreaterThanOrEqual(3);
+  expect(overview.activeUsers.length).toBeGreaterThan(0);
   expect(Array.isArray(overview.spendByDay)).toBe(true);
   expect(Array.isArray(await get("/api/logs"))).toBe(true);
 });
@@ -284,4 +309,27 @@ test("the overview sums spend and counts today's decrees and tasks", async () =>
 test("the last n days are counted in calendar days from local midnight", () => {
   expect(lastDays(3, new Date(2026, 2, 9, 12)).from).toBe(+new Date(2026, 2, 7)); // across the US spring-forward
   expect(lastDays(1, new Date(2026, 10, 2, 0, 30)).from).toBe(+new Date(2026, 10, 2));
+});
+
+test("the monarch switches the model live, it's remembered, and going back to herald.toml's forgets it", async () => {
+  const { claude } = herald.agent;
+  const settings = await get<ModelSettings>("/api/settings/model");
+  expect(settings.current).toEqual({ model: "claude-opus-5-5", effort: "medium" });
+  expect(settings.defaults).toEqual(settings.current);
+  expect(settings.models.find((m) => m.id === "claude-haiku-5-5")).toMatchObject({ input: 0.1, output: 0.5 });
+
+  const put = (body: unknown) => call<ModelSettings>("/api/settings/model", { method: "PUT", body });
+  expect((await put({ model: "gpt-9", effort: "low" })).status).toBe(400);
+  expect((await put({ model: "claude-haiku-5-5", effort: "enormous" })).status).toBe(400);
+  expect((await put({ model: "claude-haiku-5-5", effort: "low" })).data.current).toEqual({ model: "claude-haiku-5-5", effort: "low" });
+  expect([claude.model, claude.effort]).toEqual(["claude-haiku-5-5", "low"]);
+  expect(store.modelChoice()).toEqual({ model: "claude-haiku-5-5", effort: "low" });
+  expect((await get<OverviewResponse>("/api/overview")).model).toEqual({ model: "claude-haiku-5-5", effort: "low" });
+
+  // Choosing herald.toml's own model and effort is going back to it.
+  await put({ model: "claude-opus-5-5", effort: "medium" });
+  expect(store.modelChoice()).toBeNull();
+  await put({ model: "claude-sonnet-5-5", effort: "high" });
+  expect((await call<ModelSettings>("/api/settings/model", { method: "DELETE" })).data.current).toEqual(settings.defaults);
+  expect([claude.model, store.modelChoice()]).toEqual(["claude-opus-5-5", null]);
 });

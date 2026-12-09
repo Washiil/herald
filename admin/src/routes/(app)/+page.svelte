@@ -1,54 +1,227 @@
 <script lang="ts">
+	import CircleAlert from "@lucide/svelte/icons/circle-alert";
+	import CircleCheck from "@lucide/svelte/icons/circle-check";
+	import CircleDollarSign from "@lucide/svelte/icons/circle-dollar-sign";
+	import Cpu from "@lucide/svelte/icons/cpu";
+	import Gavel from "@lucide/svelte/icons/gavel";
+	import ListChecks from "@lucide/svelte/icons/list-checks";
 	import { createQuery } from "@tanstack/svelte-query";
 	import ActivityFeed from "#lib/components/activity-feed.svelte";
-	import KpiCard from "#lib/components/kpi-card.svelte";
+	import DecreeRow from "#lib/components/decree-row.svelte";
+	import PageHeader from "#lib/components/page-header.svelte";
 	import SpendChart from "#lib/components/spend-chart.svelte";
+	import StatCard from "#lib/components/stat-card.svelte";
+	import StatusBadge from "#lib/components/status-badge.svelte";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-	import { bytes, count, duration, usd } from "#lib/format.ts";
+	import * as Tooltip from "#lib/components/ui/tooltip/index.js";
+	import UserCell from "#lib/components/user-cell.svelte";
+	import { change, lastDays } from "#lib/days.ts";
+	import { bytes, count, duration, greeting, modelName, usd } from "#lib/format.ts";
+	import { live } from "#lib/live.svelte.ts";
 	import { queries } from "#lib/queries.ts";
+	import { session } from "#lib/session.ts";
+	import { TONE_BADGE, TONE_DOT } from "#lib/tones.ts";
 
 	const overview = createQuery(() => queries.overview());
 	const o = $derived(overview.data);
 
-	const kpis = $derived([
-		{ label: "Spend today", value: o && usd(o.spend.today.cost), hint: o && `${count(o.spend.today.calls)} Claude calls` },
-		{ label: "Last 7 days", value: o && usd(o.spend.lastSevenDays.cost) },
-		{ label: "All time", value: o && usd(o.spend.allTime.cost) },
-		{ label: "Decrees today", value: o && count(o.decreesToday) },
-		{ label: "Active tasks", value: o && count(o.activeTasks), hint: o?.failingTasks ? `${o.failingTasks} failing` : undefined },
-		{ label: "Gateway ping", value: o && (o.health.pingMs < 0 ? "—" : `${o.health.pingMs} ms`), hint: o && (o.health.ready ? `in ${o.health.guilds} server(s)` : "not connected") },
-		{ label: "Uptime", value: o && duration(o.health.uptimeSeconds) },
-		{ label: "Memory", value: o && bytes(o.health.memoryBytes) },
-	]);
+	const CHART = lastDays(30);
+	const TREND = lastDays(14);
+	/** A figure for each of the trend's days, from rows that leave out days without any. */
+	function trend<T extends { day: string }>(rows: T[] | undefined, value: (row: T) => number): number[] | undefined {
+		if (!rows) return undefined;
+		const byDay = new Map<string, number>();
+		for (const row of rows) byDay.set(row.day, (byDay.get(row.day) ?? 0) + value(row));
+		return TREND.map((day) => byDay.get(day) ?? 0);
+	}
+
+	const failed = $derived(o?.decrees.lastDay.failed ?? 0);
+	const failing = $derived(o?.failingTasks.length ?? 0);
+	const attention = $derived((o?.failedDecrees.length ?? 0) + failing);
+	/** The busiest person's decrees, so the bars beside each are in proportion. */
+	const busiest = $derived(Math.max(1, ...(o?.activeUsers.map((u) => u.decrees) ?? [])));
+	const firstName = $derived(session.user?.name.split(/[\s_.]/)[0]);
 </script>
+
+<PageHeader title={`${greeting()}${firstName ? `, ${firstName}` : ""}.`} description="Here's how Herald is doing.">
+	{#snippet actions()}
+		{#if o}
+			<Tooltip.Root>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}
+						<span {...props} class={["inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium", TONE_BADGE[o.health.ready ? "success" : "danger"]]}>
+							<span class={["size-1.5 rounded-full", TONE_DOT[o.health.ready ? "success" : "danger"]]}></span>
+							{o.health.ready ? "Online" : "Not connected"}
+							{#if o.health.pingMs >= 0}<span class="opacity-70">· {o.health.pingMs} ms</span>{/if}
+						</span>
+					{/snippet}
+				</Tooltip.Trigger>
+				<Tooltip.Content>
+					Up {duration(o.health.uptimeSeconds)} · {bytes(o.health.memoryBytes)} memory · in {count(o.health.guilds)} server{o.health.guilds === 1 ? "" : "s"}
+				</Tooltip.Content>
+			</Tooltip.Root>
+			<a
+				href="/settings#model"
+				class="inline-flex h-7 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium hover:bg-accent"
+				title="The model decrees use. Change it in Settings."
+			>
+				<Cpu class="size-3.5 text-primary" />
+				{modelName(o.model.model)} <span class="text-muted-foreground">· {o.model.effort}</span>
+			</a>
+		{/if}
+	{/snippet}
+</PageHeader>
 
 {#if overview.isError}
 	<p class="mb-4 text-sm text-destructive" role="alert">Couldn't load the overview: {overview.error.message}</p>
 {/if}
 
-<div class="grid gap-4">
-	<section class="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Key figures">
-		{#each kpis as kpi (kpi.label)}
-			<KpiCard {...kpi} />
-		{/each}
+<div class="grid gap-4 md:gap-6">
+	<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key figures">
+		<StatCard
+			label="Spend, last 7 days"
+			icon={CircleDollarSign}
+			value={o && usd(o.spend.lastSevenDays.cost)}
+			change={o && change(o.spend.lastSevenDays.cost, o.spend.previousSevenDays.cost)}
+			since="the week before"
+			trend={trend(o?.spendByDay, (d) => d.cost)}
+			href="/usage"
+		>
+			{#snippet hint()}{o ? `${usd(o.spend.today.cost)} today · ${usd(o.spend.allTime.cost)} all time` : "…"}{/snippet}
+		</StatCard>
+		<StatCard
+			label="Decrees, last 24 hours"
+			icon={Gavel}
+			tone="info"
+			value={o && count(o.decrees.lastDay.decrees)}
+			change={o && change(o.decrees.lastDay.decrees, o.decrees.dayBefore.decrees)}
+			since="the day before"
+			trend={trend(o?.decreesByDay, (d) => d.decrees)}
+			href="/decrees"
+		>
+			{#snippet hint()}{o ? `${count(o.decrees.dayBefore.decrees)} the day before` : "…"}{/snippet}
+		</StatCard>
+		<StatCard label="Active tasks" icon={ListChecks} tone="gold" value={o && count(o.activeTasks)} href="/tasks">
+			{#snippet hint()}
+				{#if !o}…{:else if failing}<span class="text-red-600 dark:text-red-400">{failing} failing</span>{:else}All running cleanly{/if}
+			{/snippet}
+		</StatCard>
+		<StatCard
+			label="Failed, last 24 hours"
+			icon={CircleAlert}
+			tone={failed ? "danger" : "success"}
+			valueTone={failed ? "danger" : undefined}
+			value={o && count(failed)}
+			trend={trend(o?.decreesByDay, (d) => d.failed)}
+			href="/decrees?status=error"
+		>
+			{#snippet hint()}
+				{#if !o}…{:else if o.decrees.lastDay.decrees}{Math.round((failed / o.decrees.lastDay.decrees) * 100)}% of decrees{:else}No decrees{/if}
+			{/snippet}
+		</StatCard>
 	</section>
-	<div class="grid gap-4 lg:grid-cols-5">
-		<Card.Root class="lg:col-span-3">
+
+	<div class="grid gap-4 md:gap-6 lg:grid-cols-3">
+		<Card.Root class="lg:col-span-2">
 			<Card.Header>
-				<Card.Title>Spend, last 30 days</Card.Title>
-				<Card.Description>Estimated from token counts, by source</Card.Description>
+				<Card.Title>Spend per day</Card.Title>
+				<Card.Description>The last 30 days, by what called Claude</Card.Description>
 			</Card.Header>
 			<Card.Content>
-				{#if o}<SpendChart days={o.spendByDay} />{:else}<Skeleton class="h-60 w-full" />{/if}
+				{#if o}<SpendChart days={o.spendByDay} range={CHART} />{:else}<Skeleton class="h-60 w-full" />{/if}
 			</Card.Content>
 		</Card.Root>
+
+		<Card.Root>
+			<Card.Header>
+				<Card.Title class="flex items-center gap-2">
+					Needs attention
+					{#if attention}<span class={["rounded-full border px-1.5 text-xs tabular-nums", TONE_BADGE.danger]}>{attention}</span>{/if}
+				</Card.Title>
+				<Card.Description>Failures in the last 24 hours, and tasks that keep failing</Card.Description>
+			</Card.Header>
+			<Card.Content class="grid gap-1">
+				{#if !o}
+					<Skeleton class="h-40 w-full" />
+				{:else if !attention}
+					<div class="flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground">
+						<CircleCheck class="size-8 text-emerald-500" />
+						Nothing failed lately.
+					</div>
+				{:else}
+					{#each o.failingTasks as task (task.id)}
+						<a href={`/tasks/${task.id}`} class="-mx-2 grid gap-0.5 rounded-md px-2 py-1.5 hover:bg-accent/60">
+							<span class="flex items-center gap-2 text-sm">
+								<StatusBadge kind="task" status="error" />
+								<span class="truncate font-medium">{task.description}</span>
+							</span>
+							<span class="truncate text-xs text-red-600 dark:text-red-400">{task.failures}× in a row{task.last_error ? `: ${task.last_error}` : ""}</span>
+						</a>
+					{/each}
+					{#each o.failedDecrees as decree (decree.id)}
+						<DecreeRow {decree} compact />
+					{/each}
+				{/if}
+			</Card.Content>
+		</Card.Root>
+	</div>
+
+	<div class="grid gap-4 md:gap-6 lg:grid-cols-3">
 		<Card.Root class="lg:col-span-2">
+			<Card.Header>
+				<Card.Title>Recent decrees</Card.Title>
+				<Card.Description><a href="/decrees" class="hover:text-foreground hover:underline">See them all</a></Card.Description>
+			</Card.Header>
+			<Card.Content class="grid gap-1">
+				{#if !o}
+					<Skeleton class="h-48 w-full" />
+				{:else}
+					{#each o.recentDecrees as decree (decree.id)}
+						<DecreeRow {decree} />
+					{:else}
+						<p class="py-8 text-center text-sm text-muted-foreground">No decrees yet.</p>
+					{/each}
+				{/if}
+			</Card.Content>
+		</Card.Root>
+
+		<Card.Root>
+			<Card.Header>
+				<Card.Title>Most active</Card.Title>
+				<Card.Description>Decrees given in the last 7 days</Card.Description>
+			</Card.Header>
+			<Card.Content>
+				{#if !o}
+					<Skeleton class="h-48 w-full" />
+				{:else}
+					<ol class="grid gap-3">
+						{#each o.activeUsers as user (user.userId)}
+							<li class="grid gap-1.5">
+								<div class="flex items-center justify-between gap-2 text-sm">
+									<UserCell id={user.userId} name={user.name} avatar={user.avatar} />
+									<span class="shrink-0 text-xs text-muted-foreground tabular-nums">{count(user.decrees)} · {usd(user.spend)}</span>
+								</div>
+								<div class="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+									<div class="h-full rounded-full bg-primary/70" style={`width: ${(user.decrees / busiest) * 100}%`}></div>
+								</div>
+							</li>
+						{:else}
+							<li class="py-8 text-center text-sm text-muted-foreground">Nobody gave a decree this week.</li>
+						{/each}
+					</ol>
+				{/if}
+			</Card.Content>
+		</Card.Root>
+	</div>
+
+	{#if live.activity.length}
+		<Card.Root>
 			<Card.Header>
 				<Card.Title>Live activity</Card.Title>
 				<Card.Description>Decrees, tasks, messages and spend as they happen</Card.Description>
 			</Card.Header>
 			<Card.Content><ActivityFeed /></Card.Content>
 		</Card.Root>
-	</div>
+	{/if}
 </div>

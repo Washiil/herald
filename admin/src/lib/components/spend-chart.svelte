@@ -1,46 +1,57 @@
 <script lang="ts">
-	import { AreaChart } from "layerchart";
+	import { BarChart } from "layerchart";
+	import type { ClassValue } from "svelte/elements";
 	import type { DaySpend } from "$api";
 	import * as Chart from "#lib/components/ui/chart/index.js";
+	import { shortDay } from "#lib/days.ts";
 	import { usd } from "#lib/format.ts";
 
-	let { days }: { days: DaySpend[] } = $props();
+	/** Spend per day as stacked bars, one per source, over every day in `range` (days without spend show as gaps). */
+	let { days, range, class: className = "h-60" }: { days: DaySpend[]; range: string[]; class?: ClassValue } = $props();
 
 	/** Each source of spend, as the chart labels and colours it. */
 	const config = {
 		decree: { label: "Decrees", color: "var(--chart-1)" },
 		ai: { label: "ctx.ai", color: "var(--chart-2)" },
-		admin: { label: "Admin AI", color: "var(--chart-3)" },
+		admin: { label: "Panel AI", color: "var(--chart-3)" },
 	} satisfies Chart.ChartConfig;
 	type Source = keyof typeof config;
 	const SOURCES = Object.keys(config) as Source[];
 
-	/** One row per day, a column per source; days with no spend are left out by the API, so filled in here. */
+	/** One row per day of the range, a column per source; the API leaves out days with no spend. */
 	const rows = $derived.by(() => {
-		const byDay = new Map<string, Record<Source, number>>();
+		const byDay = new Map(range.map((day) => [day, { day, decree: 0, ai: 0, admin: 0 }]));
 		for (const d of days) {
-			const row = byDay.get(d.day) ?? { decree: 0, ai: 0, admin: 0 };
-			if (d.source in row) row[d.source as Source] += d.cost;
-			byDay.set(d.day, row);
+			const row = byDay.get(d.day);
+			if (row && d.source in config) row[d.source as Source] += d.cost;
 		}
-		return [...byDay].map(([day, spend]) => ({ date: new Date(`${day}T00:00`), ...spend }));
+		return [...byDay.values()];
 	});
+	const any = $derived(days.some((d) => d.cost > 0));
+	/** Every few days, so labels never crowd: about eight across. */
+	const every = $derived(Math.max(1, Math.ceil(range.length / 8)));
 </script>
 
-{#if rows.length}
-	<Chart.Container config={config} class="aspect-auto h-60 w-full">
-		<AreaChart
+{#if any}
+	<Chart.Container {config} class={["aspect-auto w-full", className]}>
+		<BarChart
 			data={rows}
-			x="date"
+			x="day"
 			series={SOURCES.map((key) => ({ key, label: config[key].label, color: config[key].color }))}
 			seriesLayout="stack"
-			props={{ yAxis: { format: (v: number) => usd(v) }, xAxis: { format: (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) } }}
+			bandPadding={0.25}
+			legend
+			props={{
+				yAxis: { format: (v: number) => usd(v), ticks: 4 },
+				xAxis: { format: (d: string) => shortDay(d), ticks: range.filter((_, i) => (range.length - 1 - i) % every === 0), tickMarks: false, tickOcclusion: { padding: 6 } },
+				bars: { radius: 2 },
+			}}
 		>
 			{#snippet tooltip()}
-				<Chart.Tooltip />
+				<Chart.Tooltip labelFormatter={(d: string) => shortDay(d)} />
 			{/snippet}
-		</AreaChart>
+		</BarChart>
 	</Chart.Container>
 {:else}
-	<p class="py-16 text-center text-sm text-muted-foreground">No spend in the last 30 days.</p>
+	<p class={["flex items-center justify-center text-sm text-muted-foreground", className]}>No spend in these days.</p>
 {/if}

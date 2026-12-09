@@ -142,7 +142,7 @@
 				<Tabs.Content value="details" class="pt-3">
 					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
 						<dt class="text-muted-foreground">Owner</dt>
-						<dd><UserCell id={t.owner_id} name={t.owner_id ? undefined : "the monarch"} /></dd>
+						<dd><UserCell {...t.owner} /></dd>
 						<dt class="text-muted-foreground">Running</dt>
 						<dd>{t.status !== "active" ? "no, it ended" : t.running ? "yes" : "no (dormant, e.g. safe mode)"}</dd>
 						<dt class="text-muted-foreground">Runs</dt>

@@ -17,6 +17,7 @@
 	import { count, usd } from "#lib/format.ts";
 	import { queries, type UsageRange } from "#lib/queries.ts";
 	import { rangeProblem } from "#lib/range.ts";
+	import { daysIn } from "#lib/days.ts";
 
 	const PRESETS = [7, 30, 90];
 	/** A preset, or null while two days are picked. Herald works out the times, in its own time zone. */
@@ -71,7 +72,7 @@
 
 	<Card.Root>
 		<Card.Header><Card.Title>Spend by day</Card.Title><Card.Description>By source, estimated from token counts</Card.Description></Card.Header>
-		<Card.Content>{#if u}<SpendChart days={u.byDay} />{:else}<Skeleton class="h-60 w-full" />{/if}</Card.Content>
+		<Card.Content>{#if u}<SpendChart days={u.byDay} range={daysIn(u.from, u.to)} />{:else}<Skeleton class="h-60 w-full" />{/if}</Card.Content>
 	</Card.Root>
 
 	<div class="grid gap-4 lg:grid-cols-2">

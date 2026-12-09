@@ -3,8 +3,12 @@
  * Types only: importing this pulls no bot code into the panel's bundle. Database rows are sent as
  * they're stored (snake_case, typed in src/db/schema.ts); everything worked out here is camelCase.
  */
+
+import type { Effort, ModelChoice } from "../config/schema.ts";
 import type { BlockedChannelRow, CodeEntry, CommandRow, InboundRow, OrderRow, OutboundDmRow, TaskRow, UsageTotals } from "../db/schema.ts";
 import type { EventType, HeraldEvents } from "../util/events.ts";
+
+export type { Effort, ModelChoice } from "../config/schema.ts";
 
 export type { CommandStatus, HandledAs, InboundRow, OutboundDmRow, TaskStatus } from "../db/schema.ts";
 
@@ -90,16 +94,46 @@ export interface UserSpend {
   calls: number;
 }
 
+/** Decrees given on one local day (YYYY-MM-DD), and how many of them failed. */
+export interface DayDecrees {
+  day: string;
+  decrees: number;
+  failed: number;
+}
+
+/** Someone who gave decrees lately, for the overview. */
+export interface ActiveUser {
+  userId: string;
+  name: string | null;
+  avatar: string | null;
+  role: Role;
+  decrees: number;
+  failed: number;
+  /** What they were charged over the same days. */
+  spend: number;
+}
+
 /** GET /api/overview */
 export interface OverviewResponse {
   health: Health;
-  spend: { today: UsageTotals; lastSevenDays: UsageTotals; allTime: UsageTotals };
-  decreesToday: number;
+  /** The model and effort decrees use now. */
+  model: ModelChoice;
+  spend: { today: UsageTotals; lastSevenDays: UsageTotals; previousSevenDays: UsageTotals; allTime: UsageTotals };
+  /** Decrees in the last 24 hours and the 24 before, with how many failed. */
+  decrees: { lastDay: { decrees: number; failed: number }; dayBefore: { decrees: number; failed: number } };
   activeTasks: number;
   /** Running tasks whose latest run failed. */
-  failingTasks: number;
+  failingTasks: TaskSummary[];
   /** The last 30 days. */
   spendByDay: DaySpend[];
+  /** The last 30 days (days without decrees left out). */
+  decreesByDay: DayDecrees[];
+  /** The latest few decrees. */
+  recentDecrees: DecreeSummary[];
+  /** Decrees that failed in the last 24 hours, newest first (a few). */
+  failedDecrees: DecreeSummary[];
+  /** Who gave the most decrees in the last 7 days. */
+  activeUsers: ActiveUser[];
 }
 
 /**
@@ -126,7 +160,11 @@ export interface UserSummary {
   id: string;
   /** Their court name, else the display name they last wrote to Herald with, else what Discord's cache knows. */
   name: string | null;
+  /** Their Discord picture, if Discord's cache has them. */
+  avatar: string | null;
   role: Role;
+  /** When they joined the court (courtiers only). */
+  courtSince: number | null;
   decrees: number;
   activeTasks: number;
   spend: number;
@@ -134,17 +172,27 @@ export interface UserSummary {
   lastSeen: number | null;
 }
 
-/** A decree or order cast in a list: its row without the code. */
-export type DecreeSummary = Omit<CommandRow, "code"> & { cost: number };
+/** Someone a row is about (who gave a decree, who owns a task), as a list shows them. */
+export interface Person {
+  id: string;
+  name: string | null;
+  avatar: string | null;
+}
+
+/** A decree or order cast in a list: its row without the code, with who gave it (the monarch, for older rows without a giver). */
+export type DecreeSummary = Omit<CommandRow, "code"> & { cost: number; by: Person };
 
 /** A task in a list: its row without code or state. */
 export type TaskSummary = Omit<TaskRow, "code" | "state"> & {
   running: boolean;
   /** Its failures in a row, while running. */
   failures: number | null;
+  /** Its owner (the monarch, for a task without one). */
+  owner: Person;
 };
 
-export type OrderSummary = Omit<OrderRow, "code">;
+/** An order in a list: its row without the code, with its owner (the monarch, for one without). */
+export type OrderSummary = Omit<OrderRow, "code"> & { owner: Person };
 
 /** GET /api/users/:id */
 export interface UserDetail extends UserSummary {
@@ -156,6 +204,18 @@ export interface UserDetail extends UserSummary {
   orders: OrderSummary[];
   /** The last 30 days. */
   spendByDay: DaySpend[];
+}
+
+/** GET /api/members?q=: people to appoint, found by name, mention or id among the server's members and everyone Herald has heard from. */
+export interface MemberMatch {
+  id: string;
+  /** The name they go by in the server (or Herald's name for them). */
+  name: string;
+  /** Their Discord username, when they were found in the server. */
+  username: string | null;
+  avatar: string | null;
+  role: Role;
+  bot: boolean;
 }
 
 /** POST /api/users/:id/court */
@@ -197,13 +257,35 @@ export interface DecreeDetail extends DecreeSummary {
 export type TasksResponse = TaskSummary[];
 
 /** GET /api/tasks/:id */
-export type TaskDetail = Omit<TaskRow, "state"> & { state: unknown; running: boolean; failures: number | null };
+export type TaskDetail = Omit<TaskSummary, "code"> & Pick<TaskRow, "code"> & { state: unknown };
 
 /** GET /api/orders */
 export type OrdersResponse = OrderSummary[];
 
 /** GET /api/orders/:name */
-export type OrderDetail = OrderRow;
+export type OrderDetail = OrderSummary & Pick<OrderRow, "code">;
+
+/** A model the panel offers, with its price in USD per million tokens. */
+export interface ModelOption {
+  id: string;
+  label: string;
+  note: string;
+  input: number;
+  output: number;
+}
+
+/** GET, PUT and DELETE /api/settings/model: the model decrees (and every other Claude call) use. */
+export interface ModelSettings {
+  /** What's used now. */
+  current: ModelChoice;
+  /** herald.toml's, used when nothing was chosen here. */
+  defaults: ModelChoice;
+  models: ModelOption[];
+  efforts: readonly Effort[];
+}
+
+/** PUT /api/settings/model: one of `models` (or herald.toml's model) and an effort. Applies to the next Claude call, and outlives restarts. */
+export type ModelRequest = ModelChoice;
 
 /** GET /api/channels/blocked */
 export type BlockedChannelsResponse = BlockedChannelRow[];

@@ -28,7 +28,7 @@ export const when = <T>(key: keyof T & string, title: string): AnyColumn<T> => (
 export const decreeColumns: AnyColumn<DecreeSummary>[] = [
 	{ accessorKey: "id", header: sortable("Decree"), cell: ({ row }) => renderComponent(EntityLink, { kind: "decree", id: row.original.id }) },
 	when("at", "When"),
-	{ accessorKey: "user_id", header: "Given by", cell: ({ row }) => renderComponent(UserCell, { id: row.original.user_id }) },
+	{ id: "by", accessorFn: (d) => d.by.name ?? d.by.id, header: sortable("Given by"), cell: ({ row }) => renderComponent(UserCell, row.original.by) },
 	{ accessorKey: "text", header: "Text", cell: ({ row }) => renderComponent(Truncated, { text: row.original.text }) },
 	{ accessorKey: "status", header: sortable("Status"), cell: ({ row }) => renderComponent(StatusBadge, { kind: "decree", status: row.original.status }) },
 	{ accessorKey: "cost", header: sortable("Cost"), cell: ({ row }) => usd(row.original.cost) },
@@ -39,7 +39,7 @@ export function taskColumns(actions?: AnyColumn<TaskSummary>): AnyColumn<TaskSum
 	return [
 		{ accessorKey: "id", header: sortable("Task"), cell: ({ row }) => renderComponent(EntityLink, { kind: "task", id: row.original.id }) },
 		{ accessorKey: "description", header: "Description", cell: ({ row }) => renderComponent(Truncated, { text: row.original.description }) },
-		{ accessorKey: "owner_id", header: "Owner", cell: ({ row }) => renderComponent(UserCell, { id: row.original.owner_id, name: row.original.owner_id ? undefined : "the monarch" }) },
+		{ id: "owner", accessorFn: (t) => t.owner.name ?? t.owner.id, header: sortable("Owner"), cell: ({ row }) => renderComponent(UserCell, row.original.owner) },
 		{ accessorKey: "status", header: sortable("Status"), cell: ({ row }) => renderComponent(StatusBadge, { kind: "task", status: row.original.status }) },
 		{
 			id: "running",

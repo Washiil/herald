@@ -1,12 +1,40 @@
 import { z } from "zod";
+import type { Herald } from "../../bot/herald.ts";
 import { appointCourtier, dismissCourtier } from "../../builtins/court.ts";
+import { findMember } from "../../discord/members.ts";
 import { userIdFrom } from "../../util/snowflake.ts";
-import type { CourtChange, UserDetail } from "../api.ts";
+import type { CourtChange, MemberMatch, UserDetail } from "../api.ts";
 import { decreesOf, lastDays, spendByDay, tasksOf, userFacts } from "../queries.ts";
 import { apiError, param, route } from "../registry.ts";
-import { decreeSummaries, orderSummary, taskSummaries, userSummary } from "../views.ts";
+import { decreeSummaries, orderSummaries, roleOf, taskSummaries, userSummary } from "../views.ts";
 
 const MAX_USERS = 1000;
+/** How many people a member search answers with. */
+const MAX_MATCHES = 8;
+
+/**
+ * People matching a name, mention or id: members of the server Herald acts on first (best matches first), then
+ * anyone Herald has heard from whose name matches and who wasn't already found.
+ */
+async function searchMembers(herald: Herald, query: string): Promise<MemberMatch[]> {
+  const guild = herald.homeGuild();
+  const members = guild ? await findMember(guild, query).catch(() => []) : [];
+  const found: MemberMatch[] = members.map((m) => ({
+    id: m.id,
+    name: m.displayName,
+    username: m.user.username,
+    avatar: m.displayAvatarURL({ size: 64 }),
+    role: roleOf(herald, m.id),
+    bot: m.user.bot,
+  }));
+  const q = query.trim().replace(/^@/, "").toLowerCase();
+  const id = userIdFrom(q);
+  const known = userFacts(herald.store.db, herald.monarchId, { limit: MAX_USERS })
+    .map((f) => userSummary(herald, f))
+    .filter((u) => !found.some((m) => m.id === u.id) && (id ? u.id === id : u.name?.toLowerCase().includes(q)));
+  const heardFrom = known.map((u) => ({ id: u.id, name: u.name ?? u.id, username: null, avatar: u.avatar, role: u.role, bot: false }));
+  return [...found, ...heardFrom].slice(0, MAX_MATCHES);
+}
 /** How much of a user's history their page shows. */
 const RECENT = 50;
 const CHART_DAYS = 30;
@@ -21,6 +49,12 @@ export const userRoutes = [
   }),
   route({
     method: "GET",
+    path: "/api/members",
+    query: z.object({ q: z.string().trim().max(100).default("") }),
+    run: ({ herald, query }): Promise<MemberMatch[]> | MemberMatch[] => (query.q ? searchMembers(herald, query.q) : []),
+  }),
+  route({
+    method: "GET",
     path: "/api/users/:id",
     run: ({ herald, params: { id } }): UserDetail | Response => {
       const { store, monarchId } = herald;
@@ -32,10 +66,10 @@ export const userRoutes = [
         dms: store.outboundDms(id, RECENT),
         recentDecrees: decreeSummaries(herald, decreesOf(store.db, monarchId, id, RECENT)),
         tasks: taskSummaries(herald, tasksOf(store.db, monarchId, id, RECENT)),
-        orders: store
-          .orders()
-          .filter((o) => (o.owner_id ?? monarchId) === id)
-          .map(orderSummary),
+        orders: orderSummaries(
+          herald,
+          store.orders().filter((o) => (o.owner_id ?? monarchId) === id),
+        ),
         spendByDay: spendByDay(store.db, monarchId, lastDays(CHART_DAYS), id),
       };
     },

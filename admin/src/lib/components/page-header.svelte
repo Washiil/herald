@@ -17,7 +17,7 @@
 	const current = $derived(pageOf(page.url.pathname));
 </script>
 
-<header class="mb-6 flex flex-wrap items-start gap-x-4 gap-y-3">
+<header class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
 	{@render leading?.()}
 	<div class="grid min-w-0 flex-1 gap-1">
 		<div class="flex flex-wrap items-center gap-2">

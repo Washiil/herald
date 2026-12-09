@@ -66,3 +66,18 @@ export function bytes(n: number): string {
 export function clock(at: number): string {
 	return new Date(at).toLocaleTimeString(undefined, { hour12: false });
 }
+
+/** A model id as people say it: "claude-opus-5-5" is "Opus 5.5"; ids of another shape are kept. */
+export function modelName(id: string): string {
+	const match = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(id);
+	if (!match) return id;
+	const [, family, major, minor] = match;
+	return `${family![0]!.toUpperCase()}${family!.slice(1)} ${major}${minor ? `.${minor}` : ""}`;
+}
+
+/** "Good morning" before noon, "Good afternoon" before six, "Good evening" after. */
+export function greeting(now = new Date()): string {
+	const hour = now.getHours();
+	if (hour < 12) return "Good morning";
+	return hour < 18 ? "Good afternoon" : "Good evening";
+}

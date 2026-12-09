@@ -14,7 +14,7 @@
 	const columns: AnyColumn<OrderSummary>[] = [
 		{ accessorKey: "name", header: sortable("Order"), cell: ({ row }) => renderComponent(EntityLink, { kind: "order", id: row.original.name }) },
 		{ accessorKey: "description", header: "Description", cell: ({ row }) => renderComponent(Truncated, { text: row.original.description }) },
-		{ accessorKey: "owner_id", header: "Owner", cell: ({ row }) => renderComponent(UserCell, { id: row.original.owner_id, name: row.original.owner_id ? undefined : "the monarch" }) },
+		{ id: "owner", accessorFn: (o) => o.owner.name ?? o.owner.id, header: sortable("Owner"), cell: ({ row }) => renderComponent(UserCell, row.original.owner) },
 		{ accessorKey: "uses", header: sortable("Cast") },
 		when("last_used_at", "Last cast"),
 	];
