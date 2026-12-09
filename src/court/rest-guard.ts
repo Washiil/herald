@@ -67,13 +67,10 @@ export interface CourtierRequest extends GuardedRequest {
   method: string;
 }
 
-/** Members a courtier may never edit, by user id, with how to name them in the refusal. */
-export type ProtectedMembers = Readonly<Record<string, string>>;
-
 /** What a courtier's requests are checked against besides the allowlist. */
 export interface CourtierScope {
-  /** Members a courtier may never edit. */
-  protectedMembers?: ProtectedMembers;
+  /** Herald's own user id: no courtier may edit Herald as a member, by this id or by `@me`. */
+  heraldId?: string;
   /** Herald's own webhooks, which a courtier's code may post through (as a persona). */
   webhooks?: Pick<HeraldWebhooks, "owns">;
   /** Herald's application id: its webhook carries the replies to interactions, which courtiers may make. */
@@ -89,9 +86,8 @@ function sentFields(body: unknown): string[] | null {
 }
 
 /** Why a courtier may not make this member edit, or null if they may. */
-function memberEditDenial(target: string, body: unknown, protectedMembers: ProtectedMembers): string | null {
-  if (SELF.has(target)) return "changing Herald";
-  if (protectedMembers[target]) return `changing ${protectedMembers[target]}`;
+function memberEditDenial(target: string, body: unknown, heraldId: string | undefined): string | null {
+  if (SELF.has(target) || target === heraldId) return "changing Herald";
   const fields = sentFields(body);
   if (fields?.length && fields.every((f) => COURTIER_MEMBER_FIELDS.has(f))) return null;
   return "changing a member's roles or anything but their nickname, timeout or voice state";
@@ -111,7 +107,7 @@ function webhookDenial(method: string, id: string, rest: string, { webhooks, app
 
 /**
  * Returns why a courtier may not make this request, or null if they may.
- * Herald itself (`@me`) and `protectedMembers` (the monarch, Herald's own id) can never be edited,
+ * Members may be edited, the monarch included, but never Herald itself (`@me`, or `heraldId`),
  * and webhooks are only open as far as `webhookDenial` says.
  */
 export function courtierDenial(request: CourtierRequest, scope: CourtierScope = {}): string | null {
@@ -123,7 +119,7 @@ export function courtierDenial(request: CourtierRequest, scope: CourtierScope = 
   if (COURTIER_ALLOWED.some(([allowed, pattern]) => allowed === method && pattern.test(route))) return null;
 
   const member = method === "PATCH" ? route.match(MEMBER_EDIT) : null;
-  if (member) return memberEditDenial(member[1]!, request.body, scope.protectedMembers ?? {});
+  if (member) return memberEditDenial(member[1]!, request.body, scope.heraldId);
   return `${method} ${route}`;
 }
 
@@ -166,12 +162,13 @@ export class RouteRefusedError extends Error {
  * Patches discord.js's REST layer so every API request made while a courtier is acting is checked
  * against the allowlist, and no request from anyone may touch a blocked channel (a post through one
  * of Herald's `webhooks` counts as a post in its channel) or use a route that wouldn't reach Discord as
- * written. All discord.js calls go through `queueRequest`. `applicationId` is Herald's, once it's logged in.
+ * written. All discord.js calls go through `queueRequest`. `heraldId` and `applicationId` are Herald's user and
+ * application ids, once it's logged in.
  */
 export function installRestGuard(
   rest: object,
   opts: {
-    protectedMembers?: () => ProtectedMembers;
+    heraldId?: () => string | undefined;
     isBlockedChannel?: IsBlocked;
     webhooks?: HeraldWebhooks;
     applicationId?: () => string | undefined;
@@ -189,7 +186,7 @@ export function installRestGuard(
     if (blocked) return Promise.reject(new ChannelBlockedError(blocked));
     if (!isCourtier(acting.getStore())) return original.call(this, request);
     const denial = courtierDenial(request, {
-      protectedMembers: opts.protectedMembers?.(),
+      heraldId: opts.heraldId?.(),
       webhooks: opts.webhooks,
       applicationId: opts.applicationId?.(),
     });

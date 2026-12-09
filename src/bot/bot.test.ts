@@ -85,7 +85,6 @@ test("requesters: the monarch, courtiers, and nobody else", () => {
   expect(herald.requesterFor("c1", "ignored")).toEqual({ id: "c1", role: "courtier", name: "Colden" });
   expect(herald.requesterFor("x", "Rando")).toBeNull();
   expect(herald.courtier("gone")).toEqual({ id: "gone", role: "courtier", name: "gone" });
-  expect(herald.protectedMembers()).toEqual({ m: "the monarch", [BOT]: "Herald" });
   expect(herald.homeGuild()).toBe(guild as any); // the only server Herald is in
 });
 

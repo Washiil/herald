@@ -60,7 +60,7 @@ installModerationLog(client.rest);
 // Posts through Herald's persona webhooks count as posts in their channels, and courtiers may make them, as they may
 // answer interactions through Herald's application webhook.
 installRestGuard(client.rest, {
-  protectedMembers: () => herald.protectedMembers(),
+  heraldId: () => client.user?.id,
   isBlockedChannel,
   webhooks: herald.personas,
   applicationId: () => client.application?.id,

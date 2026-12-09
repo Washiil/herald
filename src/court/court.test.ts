@@ -119,38 +119,34 @@ test("courtier allowlist: read, post, react; nothing destructive", () => {
     ["PATCH", "/channels/1"],
     ["DELETE", "/channels/1"],
     ["POST", "/channels/1/webhooks"],
+    ["DELETE", Routes.userGuild("1")], // leave the server, as guild.leave() does
+    ["DELETE", "/users/%40me/guilds/1"], // the same, @me encoded
   ];
   for (const [m, r] of allowed) expect([m, r, courtierMayCall(m, r)]).toEqual([m, r, true]);
   for (const [m, r] of denied) expect([m, r, courtierMayCall(m, r)]).toEqual([m, r, false]);
 });
 
-test("courtiers may change nicknames, timeouts and voice state, but not roles, Herald or the monarch", () => {
-  const PROTECTED = { "777": "the monarch", "555": "Herald" };
-  const edit = (body: unknown, who = "2") =>
-    courtierDenial({ method: "PATCH", fullRoute: `/guilds/1/members/${who}`, body }, { protectedMembers: PROTECTED });
-  expect(edit({ nick: "peasant" })).toBeNull();
-  expect(edit({ communicationDisabledUntil: 1, communication_disabled_until: "2026-12-07T00:00:00.000Z" })).toBeNull(); // discord.js timeout()
-  expect(edit({ communication_disabled_until: null })).toBeNull(); // lift a timeout
-  expect(edit({ mute: true })).toBeNull();
-  expect(edit({ deaf: true })).toBeNull();
-  expect(edit({ channel_id: "9", channel: undefined })).toBeNull(); // move (undefined keys never reach Discord)
-  expect(edit({ channel_id: null })).toBeNull(); // disconnect
-  expect(edit({ nick: "x", roles: ["3"] })).toContain("roles");
-  expect(edit({ flags: 1 })).not.toBeNull();
-  expect(edit({})).not.toBeNull();
-  expect(edit("nick=x")).not.toBeNull();
-  // Herald's own nickname, by @me or by its id
-  expect(edit({ nick: "herald the fool" }, "@me")).toBe("changing Herald");
-  expect(edit({ nick: "herald the fool" }, "%40me")).toBe("changing Herald"); // as discord.js's editMe() sends it
-  expect(edit({ nick: "herald the fool" }, "555")).toBe("changing Herald");
-  // Nothing aimed at the monarch
-  for (const body of [
-    { nick: "jester" },
-    { communication_disabled_until: "2026-12-07T00:00:00.000Z" },
+test("courtiers may change anyone's nickname, timeout and voice state, the monarch's too, but not roles, nor Herald", () => {
+  const allowed: unknown[] = [
+    { nick: "peasant" },
+    { communicationDisabledUntil: 1, communication_disabled_until: "2026-12-07T00:00:00.000Z" }, // discord.js timeout()
+    { communication_disabled_until: null }, // lift a timeout
     { mute: true },
-    { channel_id: null },
-  ]) {
-    expect(edit(body, "777")).toBe("changing the monarch");
+    { deaf: true },
+    { channel_id: "9", channel: undefined }, // move (undefined keys never reach Discord)
+    { channel_id: null }, // disconnect
+  ];
+  const refused: unknown[] = [{ nick: "x", roles: ["3"] }, { flags: 1 }, {}, "nick=x"];
+  const edit = (who: string, body: unknown) =>
+    courtierDenial({ method: "PATCH", fullRoute: `/guilds/1/members/${who}`, body }, { heraldId: "555" });
+  // Any member, the monarch (777) included
+  for (const who of ["2", "777"]) {
+    for (const body of allowed) expect([who, body, edit(who, body)]).toEqual([who, body, null]);
+    for (const body of refused) expect([who, body, edit(who, body)]).toEqual([who, body, expect.stringContaining("roles")]);
+  }
+  // Never Herald, by @me (%40me as discord.js's editMe() sends it) or by its id
+  for (const who of ["@me", "%40me", "555"]) {
+    for (const body of [...allowed, ...refused]) expect([who, body, edit(who, body)]).toEqual([who, body, "changing Herald"]);
   }
   expect(courtierMayCall("PATCH", "/guilds/1/members/2", { nick: "ok" })).toBe(true);
 });

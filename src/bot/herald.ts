@@ -1,6 +1,6 @@
 import type { Client, Guild, Message } from "discord.js";
 import type { AgentSetup } from "../agent/index.ts";
-import { acting, channelLineage, type ProtectedMembers, type Requester } from "../court/index.ts";
+import { acting, channelLineage, type Requester } from "../court/index.ts";
 import type { Store, TaskRow } from "../db/index.ts";
 import { type ChannelFinder, resolveChannel } from "../discord/channels.ts";
 import { type MemberFinder, memberFinder } from "../discord/members.ts";
@@ -71,12 +71,6 @@ export class Herald {
   requesterFor(userId: string, fallbackName: string): Requester | null {
     if (userId === this.monarchId) return this.monarch(fallbackName);
     return this.store.isCourtier(userId) ? this.courtier(userId) : null;
-  }
-
-  /** Members no courtier may ever change: the monarch and Herald itself. */
-  protectedMembers(): ProtectedMembers {
-    const me = this.client.user;
-    return { [this.monarchId]: "the monarch", ...(me ? { [me.id]: "Herald" } : {}) };
   }
 
   /** Whether Herald must stay out of a channel: it, its parent channel (for a thread) or its category is blocked. */
