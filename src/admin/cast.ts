@@ -114,7 +114,8 @@ export async function castFromPanel(herald: Herald, order: OrderRow, args: strin
   const origin = { channelId: PANEL_CHANNEL_ID, messageId: null, guildId: guild?.id ?? null };
   const { commandId, result, ms } = await runCommand(herald, origin, text, requester, work);
   return {
-    ok: result.ok,
+    ok: result.status === "ok",
+    status: result.status,
     outcome: result.text,
     result: run ? formatResult(run) : result.text,
     replies,

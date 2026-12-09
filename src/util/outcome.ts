@@ -1,6 +1,9 @@
-/** How a decree, order cast or other piece of work ended: whether it worked, and what to log or report. */
+/** How a decree, order cast or other piece of work ended: it worked, or it failed. */
+export type EndStatus = "ok" | "error";
+
+/** How a piece of work ended, and what to log or report. */
 export interface Outcome {
-  ok: boolean;
+  status: EndStatus;
   text: string;
 }
 

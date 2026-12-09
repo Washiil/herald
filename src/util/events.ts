@@ -1,4 +1,5 @@
 import type { LogLevel } from "./log.ts";
+import type { EndStatus } from "./outcome.ts";
 
 /**
  * What Herald announces as it works, for watchers such as the admin panel. Payloads hold only plain
@@ -23,7 +24,7 @@ export interface HeraldEvents {
   /** A decree or order cast began; `id` is its command row (`messageId` null for an order cast from the admin panel). */
   "command.start": { id: number; channelId: string; text: string; userId: string; messageId: string | null; guildId: string | null };
   /** A decree or order cast ended, with what it reported and how long it took. */
-  "command.end": { id: number; ok: boolean; outcome: string; ms: number };
+  "command.end": { id: number; status: EndStatus; outcome: string; ms: number };
   /** One Claude call was paid for: a decree turn, or ctx.ai. */
   usage: {
     source: "decree" | "ai" | "admin";

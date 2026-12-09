@@ -21,6 +21,7 @@ import type {
 } from "../db/schema.ts";
 import type { TaskPulse } from "../runtime/tasks/pulse.ts";
 import type { EventType, HeraldEvents } from "../util/events.ts";
+import type { EndStatus } from "../util/outcome.ts";
 
 export type { Effort, ModelChoice } from "../config/schema.ts";
 export type {
@@ -35,6 +36,7 @@ export type {
   TaskStatus,
 } from "../db/schema.ts";
 export type { TaskPulse } from "../runtime/tasks/pulse.ts";
+export type { EndStatus } from "../util/outcome.ts";
 
 /**
  * Every error response's body. `issues` lists what was wrong with a request body or query that failed
@@ -487,8 +489,11 @@ export interface OrderCastRequest {
   guildId?: string;
 }
 export interface OrderCastResponse {
+  /** Whether it worked (status "ok"). */
   ok: boolean;
-  /** How it ended, as the decree log has it. */
+  /** How it ended. */
+  status: EndStatus;
+  /** What it ended with, as the decree log has it. */
   outcome: string;
   /** What it returned or why it failed, and its console output, as text. */
   result: string;

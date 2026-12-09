@@ -139,7 +139,7 @@ test("a cast order announces when it starts and how it ended", async () => {
   const id = store.recentCommands(1)[0]!.id;
   expect(seen).toEqual([
     { id, channelId: "c1", text: "oops dice", userId: "m", messageId: undefined, guildId: "g1" },
-    { id, ok: false, outcome: 'Order "oops" failed: Error: no dice', ms: expect.any(Number) },
+    { id, status: "error", outcome: 'Order "oops" failed: Error: no dice', ms: expect.any(Number) },
   ]);
 });
 

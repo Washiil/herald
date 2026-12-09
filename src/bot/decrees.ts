@@ -10,13 +10,14 @@ import { type RunResult, runCode } from "../runtime/sandbox.ts";
 import { errorLine, errorMessage } from "../util/errors.ts";
 import { bus } from "../util/events.ts";
 import { workScope } from "../util/log.ts";
-import type { Outcome } from "../util/outcome.ts";
+import type { EndStatus, Outcome } from "../util/outcome.ts";
 import { repliedDecree } from "./follow-up.ts";
 import type { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
 import { failureReport } from "./reports.ts";
 
-const REACT = { pending: "⏳", ok: "✅", failed: "❌" } as const;
+/** The reaction a decree's message gets while it runs, then for how it ended. */
+const REACT: Record<"pending" | EndStatus, string> = { pending: "⏳", ok: "✅", error: "❌" };
 
 /** Told the id of a decree's or order cast's command row as soon as it exists, before any slow work. */
 export type OnCommand = (commandId: number) => void;
@@ -62,13 +63,13 @@ export async function runCommand(
       try {
         return await work.run(commandId);
       } catch (err) {
-        return { ok: false, text: errorMessage(err) };
+        return { status: "error", text: errorMessage(err) };
       }
     }),
   );
   const ms = performance.now() - started;
-  store.finishCommand(commandId, result.ok ? "ok" : "error", result.text);
-  bus.emit("command.end", { id: commandId, ok: result.ok, outcome: result.text, ms });
+  store.finishCommand(commandId, result.status, result.text);
+  bus.emit("command.end", { id: commandId, status: result.status, outcome: result.text, ms });
   return { commandId, result, ms };
 }
 
@@ -94,8 +95,8 @@ async function carryOut(
     },
   });
   await shown.pending?.users.remove(herald.client.user!.id).catch(() => {});
-  await message.react(result.ok ? REACT.ok : REACT.failed).catch(() => {});
-  if (result.ok) return;
+  await message.react(REACT[result.status]).catch(() => {});
+  if (result.status === "ok") return;
   await tellPrivately(message, requester, failureReport(commandId, message, command, result.text));
 }
 
@@ -153,8 +154,8 @@ export function orderWork(
     run: async (commandId) => {
       const run = await runCode(order.code, { ctx: await ctxFor(commandId), discord }, { timeoutMs: ORDER_TIMEOUT_MS });
       ran?.(run);
-      if (run.ok) return { ok: true, text: `Order "${order.name}" cast.` };
-      return { ok: false, text: `Order "${order.name}" failed: ${errorLine(run.error!)}` };
+      if (run.ok) return { status: "ok", text: `Order "${order.name}" cast.` };
+      return { status: "error", text: `Order "${order.name}" failed: ${errorLine(run.error!)}` };
     },
   };
 }

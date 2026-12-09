@@ -39,16 +39,16 @@ function userContent(command: string, context: string, deps: AgentDeps, attachme
 export function outcomeOf(final: Anthropic.Beta.BetaMessage): Outcome {
   const text = textOf(final).replace(NOT_FAILED, "");
   if (final.stop_reason === "refusal") {
-    return { ok: false, text: declinedText(final.stop_details?.category) };
+    return { status: "error", text: declinedText(final.stop_details?.category) };
   }
   if (final.stop_reason === "tool_use") {
-    return { ok: false, text: text || "I ran out of attempts before finishing. Check `@herald code` for what ran." };
+    return { status: "error", text: text || "I ran out of attempts before finishing. Check `@herald code` for what ran." };
   }
   const failed = FAILED.exec(text);
-  if (!failed) return { ok: true, text: text || "Done." };
+  if (!failed) return { status: "ok", text: text || "Done." };
   // FAILED: after the first line still fails the decree, keeping what was done before it.
   const rest = (text.slice(0, failed.index) + text.slice(failed.index + failed[0].length)).trim();
-  return { ok: false, text: rest || "The decree failed." };
+  return { status: "error", text: rest || "The decree failed." };
 }
 
 /**
@@ -74,10 +74,10 @@ export async function runAgent(
       },
       usageRecorder(deps.store, "decree", { commandId: deps.commandId }),
     );
-    if (!final) return { ok: false, text: "Claude returned nothing." };
+    if (!final) return { status: "error", text: "Claude returned nothing." };
     return outcomeOf(final);
   } catch (err) {
-    return { ok: false, text: describeApiError(err) };
+    return { status: "error", text: describeApiError(err) };
   }
 }
 

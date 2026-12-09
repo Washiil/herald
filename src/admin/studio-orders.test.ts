@@ -48,7 +48,13 @@ return { guild: ctx.guild?.id, by: ctx.requester.role };`,
   });
   const { status, data } = await cast("probe", { args: "  6 hours " });
   expect(status).toBe(200);
-  expect(data).toMatchObject({ ok: true, outcome: 'Order "probe" cast.', replies: ["args: 6 hours", "dm? true (with 1 embed)"], cost: 0 });
+  expect(data).toMatchObject({
+    ok: true,
+    status: "ok",
+    outcome: 'Order "probe" cast.',
+    replies: ["args: 6 hours", "dm? true (with 1 embed)"],
+    cost: 0,
+  });
   expect(data.result).toContain("{ guild: 'g1', by: 'monarch' }");
   expect(store.getCommand(data.decreeId)).toMatchObject({
     text: "probe 6 hours",
@@ -79,7 +85,12 @@ return m.content;`,
 test("a cast that fails says why, and one of a courtier's orders runs with a courtier's limits even for the monarch", async () => {
   store.saveOrder({ name: "broken", description: "x", code: `throw new Error("no luck");` });
   const broken = await cast("broken", { args: "" });
-  expect(broken.data).toMatchObject({ ok: false, outcome: expect.stringContaining('Order "broken" failed: Error: no luck'), replies: [] });
+  expect(broken.data).toMatchObject({
+    ok: false,
+    status: "error",
+    outcome: expect.stringContaining('Order "broken" failed: Error: no luck'),
+    replies: [],
+  });
   expect(store.getCommand(broken.data.decreeId)!.status).toBe("error");
 
   store.saveOrder({ name: "writer", description: "x", code: `ctx.kv.set("k", 1);`, ownerId: COURTIER });

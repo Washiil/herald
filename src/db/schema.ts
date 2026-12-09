@@ -1,9 +1,11 @@
 /** Row shapes of Herald's own tables. Generated code keeps its own tables under the `x_` prefix. */
 
 import type { Effort } from "../config/schema.ts";
+import type { EndStatus } from "../util/outcome.ts";
 
 export type TaskStatus = "active" | "done" | "cancelled" | "error";
-export type CommandStatus = "running" | "ok" | "error";
+/** A decree or order cast still running, or how it ended. */
+export type CommandStatus = "running" | EndStatus;
 
 /** Herald's own tables, which courtiers' code may never touch. */
 export const CORE_TABLES = [

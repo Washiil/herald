@@ -1,12 +1,12 @@
 import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
 import { EFFORTS, type Effort, type ModelChoice } from "../config/index.ts";
 import { bus } from "../util/events.ts";
+import type { EndStatus } from "../util/outcome.ts";
 import { commandCode } from "./code-log.ts";
 import type {
   BlockedChannelRow,
   CodeEntry,
   CommandRow,
-  CommandStatus,
   CourtierRow,
   InboundInput,
   InboundQuery,
@@ -211,7 +211,7 @@ export class Store {
     list.push(entry);
     this.run("UPDATE commands SET code = ? WHERE id = ?", JSON.stringify(list), id);
   }
-  finishCommand(id: number, status: CommandStatus, outcome: string): void {
+  finishCommand(id: number, status: EndStatus, outcome: string): void {
     this.run("UPDATE commands SET status = ?, outcome = ? WHERE id = ?", status, outcome, id);
   }
   getCommand(id: number): CommandRow | null {

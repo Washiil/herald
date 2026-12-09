@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
-import { declinedText } from "../util/outcome.ts";
+import { declinedText, type EndStatus } from "../util/outcome.ts";
 import { followUpLines, recentLines, requesterLines } from "./context.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
@@ -51,7 +51,7 @@ test("a courtier's context names the monarch; the monarch's doesn't repeat itsel
 });
 
 /** Adds a finished decree and returns its row. */
-function finished(store: Store, text: string, status: "ok" | "error", outcome: string) {
+function finished(store: Store, text: string, status: EndStatus, outcome: string) {
   const id = store.insertCommand({ channelId: "c", text, userId: "c1", messageId: `msg${text.length}` });
   store.finishCommand(id, status, outcome);
   return store.getCommand(id)!;
