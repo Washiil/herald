@@ -5,7 +5,8 @@
 
 	/**
 	 * The top of every page: its title (the page's own from nav.ts unless given), a line saying what it's for,
-	 * and the page's actions on the right. `meta` goes beside the title (a count, a badge).
+	 * and the page's actions on the right. `meta` goes beside the title (a count, a badge); `summary` takes the place of
+	 * the line under it when that has links or live parts.
 	 */
 	let {
 		title,
@@ -13,7 +14,8 @@
 		meta,
 		actions,
 		leading,
-	}: { title?: string; description?: string | null; meta?: Snippet; actions?: Snippet; leading?: Snippet } = $props();
+		summary,
+	}: { title?: string; description?: string | null; meta?: Snippet; actions?: Snippet; leading?: Snippet; summary?: Snippet } = $props();
 	const current = $derived(pageOf(page.url.pathname));
 </script>
 
@@ -25,7 +27,9 @@
 				<h1 class="text-xl font-semibold tracking-tight wrap-anywhere">{title ?? current?.title}</h1>
 				{@render meta?.()}
 			</div>
-			{#if description !== null && (description ?? current?.description)}
+			{#if summary}
+				<div class="text-muted-foreground">{@render summary()}</div>
+			{:else if description !== null && (description ?? current?.description)}
 				<p class="text-muted-foreground">{description ?? current?.description}</p>
 			{/if}
 		</div>
