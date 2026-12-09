@@ -39,7 +39,9 @@
 
 	const failed = $derived(o?.decrees.lastDay.failed ?? 0);
 	const failing = $derived(o?.failingTasks.length ?? 0);
-	const attention = $derived((o?.failedDecrees.length ?? 0) + failing);
+	/** Every failure of the last day and every failing task; the card lists the latest few of the failures. */
+	const attention = $derived((o?.decrees.lastDay.failed ?? 0) + failing);
+	const unlisted = $derived(o ? o.decrees.lastDay.failed - o.failedDecrees.length : 0);
 	/** The busiest person's decrees, so the bars beside each are in proportion. */
 	const busiest = $derived(Math.max(1, ...(o?.activeUsers.map((u) => u.decrees) ?? [])));
 	/** The chart's 30 days in two figures: the total, and the day that cost most. */
@@ -198,6 +200,11 @@
 					{#each o.failedDecrees as decree (decree.id)}
 						<DecreeRow {decree} compact />
 					{/each}
+					{#if unlisted > 0}
+						<a href="/decrees?status=error" class="-mx-2 rounded-md px-2 py-2 text-xs font-medium text-primary hover:bg-accent/60">
+							and {unlisted} more failure{unlisted === 1 ? "" : "s"} in the last 24 hours →
+						</a>
+					{/if}
 				{/if}
 			</Card.Content>
 		</Card.Root>
