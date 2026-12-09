@@ -4,7 +4,6 @@
 	import type { Snippet } from "svelte";
 	import Sparkline from "#lib/components/sparkline.svelte";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-	import { TONE_TEXT, type Tone } from "#lib/tones.ts";
 
 	/**
 	 * One figure on a dashboard, as a cell of a StatRow: what it is, its value (undefined while loading), how it moved
@@ -18,7 +17,6 @@
 		since,
 		trend,
 		href,
-		valueTone,
 		hint,
 	}: {
 		label: string;
@@ -27,8 +25,6 @@
 		since?: string;
 		trend?: number[];
 		href?: string;
-		/** Colours the value itself, e.g. red when something failed. */
-		valueTone?: Tone;
 		hint?: Snippet;
 	} = $props();
 
@@ -41,7 +37,7 @@
 		{#if value === undefined}
 			<Skeleton class="h-7 w-20" />
 		{:else}
-			<span class={["truncate text-2xl font-semibold tracking-tight tabular-nums", valueTone && TONE_TEXT[valueTone]]}>{value}</span>
+			<span class="truncate text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
 		{/if}
 		{#if trend}<Sparkline values={trend} label={`${label}, day by day`} class="mb-1 max-w-20 text-foreground/60" />{/if}
 	</div>

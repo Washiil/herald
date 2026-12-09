@@ -2,9 +2,11 @@
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import Plus from "@lucide/svelte/icons/plus";
 	import { createQuery } from "@tanstack/svelte-query";
+	import LoadError from "#lib/components/load-error.svelte";
 	import ActivityFeed from "#lib/components/activity-feed.svelte";
 	import DayBars from "#lib/components/day-bars.svelte";
 	import DecreeRow from "#lib/components/decree-row.svelte";
+	import EmptyState from "#lib/components/empty-state.svelte";
 	import LiveTaskCard from "#lib/components/live-task-card.svelte";
 	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
@@ -22,7 +24,7 @@
 	import { queries } from "#lib/queries.ts";
 	import { session } from "#lib/session.ts";
 	import { liveCounts, liveOrder } from "#lib/tasks.ts";
-	import { TONE_BADGE, TONE_DOT, TONE_TEXT } from "#lib/tones.ts";
+	import { TONE_TEXT } from "#lib/tones.ts";
 
 	const overview = createQuery(() => queries.overview());
 	const o = $derived(overview.data);
@@ -46,10 +48,7 @@
 
 	const tasks = $derived(o && liveOrder(o.liveTasks));
 	const counts = $derived(o && liveCounts(o.liveTasks));
-	const failingTasks = $derived(tasks?.filter((t) => t.failures) ?? []);
 	const failed = $derived(o?.decrees.lastDay.failed ?? 0);
-	/** Every failure of the last day and every failing task; the panel lists the latest few of the failures. */
-	const attention = $derived(failed + failingTasks.length);
 	const unlisted = $derived(o ? failed - o.failedDecrees.length : 0);
 	/** The busiest person's decrees, so the bars beside each are in proportion. */
 	const busiest = $derived(Math.max(1, ...(o?.activeUsers.map((u) => u.decrees) ?? [])));
@@ -84,7 +83,7 @@
 </PageHeader>
 
 {#if overview.isError}
-	<p class="mb-4 text-destructive" role="alert">Couldn't load the overview: {overview.error.message}</p>
+	<LoadError what="the overview" error={overview.error} retry={overview.refetch} class="mb-6" />
 {/if}
 
 <div class="grid gap-7">
@@ -118,7 +117,7 @@
 				{/if}
 			{/snippet}
 		</StatCard>
-		<StatCard label="Failed · 24 hours" valueTone={failed ? "danger" : undefined} value={o && count(failed)} trend={trend(o?.decreesByDay, (d) => d.failed)} href="/decrees?status=error">
+		<StatCard label="Failed · 24 hours" value={o && count(failed)} trend={trend(o?.decreesByDay, (d) => d.failed)} href="/decrees?status=error">
 			{#snippet hint()}
 				{#if !o}…{:else if o.decrees.lastDay.decrees}{Math.round((failed / o.decrees.lastDay.decrees) * 100)}% of decrees{:else}No decrees{/if}
 			{/snippet}
@@ -155,35 +154,21 @@
 			</div>
 		</Panel>
 
-		<Panel title="Needs attention" link={attention ? { href: "/decrees?status=error", label: "All failures" } : undefined}>
-			{#snippet extra()}
-				{#if attention}<span class={["rounded-sm border px-1.5 text-[11px] tabular-nums", TONE_BADGE.danger]}>{attention}</span>{/if}
-			{/snippet}
+		<!-- History, not an alarm: a decree fails mostly on what was asked (a refusal, someone who isn't there), and nothing here
+		     can be fixed. What can (a failing task) is a red card in Live tasks. -->
+		<Panel title="Recent failures" meta={o ? `${count(failed)} in 24 hours` : undefined} link={failed ? { href: "/decrees?status=error", label: "All failures" } : undefined}>
 			{#if !o}
 				<div class="p-4"><Skeleton class="h-40 w-full" /></div>
-			{:else if !attention}
-				<div class="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-10 text-center text-muted-foreground">
-					<CircleCheck class="size-5 text-faint" />
-					Nothing failed lately.
-				</div>
+			{:else if !failed}
+				<EmptyState icon={CircleCheck} title="Nothing failed lately">Every decree of the last 24 hours was carried out.</EmptyState>
 			{:else}
+				<p class="px-4 pt-3 pb-1 text-xs text-muted-foreground">Decrees Herald couldn't carry out in the last 24 hours, and why.</p>
 				<ul class="divide-y">
-					{#each failingTasks as task (task.id)}
-						<li>
-							<a href={`/tasks/${task.id}`} class="flex min-w-0 gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
-								<span class={["mt-2 size-1.5 shrink-0 rounded-full", TONE_DOT.danger]}></span>
-								<span class="grid min-w-0 gap-0.5">
-									<span class="truncate font-medium">{task.description}</span>
-									<span class="truncate text-xs text-destructive">{task.failures}× in a row{task.last_error ? `: ${task.last_error}` : ""}</span>
-								</span>
-							</a>
-						</li>
-					{/each}
 					{#each o.failedDecrees as decree (decree.id)}<li><DecreeRow {decree} failure /></li>{/each}
 					{#if unlisted > 0}
 						<li>
 							<a href="/decrees?status=error" class="block px-4 py-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground">
-								and {unlisted} more failure{unlisted === 1 ? "" : "s"} in the last 24 hours →
+								and {unlisted} more in the last 24 hours →
 							</a>
 						</li>
 					{/if}

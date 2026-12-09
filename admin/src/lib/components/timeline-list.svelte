@@ -84,10 +84,7 @@
 	{@const look = lookOf({ kind: "decree", status: decree.status })}
 	<a
 		href={`/decrees/${decree.id}`}
-		class={[
-			"group grid gap-1 rounded-lg border px-3 py-2 text-xs transition-colors hover:bg-accent/50",
-			decree.status === "error" && "border-destructive/25 bg-destructive/5",
-		]}
+		class="group grid gap-1 rounded-lg border px-3 py-2 text-xs transition-colors hover:bg-accent/50"
 	>
 		<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
 			<span class={["size-1.5 rounded-full", TONE_DOT[look.tone]]}></span>
@@ -96,7 +93,7 @@
 			<span class="ml-auto text-muted-foreground tabular-nums">{usd(decree.cost)}</span>
 		</span>
 		{#if decree.outcome}
-			<span class={["line-clamp-3 wrap-anywhere text-muted-foreground", decree.status === "error" && "text-destructive"]} title={decree.outcome}>{decree.outcome}</span>
+			<span class="line-clamp-3 wrap-anywhere text-muted-foreground" title={decree.outcome}>{decree.outcome}</span>
 		{/if}
 	</a>
 {/snippet}
@@ -114,7 +111,7 @@
 
 	{#each days as group (group.day)}
 		<section class="grid gap-3" aria-label={dayHeading(group.day)}>
-			<h3 class="sticky top-12 z-10 -mx-1 bg-background px-1 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase md:top-24">
+			<h3 class="sticky top-12 z-10 -mx-1 bg-background px-1 py-1.5 text-xs font-medium text-muted-foreground md:top-24">
 				{dayHeading(group.day)}
 			</h3>
 			<ol class="grid gap-4">
@@ -127,7 +124,7 @@
 									Herald · {clock(item.at)}
 									{#if item.dm.files}· {count(item.dm.files)} {item.dm.files === 1 ? "file" : "files"}{/if}
 								</span>
-								<div class="grid gap-1 rounded-2xl rounded-tr-sm bg-primary/10 px-3.5 py-2 text-sm text-foreground ring-1 ring-primary/15">
+								<div class="grid gap-1 rounded-lg bg-accent px-3 py-2 text-sm">
 									{#if item.dm.text}{@render said(item.dm.text, key)}{:else}<p class="text-muted-foreground italic">(no text)</p>{/if}
 								</div>
 							</div>
@@ -145,7 +142,7 @@
 									· decree
 								{/if}
 							</span>
-							<div class="grid w-fit max-w-full gap-1 rounded-2xl rounded-tl-sm bg-muted px-3.5 py-2 text-sm">
+							<div class="grid w-fit max-w-full gap-1 rounded-lg border bg-card px-3 py-2 text-sm">
 								{@render said(textOf(item), key)}
 							</div>
 							{#if decree}{@render outcome(decree)}{/if}

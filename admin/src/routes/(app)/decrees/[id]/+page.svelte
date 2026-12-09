@@ -4,6 +4,7 @@
 	import { createQuery } from "@tanstack/svelte-query";
 	import { page } from "$app/state";
 	import { taskColumns } from "#lib/columns.ts";
+	import LoadError from "#lib/components/load-error.svelte";
 	import BrandMark from "#lib/components/brand-mark.svelte";
 	import CodeEditor from "#lib/components/code-editor.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
@@ -29,7 +30,7 @@
 </script>
 
 {#if decree.isError}
-	<p class="text-sm text-destructive" role="alert">{decree.error.message}</p>
+	<LoadError what="this decree" error={decree.error} retry={decree.refetch} />
 {:else if !d}
 	<Skeleton class="mb-6 h-16 w-full" />
 	<Skeleton class="h-64 w-full" />
@@ -46,20 +47,15 @@
 						<UserAvatar user={{ name: d.by.name ?? "?", avatar: d.by.avatar }} class="size-8" />
 						<div class="grid min-w-0 gap-1">
 							<span class="text-xs text-muted-foreground">{d.by.name ?? d.by.id} asked</span>
-							<p class="w-fit max-w-full rounded-2xl rounded-tl-sm bg-muted px-4 py-2.5 text-sm whitespace-pre-wrap wrap-anywhere">{d.text}</p>
+							<p class="w-fit max-w-full rounded-lg bg-accent px-3 py-2 whitespace-pre-wrap wrap-anywhere">{d.text}</p>
 						</div>
 					</div>
 					{#if d.outcome}
 						<div class="flex gap-3">
 							<BrandMark class="size-8 rounded-lg" />
 							<div class="grid min-w-0 gap-1">
-								<span class="text-xs text-muted-foreground">How it ended</span>
-								<p
-									class={[
-										"w-fit max-w-full rounded-2xl rounded-tl-sm px-4 py-2.5 text-sm whitespace-pre-wrap wrap-anywhere ring-1",
-										failed ? "bg-destructive/5 text-destructive ring-destructive/20" : "bg-muted/60 ring-border",
-									]}
-								>
+								<span class="text-xs text-muted-foreground">{failed ? "What went wrong" : "How it ended"}</span>
+								<p class={["w-fit max-w-full rounded-lg border px-3 py-2 whitespace-pre-wrap wrap-anywhere", failed ? "bg-muted/50" : "bg-card"]}>
 									{d.outcome}
 								</p>
 							</div>

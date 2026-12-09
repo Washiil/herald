@@ -8,7 +8,8 @@
 
 	/**
 	 * A decree as one row of a panel's list, opening its page: its status as a dot and what was asked, then who asked,
-	 * what it cost and when, on one line. `failure` puts how it ended (in red) under what was asked, with who and when.
+	 * what it cost and when, on one line. `failure` puts how it ended under what was asked, with who and when (its red
+	 * dot says it failed; the reason is history, not an alarm).
 	 */
 	let { decree, failure = false }: { decree: DecreeSummary; failure?: boolean } = $props();
 	const look = $derived(lookOf({ kind: "decree", status: decree.status }));
@@ -20,7 +21,7 @@
 	{#if failure}
 		<span class="grid min-w-0 flex-1 gap-0.5">
 			<span class="truncate" title={decree.text}>{decree.text}</span>
-			{#if decree.outcome}<span class="truncate text-xs text-destructive" title={decree.outcome}>{decree.outcome}</span>{/if}
+			{#if decree.outcome}<span class="truncate text-xs text-muted-foreground" title={decree.outcome}>{decree.outcome}</span>{/if}
 			<span class="truncate text-xs text-muted-foreground">{by} · <RelativeTime at={decree.at} /></span>
 		</span>
 	{:else}
