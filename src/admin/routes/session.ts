@@ -52,6 +52,12 @@ async function discordUser(oauth: DiscordOAuth, code: string, verifier: string):
   }
 }
 
+/** Text from a request, fit for one log line: printable ASCII only, and at most `max` characters. */
+const loggable = (text: string, max: number) => text.replace(/[^\x20-\x7e]/g, "?").slice(0, max);
+
+/** Discord's explanation of an error it sent back (say, which scope it refused), as a log line's ending. */
+const describe = (description: string | undefined) => (description ? `: ${loggable(description, 200)}` : "");
+
 /** Signing in and out of the panel, with the token or with Discord. */
 export const sessionRoutes = [
   route({
@@ -102,7 +108,12 @@ export const sessionRoutes = [
     method: "GET",
     path: DISCORD_CALLBACK_PATH,
     access: "public",
-    query: z.object({ code: z.string().optional(), state: z.string().optional(), error: z.string().optional() }),
+    query: z.object({
+      code: z.string().optional(),
+      state: z.string().optional(),
+      error: z.string().optional(),
+      error_description: z.string().optional(),
+    }),
     run: async ({ auth, oauth, req, query }) => {
       if (!oauth) return loginFailed("discord-off");
       // Taken whatever else is wrong with the request, so a state can't be tried twice.
@@ -112,7 +123,7 @@ export const sessionRoutes = [
         return loginFailed("state");
       }
       if (query.error) {
-        log.warn(`Discord sent a login back with the error "${query.error.slice(0, 40)}"`);
+        log.warn(`Discord sent a login back with the error "${loggable(query.error, 40)}"${describe(query.error_description)}`);
         return loginFailed(query.error === "access_denied" ? "denied" : "discord");
       }
       const user = query.code ? await discordUser(oauth, query.code, login.verifier) : null;

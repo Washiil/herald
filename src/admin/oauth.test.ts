@@ -438,7 +438,7 @@ test("when Discord sends the login back with an error, Herald says why and asks 
   expect(declined.headers.getSetCookie()).toEqual([OAUTH_COOKIE_CLEARED]);
   expect(failedWith(await returnedWith("invalid_scope"))).toEqual(loginError("discord"));
   expect(discord.calls).toEqual([]);
-  expect(logs.join("\n")).toContain('Discord sent a login back with the error "invalid_scope"');
+  expect(logs.join("\n")).toContain('Discord sent a login back with the error "invalid_scope": Whatever');
 });
 
 test("when Discord fails partway there is no session, and a token it gave is revoked; a failed revoke is only logged", async () => {
