@@ -37,7 +37,7 @@ test("only a new name renames the task, which nothing else stops: its code doesn
 });
 
 test("each outcome reads as what happened, and failures carry their error to send to the chat", () => {
-	const session = { id: 1, task_id: null, title: "", guild_id: null, model: null, effort: null, created_at: 0, updated_at: 0 };
+	const session = { id: 1, kind: "task" as const, task_id: null, order_name: null, title: "", guild_id: null, model: null, effort: null, created_at: 0, updated_at: 0 };
 	expect(startOutcome({ id: "t1", outcome: "running", result: "OK", session })).toMatchObject({ tone: "success", error: null });
 	expect(startOutcome({ id: null, outcome: "failed", result: "FAILED: boom", session })).toMatchObject({ tone: "danger", error: "FAILED: boom" });
 	expect(updateOutcome({ applied: "renamed", rolledBack: false, result: null, running: true }).title).toContain("Renamed");

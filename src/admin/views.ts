@@ -61,8 +61,12 @@ export function people(herald: Herald): (userId: string) => Person {
   return (id) => ({ id, name: name(id), avatar: avatarOf(herald, id) });
 }
 
-/** A channel's name from Discord's cache; DMs and channels Herald can't see have none. */
+/** The channel an order cast from the admin panel is recorded in: no Discord channel has this id. */
+export const PANEL_CHANNEL_ID = "admin-panel";
+
+/** A channel's name from Discord's cache (the admin panel's, for a cast from there); DMs and channels Herald can't see have none. */
 export function channelNameOf(herald: Herald, channelId: string): string | null {
+  if (channelId === PANEL_CHANNEL_ID) return "admin panel";
   const channel = herald.client.channels.cache.get(channelId);
   return channel && "name" in channel && typeof channel.name === "string" ? channel.name : null;
 }

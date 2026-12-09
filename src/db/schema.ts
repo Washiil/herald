@@ -152,14 +152,20 @@ export interface InboundQuery {
   limit: number;
 }
 
-/** A task being built in the admin panel's Studio: its draft, and the task it's linked to once there is one. */
+/** What a Studio session builds: a task (code that keeps running) or an order (code cast by name). */
+export type StudioKind = "task" | "order";
+
+/** A task or order being built in the admin panel's Studio: its draft, and the task or order it's linked to once there is one. */
 export interface StudioSessionRow {
   id: number;
-  /** The task it builds on or started; null until it's started. Deleting the session leaves the task be. */
+  kind: StudioKind;
+  /** The task it builds on or started; null until it's started (and always, for an order's). Deleting the session leaves the task be. */
   task_id: string | null;
-  /** What the task is called (its description once started); may be empty. */
+  /** The order it builds on or saved, by name; null until it's saved (and always, for a task's). Deleting the session leaves the order be. */
+  order_name: string | null;
+  /** What the task or order is called (its description once started or saved); may be empty. */
   title: string;
-  /** The server the task is (or will be) in. */
+  /** The server the task is (or will be) in; for an order, the one it's cast in from the Studio. */
   guild_id: string | null;
   /** The model and effort its chat asks Claude with; null for whatever Herald uses. */
   model: string | null;
@@ -167,8 +173,8 @@ export interface StudioSessionRow {
   /** The code in the Studio's editor, saved as it's typed (not what the task runs). */
   draft: string;
   /**
-   * The task's live code as the draft last matched it (null without a task): so a draft left untouched follows the task when
-   * it changes elsewhere, and one edited since is known to be behind.
+   * The task's or order's live code as the draft last matched it (null without one): so a draft left untouched follows it
+   * when it changes elsewhere, and one edited since is known to be behind.
    */
   base: string | null;
   created_at: number;
@@ -181,8 +187,12 @@ export interface StudioSessionChanges {
   title?: string;
   draft?: string;
   base?: string | null;
+  /** What it builds: only while it's linked to no task or order. */
+  kind?: StudioKind;
   /** Linking the session to the task it started (or to none). */
   taskId?: string | null;
+  /** Linking the session to the order it saved, by name (or to none). */
+  orderName?: string | null;
   /** The server it's (to be) started in. */
   guildId?: string | null;
   model?: string | null;

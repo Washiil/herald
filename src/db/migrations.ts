@@ -192,6 +192,12 @@ const MIGRATIONS: Migration[] = [
   `
   ALTER TABLE studio_messages ADD COLUMN lookups TEXT;
   `,
+  // A Studio session builds a task or an order; an order's session is linked to it by name once it's saved.
+  `
+  ALTER TABLE studio_sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'task';
+  ALTER TABLE studio_sessions ADD COLUMN order_name TEXT;
+  CREATE INDEX studio_sessions_order ON studio_sessions (order_name, updated_at);
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

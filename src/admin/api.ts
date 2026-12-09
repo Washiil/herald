@@ -12,6 +12,7 @@ import type {
   InboundRow,
   OrderRow,
   OutboundDmRow,
+  StudioKind,
   StudioMessageRow,
   StudioSessionChanges,
   StudioSessionRow,
@@ -27,6 +28,7 @@ export type {
   HandledAs,
   InboundRow,
   OutboundDmRow,
+  StudioKind,
   StudioMessageRow,
   StudioMessageStatus,
   StudioSessionRow,
@@ -314,6 +316,8 @@ export interface DecreeDetail extends DecreeSummary {
   tasks: TaskSummary[];
   /** The logged message that gave it, if any. */
   message: InboxMessage | null;
+  /** The name of the channel it was given in, if Herald can see it ("admin panel" for an order cast from there). */
+  channelName: string | null;
 }
 
 /**
@@ -449,6 +453,54 @@ export interface OrderEditRequest {
   description?: string;
 }
 
+/**
+ * POST /api/orders: a new order of the monarch's, saved under `name` (one lowercase word, not a built-in command's). Its
+ * code is checked like any order's. Answers with the order; refused (409) if an order already has that name.
+ */
+export interface OrderCreateRequest {
+  name: string;
+  description: string;
+  code: string;
+}
+
+/**
+ * POST /api/studio/sessions/:id/order: saves the session's order in one step: a new one under `name` (as POST /api/orders
+ * makes it), or, once the session has one, its own (the same name) updated (as PUT /api/orders/:name). Either way the
+ * session is linked to it, with the code it saved as the draft's base.
+ */
+export type StudioOrderRequest = OrderCreateRequest;
+export interface StudioOrderResponse {
+  order: OrderDetail;
+  /** Whether it was new (else updated). */
+  created: boolean;
+  session: StudioSessionHead;
+}
+
+/**
+ * POST /api/orders/:name/cast: casts the saved order once, as the monarch casting it from a DM to Herald would (held to a
+ * courtier's limits if a courtier saved it), in `guildId`'s server (the home one if left out), with `args` as the words
+ * after its name. It's logged as a decree. What it replies (ctx.message.reply, or ctx.channel.send in the channel it was
+ * cast in) comes back to the panel instead of being posted; anything else it does, it does for real.
+ */
+export interface OrderCastRequest {
+  args: string;
+  guildId?: string;
+}
+export interface OrderCastResponse {
+  ok: boolean;
+  /** How it ended, as the decree log has it. */
+  outcome: string;
+  /** What it returned or why it failed, and its console output, as text. */
+  result: string;
+  /** What it replied, in order: each message's text (with a note of any embeds or files). */
+  replies: string[];
+  ms: number;
+  /** What its ctx.ai calls cost. */
+  cost: number;
+  /** The decree it's logged as. */
+  decreeId: number;
+}
+
 /** A Studio session without its code (draft and base): what saving one answers. */
 export type StudioSessionHead = Omit<StudioSessionRow, "draft" | "base">;
 
@@ -482,25 +534,25 @@ export type StudioTurnEvent =
   | { type: "text"; text: string }
   | { type: "reply"; message: StudioMessage };
 
-/** POST /api/studio/sessions: a session for a new task, made once something is typed (answers with its head). */
+/** POST /api/studio/sessions: a session for a new task (or order, by `kind`), made once something is typed (answers with its head). */
 export interface StudioSessionCreate {
+  kind?: StudioKind;
   title?: string;
   draft?: string;
 }
 
 /**
- * POST /api/studio/open: a task's latest session, or a new one starting from the task's description and code (its draft and
- * base both the task's code). Answers with its head.
+ * POST /api/studio/open: a task's (or an order's) latest session, or a new one starting from its description and code (its
+ * draft and base both that code). Answers with its head.
  */
-export interface StudioOpenRequest {
-  taskId: string;
-}
+export type StudioOpenRequest = { taskId: string } | { orderName: string };
 
 /**
- * PATCH /api/studio/sessions/:id: only what changed (answers with its head). `base` is the task's live code as the draft last
- * matched it; a null model or effort goes back to Herald's own.
+ * PATCH /api/studio/sessions/:id: only what changed (answers with its head). `base` is the task's or order's live code as the
+ * draft last matched it; a null model or effort goes back to Herald's own. `kind` may change only while the session is linked
+ * to no task or order (409 else). An order is linked by saving it (POST /api/studio/sessions/:id/order), not here.
  */
-export type StudioSessionPatch = StudioSessionChanges;
+export type StudioSessionPatch = Omit<StudioSessionChanges, "orderName">;
 
 /** What one AI request spent, recorded in usage with source "admin". */
 export interface AiSpend {

@@ -13,7 +13,9 @@ test("a new task's session starts where DM decrees act, and keeps its draft out 
   const made = await create({ title: "Bell for Colden", draft: "task.on('messageCreate', () => {});" });
   expect(made).toEqual({
     id: made.id,
+    kind: "task",
     task_id: null,
+    order_name: null,
     title: "Bell for Colden",
     guild_id: "g1",
     model: null,

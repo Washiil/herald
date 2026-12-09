@@ -200,7 +200,7 @@ test("a long session's context stays bounded: the latest reply keeps its code, o
   history.push(row(50, "user", "ask 50", "x"), row(51, "assistant", "Claude couldn't answer: boom", null, "failed"));
   history.push(row(52, "user", "ask 52", "x"), row(53, "assistant", "half a rep", null, "stopped"));
   history.push(row(54, "user", "ask 54", "x"), row(55, "assistant", "", null, "stopped"));
-  const messages = conversation(history, { instruction: "now this", code: "// current", untitled: false });
+  const messages = conversation(history, { instruction: "now this", code: "// current", kind: "task", untitled: false });
   expect(messages.length).toBeLessThanOrEqual(31);
   const texts = messages.map(words);
   expect(texts.filter((t) => t.includes("```js"))).toEqual([expect.stringContaining("// version 49")]);
@@ -219,7 +219,7 @@ test("past 30 earlier messages the oldest go ten at a time, so the conversation'
     const history = Array.from({ length: count }, (_, i) =>
       i % 2 ? row(i, "assistant", `reply ${i}`, null) : row(i, "user", `ask ${i}`, null),
     );
-    return words(conversation(history, { instruction: "next", code: "", untitled: false })[0]!);
+    return words(conversation(history, { instruction: "next", code: "", kind: "task", untitled: false })[0]!);
   };
   expect(new Set([32, 34, 36, 38, 40].map(firstSent))).toEqual(new Set(["ask 10"])); // five turns, one start
   expect(firstSent(42)).toBe("ask 20");
@@ -229,8 +229,8 @@ test("most of a turn is read from the cache next turn: a breakpoint goes just be
   // Turn k comes after three exchanges, each reply with code; turn k+1 after one more.
   const exchange = (n: number) => [row(2 * n, "user", `ask ${n}`, `// sent ${n}`), row(2 * n + 1, "assistant", `reply ${n}`, `// v${n}`)];
   const before = [0, 1, 2].flatMap(exchange);
-  const turnK = conversation(before, { instruction: "ask 3", code: "// v2 edited", untitled: false });
-  const turnNext = conversation([...before, ...exchange(3)], { instruction: "ask 4", code: "// v3", untitled: false });
+  const turnK = conversation(before, { instruction: "ask 3", code: "// v2 edited", kind: "task", untitled: false });
+  const turnNext = conversation([...before, ...exchange(3)], { instruction: "ask 4", code: "// v3", kind: "task", untitled: false });
 
   const marked = (messages: typeof turnK) =>
     messages.findIndex((m) => Array.isArray(m.content) && "cache_control" in (m.content[0] as object));
@@ -246,7 +246,7 @@ test("most of a turn is read from the cache next turn: a breakpoint goes just be
   expect(turnNext[markK + 3]).toMatchObject({ role: "assistant", content: expect.stringContaining("// v3") });
   // With no code yet, nothing changes next turn but the newest message: the breakpoint is on the last earlier one.
   const talk = [row(0, "user", "hi", ""), row(1, "assistant", "hello", null)];
-  expect(marked(conversation(talk, { instruction: "x", code: "", untitled: false }))).toBe(1);
+  expect(marked(conversation(talk, { instruction: "x", code: "", kind: "task", untitled: false }))).toBe(1);
 });
 
 test("a suggested name is taken off the first line as the reply streams, and only when one was asked for", () => {

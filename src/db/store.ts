@@ -14,6 +14,7 @@ import type {
   OrderRow,
   OutboundDmInput,
   OutboundDmRow,
+  StudioKind,
   StudioMessageInput,
   StudioMessageRow,
   StudioSessionChanges,
@@ -40,7 +41,9 @@ const STUDIO_SESSION_COLUMNS: Record<keyof StudioSessionChanges, string> = {
   title: "title",
   draft: "draft",
   base: "base",
+  kind: "kind",
   taskId: "task_id",
+  orderName: "order_name",
   guildId: "guild_id",
   model: "model",
   effort: "effort",
@@ -423,15 +426,29 @@ export class Store {
     return this.all<OutboundDmRow>("SELECT * FROM outbound_dms WHERE user_id = ? ORDER BY id DESC LIMIT ?", userId, limit);
   }
 
-  // --- Studio sessions (the admin panel's: one task's draft and its chat with Claude) ---
-  /** A new session: `base` is its task's live code (null without a task), which `draft` starts out matching or not. */
+  // --- Studio sessions (the admin panel's: one task's or order's draft and its chat with Claude) ---
+  /**
+   * A new session: building a task (the default) or an order, linked to an existing one or to none yet. `base` is that
+   * one's live code (null without one), which `draft` starts out matching or not.
+   */
   createStudioSession(
-    s: { taskId: string | null; title: string; guildId: string | null; draft: string; base: string | null },
+    s: {
+      kind?: StudioKind;
+      taskId?: string | null;
+      orderName?: string | null;
+      title: string;
+      guildId: string | null;
+      draft: string;
+      base: string | null;
+    },
     at = Date.now(),
   ): StudioSessionRow {
     return this.one<StudioSessionRow>(
-      `INSERT INTO studio_sessions (task_id, title, guild_id, draft, base, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-      s.taskId,
+      `INSERT INTO studio_sessions (kind, task_id, order_name, title, guild_id, draft, base, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+      s.kind ?? "task",
+      s.taskId ?? null,
+      s.orderName ?? null,
       s.title,
       s.guildId,
       s.draft,
@@ -443,9 +460,10 @@ export class Store {
   getStudioSession(id: number): StudioSessionRow | null {
     return this.one<StudioSessionRow>("SELECT * FROM studio_sessions WHERE id = ?", id);
   }
-  /** The session about `taskId` touched last. */
-  latestStudioSession(taskId: string): StudioSessionRow | null {
-    return this.one<StudioSessionRow>("SELECT * FROM studio_sessions WHERE task_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1", taskId);
+  /** The session last touched that's linked to task `id`, or to order `id` (by name). */
+  latestStudioSession(kind: StudioKind, id: string): StudioSessionRow | null {
+    const column = kind === "task" ? "task_id" : "order_name";
+    return this.one<StudioSessionRow>(`SELECT * FROM studio_sessions WHERE ${column} = ? ORDER BY updated_at DESC, id DESC LIMIT 1`, id);
   }
   /** Applies the changes given (keys left out stay as they are) and marks the session touched. False if there's no such session. */
   updateStudioSession(id: number, changes: StudioSessionChanges, at = Date.now()): boolean {
