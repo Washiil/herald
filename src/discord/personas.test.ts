@@ -146,8 +146,10 @@ test("with no webhook to post through, a persona's post is a message headed with
   const sent: unknown[] = [];
   const channel = (id: string) => handed(id, { isSendable: () => true, send: async (o: unknown) => sent.push(o) });
   await personas.send(channel("admin-panel"), { name: "Viv" }, "hi"); // the panel's stand-in: no such channel
+  await personas.send(channel("<#30>"), { name: "Viv" }, "hi"); // not a bare id: never looked up
   await personas.send(channel("100000000000000001"), { name: "Viv" }, { embeds: [{ title: "x" }] }); // a DM
-  expect(sent).toEqual([{ content: "**Viv**: hi" }, { embeds: [{ title: "x" }], content: "**Viv**:" }]);
+  expect(sent).toEqual([{ content: "**Viv**: hi" }, { content: "**Viv**: hi" }, { embeds: [{ title: "x" }], content: "**Viv**:" }]);
+  expect(discord.requests).toEqual([]);
 
   const allowed = new Personas(discord.client);
   await allowed.send(channel("40"), { name: "Viv" }, "no permission");

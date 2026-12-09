@@ -17,7 +17,6 @@ import {
   Webhook,
   type WebhookMessageCreateOptions,
 } from "discord.js";
-import { channelIdFrom } from "../util/snowflake.ts";
 
 /** The name of the webhook Herald keeps in each channel for its personas (each post brings its own name). */
 const HOOK_NAME = "Herald";
@@ -38,6 +37,8 @@ const THREAD_TYPES: ReadonlySet<ChannelType> = new Set([
   ChannelType.PrivateThread,
   ChannelType.AnnouncementThread,
 ]);
+/** A bare channel id: the only thing a webhook is ever looked up or made by. */
+const BARE_ID = /^\d+$/;
 
 /** discord.js builds a Webhook from the API's data itself; only its typings call that constructor private. */
 const WebhookFromData = Webhook as unknown as new (client: Client, data: APIWebhook) => Webhook;
@@ -136,19 +137,26 @@ export class Personas {
     return posted ?? postHeaded(channel, look.username, content);
   }
 
-  /** Herald's own channel with this id: from its cache, or from Discord for a bare id (the panel's stand-in has none). */
+  /** Herald's own channel with bare id `id`: from its cache, or from Discord. */
   private async channelById(id: string): Promise<Channel | null> {
-    return this.client.channels.cache.get(id) ?? (channelIdFrom(id) ? await this.client.channels.fetch(id) : null);
+    return this.client.channels.cache.get(id) ?? (await this.client.channels.fetch(id));
   }
 
-  /** Where a post in channel `id` goes, or null if neither it nor (for a thread) its channel can hold webhooks. */
+  /**
+   * Where a post in channel `id` goes, or null if neither it nor (for a thread) its channel can hold webhooks, or an id
+   * isn't a bare one (the panel's stand-in). The route holds only ids checked here as plain strings: what the cache
+   * gives back is only asked its type, as anything in it may have been put there by code.
+   */
   private async routeOf(id: string): Promise<HookRoute | null> {
+    if (!BARE_ID.test(id)) return null;
     const channel = await this.channelById(id);
     if (!channel) return null;
-    if (HOOK_TYPES.has(channel.type)) return { holder: channel.id };
-    if (!THREAD_TYPES.has(channel.type) || !("parentId" in channel) || !channel.parentId) return null;
-    const parent = await this.channelById(channel.parentId);
-    return parent && HOOK_TYPES.has(parent.type) ? { holder: parent.id, threadId: channel.id } : null;
+    if (HOOK_TYPES.has(channel.type)) return { holder: id };
+    if (!THREAD_TYPES.has(channel.type) || !("parentId" in channel)) return null;
+    const parentId = String(channel.parentId);
+    if (!BARE_ID.test(parentId)) return null;
+    const parent = await this.channelById(parentId);
+    return parent && HOOK_TYPES.has(parent.type) ? { holder: parentId, threadId: id } : null;
   }
 
   /**

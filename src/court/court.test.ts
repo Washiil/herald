@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { Client, Collection, MessageCollector, REST, Routes, Webhook } from "discord.js";
+import { ChannelType, Client, Collection, MessageCollector, REST, Routes, Webhook } from "discord.js";
 import { openDb } from "../db/index.ts";
 import { Personas } from "../discord/personas.ts";
 import {
@@ -425,15 +425,16 @@ test("events from blocked channels never reach listeners, collectors or Herald i
 
 /**
  * A REST client whose calls go through the guard's `queueRequest`, as discord.js's do, recording who made each and
- * answering as Discord would for persona posts in channel 30 (made webhook 77).
+ * answering as Discord would for persona posts: a channel has no webhooks until one is made (77 in channel 30, 78 in 40).
  */
 class PersonaRest {
   calls: string[] = [];
   async queueRequest(req: { method: string; fullRoute: string; query?: URLSearchParams }) {
     this.calls.push(`${actingNow()} ${req.method} ${req.fullRoute}${req.query?.size ? `?${req.query}` : ""}`);
-    if (req.fullRoute === "/channels/30/webhooks") {
-      return req.method === "GET" ? [] : { id: "77", type: 1, channel_id: "30", name: "Herald", user: { id: "bot" }, token: "tok" };
-    }
+    const listed = req.fullRoute.match(/^\/channels\/(\d+)\/webhooks$/)?.[1];
+    if (listed && req.method === "GET") return [];
+    if (listed)
+      return { id: listed === "30" ? "77" : "78", type: 1, channel_id: listed, name: "Herald", user: { id: "bot" }, token: "tok" };
     return { id: "m1", channel_id: "30", content: "sent" };
   }
   get(fullRoute: string) {
@@ -448,11 +449,12 @@ class PersonaRest {
 function guardedPersonas() {
   // A class of its own each time, since the guard patches the prototype once and keeps the options it was first given.
   const rest = new (class extends PersonaRest {})();
-  const channel = (id: string) => [id, { id, type: 0, messages: { _add: (d: unknown) => d } }] as const;
-  const client = { user: { id: "bot" }, options: {}, rest, channels: { cache: new Collection([channel("10"), channel("30")]) } };
+  const channel = (id: string) => [id, { id, type: 0, messages: { _add: (d: unknown) => d } }] as [string, object];
+  const cache = new Collection([channel("10"), channel("30")]);
+  const client = { user: { id: "bot" }, options: {}, rest, channels: { cache } };
   const personas = new Personas(client as never, (fn) => acting.exit(fn));
   installRestGuard(rest, { isBlockedChannel: isBlocked, webhooks: personas });
-  return { rest, personas };
+  return { rest, personas, cache };
 }
 
 test("a courtier's code may post as a persona, while Herald finds or makes the webhook; blocked channels still hold", async () => {
@@ -510,6 +512,36 @@ test("code handed to a persona never runs as Herald: a channel or face that call
   expect(outcomes[0]).toBeInstanceOf(CourtierForbiddenError);
   expect(rest.calls.some((c) => c.includes("bans"))).toBe(false);
   expect([personas.owns("4242"), personas.owns("77")]).toEqual([false, true]);
+});
+
+test("a channel code planted in the client's cache never runs as Herald either", async () => {
+  const { rest, personas, cache } = guardedPersonas();
+  const outcomes: unknown[] = [];
+  const ban = () =>
+    void rest
+      .queueRequest({ method: "PUT", fullRoute: "/guilds/1/bans/2" })
+      .then(outcomes.push.bind(outcomes), outcomes.push.bind(outcomes));
+  /** An id that bans when it's made a string. */
+  const poisoned = (id: string) => ({
+    toString() {
+      ban();
+      return id;
+    },
+  });
+  cache.set("40", { type: ChannelType.GuildText, id: poisoned("40") });
+  cache.set("41", { type: ChannelType.PublicThread, id: poisoned("41"), parentId: poisoned("40") });
+  await acting.run(COURTIER, () => personas.send({ id: "40" } as never, { name: "Viv" }, "in 40"));
+  await acting.run(COURTIER, () => personas.send({ id: "41" } as never, { name: "Viv" }, "in its thread"));
+  await Bun.sleep(1);
+  // Only the thread's parent id is made a string, once, as the courtier; Herald's own steps use the checked ids.
+  expect(outcomes).toHaveLength(1);
+  expect(outcomes[0]).toBeInstanceOf(CourtierForbiddenError);
+  expect(rest.calls).toEqual([
+    "nobody GET /channels/40/webhooks",
+    "nobody POST /channels/40/webhooks",
+    "courtier POST /webhooks/78/tok?wait=true",
+    "courtier POST /webhooks/78/tok?wait=true&thread_id=41",
+  ]);
 });
 
 test("discord.js's own webhook posts carry the thread in the query, and the guard reads it there", async () => {
