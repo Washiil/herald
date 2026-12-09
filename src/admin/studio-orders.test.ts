@@ -82,7 +82,7 @@ return m.content;`,
   expect(data.result).toContain("🎲 4"); // what it read back from the edited message
 });
 
-test("a cast that fails says why, and one of a courtier's orders runs with a courtier's limits even for the monarch", async () => {
+test("a cast that fails says why, and one of a courtier's orders runs with a courtier's limits even for the monarch, declined past them", async () => {
   store.saveOrder({ name: "broken", description: "x", code: `throw new Error("no luck");` });
   const broken = await cast("broken", { args: "" });
   expect(broken.data).toMatchObject({
@@ -94,7 +94,13 @@ test("a cast that fails says why, and one of a courtier's orders runs with a cou
   expect(store.getCommand(broken.data.decreeId)!.status).toBe("error");
 
   store.saveOrder({ name: "writer", description: "x", code: `ctx.kv.set("k", 1);`, ownerId: COURTIER });
-  expect((await cast("writer", { args: "" })).data.ok).toBe(false);
+  const writer = await cast("writer", { args: "" });
+  expect(writer.data).toMatchObject({
+    ok: false,
+    status: "declined",
+    outcome: expect.stringContaining('Order "writer" declined: Courtiers may not'),
+  });
+  expect(store.getCommand(writer.data.decreeId)!.status).toBe("declined");
   expect(store.kvGet("k")).toBeUndefined();
 });
 

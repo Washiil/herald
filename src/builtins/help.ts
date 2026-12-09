@@ -4,7 +4,7 @@ const INTRO = `**Herald** carries out plain-English decrees.
 
 **Decrees**
 In a server: \`@herald <decree>\`. In a DM: just type it.
-⏳ working · ✅ done · ❌ failed (I'll DM you why)
+⏳ working · ✅ done · ❌ failed · 🚫 declined (I'll DM you why)
 Courtiers may give only mild decrees: posting, reading, reacting, nicknames, timeouts and voice.
 
 **Orders**

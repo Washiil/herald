@@ -39,7 +39,7 @@ function userContent(command: string, context: string, deps: AgentDeps, attachme
 export function outcomeOf(final: Anthropic.Beta.BetaMessage): Outcome {
   const text = textOf(final).replace(NOT_FAILED, "");
   if (final.stop_reason === "refusal") {
-    return { status: "error", text: declinedText(final.stop_details?.category) };
+    return { status: "declined", text: declinedText(final.stop_details?.category) };
   }
   if (final.stop_reason === "tool_use") {
     return { status: "error", text: text || "I ran out of attempts before finishing. Check `@herald code` for what ran." };

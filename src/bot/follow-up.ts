@@ -5,8 +5,8 @@ import { reportedCommandId } from "./reports.ts";
 /**
  * The earlier decree (or order cast) a message follows up on: the one it replies to, or the one
  * behind a Herald message it replies to. What Herald posts for a decree (a summary, an answer) is
- * a reply to the decree, and a failure report DM'd from a server names it. Null if it replies to
- * anything else.
+ * a reply to the decree, and the report DM'd from a server when one failed or was declined names
+ * it. Null if it replies to anything else.
  */
 export async function repliedDecree(message: Message, store: Store): Promise<CommandRow | null> {
   const replyTo = message.reference?.messageId;

@@ -18,7 +18,7 @@ export interface FeedLine {
 export type NameOf = (userId: string) => string | null | undefined;
 
 /** How the feed says a decree ended. */
-const ENDED: Record<EndStatus, string> = { ok: "succeeded", error: "failed" };
+const ENDED: Record<EndStatus, string> = { ok: "succeeded", error: "failed", declined: "was declined" };
 
 type Describe<K extends AdminEvent["type"]> = (data: Extract<AdminEvent, { type: K }>["data"], nameOf: NameOf) => FeedLine;
 

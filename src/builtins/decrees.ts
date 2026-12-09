@@ -6,7 +6,7 @@ import type { Builtin, BuiltinEnv, BuiltinReply } from "./types.ts";
 /** Code longer than this is sent as a file instead of inline. */
 const INLINE_CODE_LIMIT = 1800;
 const HISTORY_LENGTH = 10;
-const STATUS_ICON: Record<CommandStatus, string> = { ok: "✅", error: "❌", running: "⏳" };
+const STATUS_ICON: Record<CommandStatus, string> = { ok: "✅", error: "❌", declined: "🚫", running: "⏳" };
 
 const TASK_ID = /^t[a-z0-9]{4}$/;
 

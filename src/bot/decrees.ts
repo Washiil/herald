@@ -1,7 +1,7 @@
 import type { Message, MessageReaction } from "discord.js";
 import * as discord from "discord.js";
 import { describeContext, recordCode, runAgent } from "../agent/index.ts";
-import { acting, orderRunner, type Requester } from "../court/index.ts";
+import { acting, ChannelBlockedError, CodeBlockedError, CourtierForbiddenError, orderRunner, type Requester } from "../court/index.ts";
 import type { OrderRow } from "../db/index.ts";
 import { collectAttachments } from "../discord/attachments.ts";
 import { ORDER_TIMEOUT_MS } from "../orders/index.ts";
@@ -14,10 +14,12 @@ import type { EndStatus, Outcome } from "../util/outcome.ts";
 import { repliedDecree } from "./follow-up.ts";
 import type { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
-import { failureReport } from "./reports.ts";
+import { privateReport } from "./reports.ts";
 
 /** The reaction a decree's message gets while it runs, then for how it ended. */
-const REACT: Record<"pending" | EndStatus, string> = { pending: "⏳", ok: "✅", error: "❌" };
+const REACT: Record<"pending" | EndStatus, string> = { pending: "⏳", ok: "✅", error: "❌", declined: "🚫" };
+/** What Herald's guards throw: an order stopped by one was declined by rule rather than failed. */
+const DECLINING_ERRORS = new Set([CourtierForbiddenError, ChannelBlockedError, CodeBlockedError].map((e) => e.name));
 
 /** Told the id of a decree's or order cast's command row as soon as it exists, before any slow work. */
 export type OnCommand = (commandId: number) => void;
@@ -74,9 +76,9 @@ export async function runCommand(
 }
 
 /**
- * The life of a decree or order given in a message. In a server the channel only ever sees reactions (⏳, then ✅ or ❌),
- * and failure details go to the requester by DM; in a DM, failures are replied to right there. Anything the work is
- * meant to say is posted by the generated code itself.
+ * The life of a decree or order given in a message. In a server the channel only ever sees reactions (⏳, then ✅, ❌ or
+ * 🚫), and why it failed or was declined goes to the requester by DM; in a DM, that's replied right there. Anything the
+ * work is meant to say is posted by the generated code itself.
  */
 async function carryOut(
   herald: Herald,
@@ -97,7 +99,7 @@ async function carryOut(
   await shown.pending?.users.remove(herald.client.user!.id).catch(() => {});
   await message.react(REACT[result.status]).catch(() => {});
   if (result.status === "ok") return;
-  await tellPrivately(message, requester, failureReport(commandId, message, command, result.text));
+  await tellPrivately(message, requester, privateReport(commandId, message, command, result.status, result.text));
 }
 
 /** Runs a decree through Claude. */
@@ -138,7 +140,8 @@ export function handleDecree(
 
 /**
  * Casting a saved order, as work: its code recorded and its use counted, then run directly, with no Claude call to plan
- * it (ctx.ai calls inside it still cost), with the ctx `ctxFor` builds and within ORDER_TIMEOUT_MS. `ran` gets the run.
+ * it (ctx.ai calls inside it still cost), with the ctx `ctxFor` builds and within ORDER_TIMEOUT_MS. A cast one of Herald's
+ * guards stopped (courtier limits, a blocked channel or blocked code) is declined. `ran` gets the run.
  */
 export function orderWork(
   herald: Herald,
@@ -155,7 +158,9 @@ export function orderWork(
       const run = await runCode(order.code, { ctx: await ctxFor(commandId), discord }, { timeoutMs: ORDER_TIMEOUT_MS });
       ran?.(run);
       if (run.ok) return { status: "ok", text: `Order "${order.name}" cast.` };
-      return { status: "error", text: `Order "${order.name}" failed: ${errorLine(run.error!)}` };
+      const error = run.error!;
+      if (DECLINING_ERRORS.has(error.name)) return { status: "declined", text: `Order "${order.name}" declined: ${error.message}` };
+      return { status: "error", text: `Order "${order.name}" failed: ${errorLine(error)}` };
     },
   };
 }

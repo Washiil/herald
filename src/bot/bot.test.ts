@@ -8,7 +8,7 @@ import { keepInboxPruned } from "./boot.ts";
 import { repliedDecree } from "./follow-up.ts";
 import { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
-import { failureReport, reportedCommandId } from "./reports.ts";
+import { privateReport, reportedCommandId } from "./reports.ts";
 import { extractCommand, onMessage } from "./router.ts";
 import { shutdown } from "./shutdown.ts";
 
@@ -240,7 +240,7 @@ test("a decree is logged with its command, even when it fails", async () => {
   expect(store.inbound({ limit: 1 })).toMatchObject([{ handled_as: "decree", command_id: decree!.id }]);
 });
 
-test("an order a courtier saved is held to courtier limits even when the monarch casts it", async () => {
+test("an order a courtier saved is held to courtier limits even when the monarch casts it, and declined past them", async () => {
   const { store, herald } = setup();
   const code = `ctx.kv.set("by", ctx.requester.id);`;
   store.saveOrder({ name: "mine", description: "the monarch's", code });
@@ -253,9 +253,11 @@ test("an order a courtier saved is held to courtier limits even when the monarch
 
   const held = fakeMessage("theirs", { dm: true });
   await onMessage(herald, held.message);
-  expect(held.log).toContain("react:❌");
-  expect(held.log.join("\n")).toContain("Courtiers may not do that (writing to the kv store)");
-  expect(store.recentCommands(1)[0]!.user_id).toBe("m");
+  expect(held.log).toContain("react:🚫");
+  expect(held.log.at(-1)).toBe(
+    'reply:🚫 Order "theirs" declined: Courtiers may not do that (writing to the kv store). Only the monarch may.',
+  );
+  expect(store.recentCommands(1)[0]).toMatchObject({ user_id: "m", status: "declined" });
 });
 
 /** A message replying to `replyTo` (if given), whose referenced message is `referenced`. */
@@ -279,8 +281,11 @@ test("a reply follows up on the decree it replies to, directly or through Herald
 
   expect((await repliedDecree(replyMessage("decree-msg"), store))?.id).toBe(id);
   expect((await repliedDecree(replyMessage("summary-msg", herald("Here's the summary", "decree-msg")), store))?.id).toBe(id);
-  const report = failureReport(failed, { inGuild: () => true, url: "https://discord/msg" } as any, "kick Z", "Z outranks me");
+  const inServer = { inGuild: () => true, url: "https://discord/msg" } as any;
+  const report = privateReport(failed, inServer, "kick Z", "error", "Z outranks me");
   expect((await repliedDecree(replyMessage("report-msg", herald(report)), store))?.id).toBe(failed);
+  const declined = privateReport(id, inServer, "summarize", "declined", "only the monarch may");
+  expect((await repliedDecree(replyMessage("declined-msg", herald(declined)), store))?.id).toBe(id);
 
   expect(await repliedDecree(replyMessage(undefined), store)).toBeNull();
   expect(await repliedDecree(replyMessage("gone"), store)).toBeNull(); // the replied message can't be fetched
@@ -288,12 +293,19 @@ test("a reply follows up on the decree it replies to, directly or through Herald
   expect(await repliedDecree(replyMessage("x", herald("just chatting")), store)).toBeNull();
 });
 
-test("failure reports name the decree from a server and only give the reason in a DM", () => {
-  const inServer = failureReport(12, { inGuild: () => true, url: "https://discord/msg" } as any, "kick Z", "Z outranks me");
-  expect(inServer).toBe("❌ #12 failed: https://discord/msg\n> kick Z\nZ outranks me");
-  expect(reportedCommandId(inServer)).toBe(12);
-  expect(failureReport(12, { inGuild: () => false } as any, "kick Z", "Z outranks me")).toBe("❌ Z outranks me");
+test("failure and decline reports name the decree from a server and only give the reason in a DM", () => {
+  const server = { inGuild: () => true, url: "https://discord/msg" } as any;
+  const dm = { inGuild: () => false } as any;
+  const failed = privateReport(12, server, "kick Z", "error", "Z outranks me");
+  expect(failed).toBe("❌ #12 failed: https://discord/msg\n> kick Z\nZ outranks me");
+  expect(reportedCommandId(failed)).toBe(12);
+  const declined = privateReport(13, server, "kick Z", "declined", "only the monarch may kick");
+  expect(declined).toBe("🚫 #13 declined: https://discord/msg\n> kick Z\nonly the monarch may kick");
+  expect(reportedCommandId(declined)).toBe(13);
+  expect(privateReport(12, dm, "kick Z", "error", "Z outranks me")).toBe("❌ Z outranks me");
+  expect(privateReport(13, dm, "kick Z", "declined", "only the monarch may kick")).toBe("🚫 only the monarch may kick");
   expect(reportedCommandId("❌ Z outranks me")).toBeNull();
+  expect(reportedCommandId("🚫 #13 failed: mixed up")).toBeNull();
 });
 
 test("tellPrivately reports a DM reply that couldn't be sent", async () => {

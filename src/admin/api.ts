@@ -491,7 +491,7 @@ export interface OrderCastRequest {
 export interface OrderCastResponse {
   /** Whether it worked (status "ok"). */
   ok: boolean;
-  /** How it ended. */
+  /** How it ended: it worked, it failed, or one of Herald's guards declined it (courtier limits, blocked channels or code). */
   status: EndStatus;
   /** What it ended with, as the decree log has it. */
   outcome: string;

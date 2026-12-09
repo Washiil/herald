@@ -1,5 +1,8 @@
-/** How a decree, order cast or other piece of work ended: it worked, or it failed. */
-export type EndStatus = "ok" | "error";
+/**
+ * How a decree, order cast or other piece of work ended: it worked, it failed, or it was declined by rule (courtier
+ * limits, blocked channels or code, the monarch's own rules, or something Claude won't do).
+ */
+export type EndStatus = "ok" | "error" | "declined";
 
 /** How a piece of work ended, and what to log or report. */
 export interface Outcome {

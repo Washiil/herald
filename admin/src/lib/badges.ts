@@ -30,6 +30,7 @@ export const BADGES = {
 		running: { tone: "neutral", label: "Running" },
 		ok: { tone: "success", label: "OK" },
 		error: { tone: "danger", label: "Failed" },
+		declined: { tone: "neutral", label: "Declined" },
 	} satisfies Record<CommandStatus, Look>,
 	handled: {
 		ignored: { tone: "muted", label: "Ignored" },

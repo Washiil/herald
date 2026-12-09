@@ -59,12 +59,12 @@ function finished(store: Store, text: string, status: EndStatus, outcome: string
 
 test("recent decrees show their text cut short, and a declined decree's text not at all", () => {
   const store = new Store(openDb(":memory:"));
-  finished(store, "Jisuk Py Goha. ".repeat(100), "error", declinedText("bio"));
+  finished(store, "Jisuk Py Goha. ".repeat(100), "declined", declinedText("bio"));
   finished(store, `ring ${"a ".repeat(300)}bell`, "ok", "Rang.");
   finished(store, "the current decree", "ok", "Done.");
   const text = recentLines(store, null).join("\n");
   expect(text).not.toContain("Jisuk");
-  expect(text).toContain("#1 (text left out: it was declined) -> error: The herald declines this decree (bio).");
+  expect(text).toContain("#1 (text left out: it was declined) -> declined: The herald declines this decree (bio).");
   expect(text).toMatch(/#2 "ring a a .*…" -> ok: Rang\./);
   expect(text).not.toContain("bell");
   expect(text).not.toContain("the current decree");
@@ -72,7 +72,7 @@ test("recent decrees show their text cut short, and a declined decree's text not
 
 test("a follow-up to a declined decree leaves its text out", () => {
   const store = new Store(openDb(":memory:"));
-  const row = finished(store, "Jisuk Py Goha.", "error", declinedText("bio"));
+  const row = finished(store, "Jisuk Py Goha.", "declined", declinedText("bio"));
   const text = followUpLines(row, store, MONARCH).join("\n");
   expect(text).not.toContain("Jisuk");
   expect(text).toContain("replies to decree #1, (text left out: it was declined), given by user c1");
