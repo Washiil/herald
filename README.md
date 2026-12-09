@@ -170,7 +170,7 @@ The pages:
 - **Decrees**: each decree's text, outcome, cost, the code it ran, the tasks it started and the message that gave it. A failed one has "Why did this fail?".
 - **Tasks**: active, dormant and recently ended tasks, with restart and cancel. A task's page edits its code and `task.state` in Monaco, with type hints for `ctx` and `task`, Herald's checks as you type, and a warning if the task changed elsewhere (say, Claude updated it) while you were editing. Saving swaps the code in live; if the new setup fails, the task keeps its previous code.
 - **Orders**: the saved orders, each editable the same way.
-- **Ask**: questions about Herald's data in plain English ("who spent the most this week?"), answered with a table and sometimes a chart. The monarch only.
+- **Ask**: a chat about Herald's data in plain English ("who spent the most this week?", then "and last month?"), answered with a table and sometimes a chart. Each question is asked after the conversation's last 8 turns, so follow-ups make sense; the conversation lasts until you leave the page or start a new chat. The monarch only.
 - **Logs**: a live tail of Herald's log.
 - **Settings**: the model and effort (see below), the court (appoint someone found by name, mention or id; rename or remove a courtier), and blocked channels.
 

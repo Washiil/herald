@@ -7,6 +7,9 @@ import { codeSchema } from "../code.ts";
 import { apiError, route } from "../registry.ts";
 
 const instruction = z.string().trim().max(4000);
+/** How many earlier turns of an Ask conversation Claude is shown, and how much of each answer. */
+const ASK_HISTORY = 8;
+const ASK_ANSWER_CHARS = 4000;
 
 /** The AI features. They only answer or propose: anything they suggest is applied through the editing routes, by the monarch. */
 export const aiRoutes = [
@@ -14,9 +17,15 @@ export const aiRoutes = [
     method: "POST",
     path: "/api/ai/ask",
     timeout: AI_TIMEOUT_SECONDS,
-    body: z.object({ question: instruction.min(1) }),
+    body: z.object({
+      question: instruction.min(1),
+      history: z
+        .array(z.object({ question: instruction.min(1), answer: z.string().transform((a) => a.slice(0, ASK_ANSWER_CHARS)) }))
+        .max(ASK_HISTORY)
+        .default([]),
+    }),
     // The request's signal: if the panel cancels (or goes away), Claude stops too, and so does the bill.
-    run: (services) => answering(() => askData(services, services.body.question, services.req.signal)),
+    run: (services) => answering(() => askData(services, services.body.question, services.body.history, services.req.signal)),
   }),
   route({
     method: "POST",

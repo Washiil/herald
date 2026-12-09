@@ -191,6 +191,20 @@ test("asking runs Claude's queries and returns its answer, the last table, a cha
   expect(lastUserText(bodies[before + 1])).toContain('<data>\n{"columns":["key","value"]'); // results come fenced
 });
 
+test("a follow-up question is asked after the conversation so far", async () => {
+  script = () => ({ content: [text("Fewer.")] });
+  const history = [{ question: "How many decrees this week?", answer: "**12**." }];
+  const { status } = await call<AskResponse>("/api/ai/ask", { method: "POST", body: { question: "And last week?", history } });
+  expect(status).toBe(200);
+  expect(bodies.at(-1).messages.map((m: any) => [m.role, typeof m.content === "string" ? m.content : m.content[0].text])).toEqual([
+    ["user", "How many decrees this week?"],
+    ["assistant", "**12**."],
+    ["user", "And last week?"],
+  ]);
+  const tooLong = Array.from({ length: 9 }, () => history[0]);
+  expect((await call("/api/ai/ask", { method: "POST", body: { question: "?", history: tooLong } })).status).toBe(400);
+});
+
 test("asking that runs out of rounds says so, with the queries it ran", async () => {
   let n = 0;
   script = () => ({ content: [toolUse(`q${++n}`, "query_sql", { sql: `SELECT ${n} AS n` })], stop_reason: "tool_use" });

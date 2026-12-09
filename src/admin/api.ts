@@ -363,7 +363,19 @@ export interface Chart {
   y: string[];
 }
 
-/** POST /api/ai/ask {question} */
+/** One earlier question of an Ask conversation and the answer it got. */
+export interface AskTurn {
+  question: string;
+  answer: string;
+}
+
+/** POST /api/ai/ask: a question, after up to 8 earlier turns of the conversation (so a follow-up makes sense). */
+export interface AskRequest {
+  question: string;
+  history?: AskTurn[];
+}
+
+/** POST /api/ai/ask */
 export interface AskResponse extends AiSpend {
   /** Markdown. */
   answer: string;
