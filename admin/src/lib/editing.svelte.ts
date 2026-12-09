@@ -1,5 +1,5 @@
 /**
- * Editing code that lives on Herald (a task's or an order's): the draft, whether it's unsaved, Herald's
+ * Editing code that lives on Herald (a task's or an order's, or a Studio draft of one): the draft, whether it's unsaved, Herald's
  * problems with it as you type, and what to do when the code changes on Herald meanwhile. Create it in a
  * component's script: it sets up effects and a navigation guard there.
  */
@@ -13,8 +13,19 @@ import { onServerCode } from "./sync.ts";
 /** How long typing must pause before the code is checked. */
 const VALIDATE_MS = 500;
 
+export interface EditingOptions {
+	/**
+	 * A draft kept elsewhere (a Studio session's, saved as it's typed), and `base`, Herald's code as the draft last matched it
+	 * (null when that isn't known). Herald's code is then compared three ways: an untouched draft follows it, an edited one
+	 * waits in `theirs`, and with no base known it only becomes the base. `dirty` then means "not live yet".
+	 */
+	kept?: { draft: string; base: string | null };
+	/** Ask before leaving with unsaved changes (the default). Off where the draft keeps itself. */
+	guardLeave?: boolean;
+}
+
 export class CodeEditing {
-	/** Herald's code the draft started from; null until it loads. */
+	/** Herald's code the draft started from (or, for a kept draft, what's live); null until it loads. */
 	base = $state<string | null>(null);
 	draft = $state("");
 	/** Newer code from Herald that arrived while the draft had unsaved changes, waiting for a decision. */
@@ -24,14 +35,22 @@ export class CodeEditing {
 	/** Only the monarch may change code (Herald refuses a courtier's saves), so a courtier is shown it to read. */
 	readonly readOnly = $derived(!session.isMonarch);
 
-	constructor(server: () => string | undefined) {
+	/** Whether the draft is kept elsewhere (see EditingOptions.kept). */
+	private readonly kept: boolean;
+
+	constructor(server: () => string | undefined, { kept, guardLeave = true }: EditingOptions = {}) {
+		this.kept = kept !== undefined;
+		if (kept) {
+			this.draft = kept.draft;
+			this.base = kept.base;
+		}
 		$effect(() => {
 			const code = server();
 			if (code !== undefined) untrack(() => this.receive(code));
 		});
 		$effect(() => {
 			const draft = this.draft;
-			if (this.readOnly || untrack(() => this.base) === null) return;
+			if (this.readOnly || (untrack(() => this.base) === null && !this.kept)) return;
 			const controller = new AbortController();
 			const timer = setTimeout(() => void this.validate(draft, controller.signal), VALIDATE_MS);
 			return () => {
@@ -41,6 +60,7 @@ export class CodeEditing {
 		});
 		// Leaving with unsaved changes asks first. (For a reload or closing the tab, cancelling makes
 		// SvelteKit ask the browser's own "leave site?" question, through beforeunload.)
+		if (!guardLeave) return;
 		beforeNavigate(({ cancel, willUnload }) => {
 			if (!this.dirty) return;
 			if (willUnload || !confirm("Leave without saving your changes?")) cancel();
@@ -49,8 +69,12 @@ export class CodeEditing {
 
 	/** Herald's latest code: loaded quietly unless it would throw away unsaved changes. */
 	receive(code: string): void {
-		const what = onServerCode(this.base, this.draft, code);
+		const what = onServerCode(this.base, this.draft, code, this.kept);
 		if (what === "same") return;
+		if (what === "base") {
+			this.base = code;
+			return;
+		}
 		if (what === "conflict") {
 			this.theirs = code;
 			return;
