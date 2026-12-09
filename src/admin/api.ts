@@ -75,6 +75,16 @@ export interface ProvidersResponse {
 }
 
 /**
+ * GET /api/bot (needs no session, as the login page shows it too): Herald as Discord shows it, for the panel's brand.
+ * Both null until Herald has logged in to Discord.
+ */
+export interface BotResponse {
+  name: string | null;
+  /** An image URL; null too if Herald has no picture of its own (the panel shows its mark instead). */
+  avatar: string | null;
+}
+
+/**
  * Why /login was sent back to, as its `?error=`, when signing in with Discord failed: it isn't set up, the login ran out
  * or didn't start in this browser, the person declined, Discord failed, or they aren't in the court.
  */

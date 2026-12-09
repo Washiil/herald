@@ -44,7 +44,7 @@ export function fixtureHerald(opts: { dbPath?: string; claude?: Claude } = {}) {
     members: { fetch: async () => Promise.reject(new Error("Unknown Member")) },
   };
   const client = Object.assign(new EventEmitter(), {
-    user: { id: "999" },
+    user: { id: "999", displayName: "Herald", avatarURL: () => "https://cdn.example/herald.png" },
     isReady: () => true,
     ws: { ping: 42 },
     guilds: { cache: new Collection([["g1", guild]]) },

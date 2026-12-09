@@ -485,6 +485,19 @@ test("the login page can ask which ways in there are, with no session", async ()
   expect([without.status, await without.json()]).toEqual([200, { discord: false }]);
 });
 
+test("the login page can ask who Herald is on Discord, with no session", async () => {
+  const f = await startFixture();
+  running.push(f);
+  const bot = await fetch(`${f.admin.url}/api/bot`);
+  expect([bot.status, await bot.json()]).toEqual([200, { name: "Herald", avatar: "https://cdn.example/herald.png" }]);
+
+  f.client.user.avatarURL = () => null; // no picture of its own: the panel shows its mark, not Discord's default
+  expect(await (await fetch(`${f.admin.url}/api/bot`)).json()).toEqual({ name: "Herald", avatar: null });
+
+  f.client.user = null; // not logged in to Discord yet
+  expect(await (await fetch(`${f.admin.url}/api/bot`)).json()).toEqual({ name: null, avatar: null });
+});
+
 test("without Discord login set up, its routes send people back to the login page instead of failing", async () => {
   const f = await startFixture();
   running.push(f);

@@ -3,7 +3,7 @@ import type { Herald } from "../../bot/herald.ts";
 import { DISCORD_CALLBACK_PATH } from "../../config/index.ts";
 import { errorMessage } from "../../util/errors.ts";
 import { logger } from "../../util/log.ts";
-import type { LoginError, ProvidersResponse, SessionResponse, SessionUser } from "../api.ts";
+import type { BotResponse, LoginError, ProvidersResponse, SessionResponse, SessionUser } from "../api.ts";
 import { clientAddress, cookieOf, type Identity, setCookie } from "../auth.ts";
 import { type DiscordOAuth, LOGIN_TTL_MS } from "../oauth.ts";
 import { apiError, json, redirect, route } from "../registry.ts";
@@ -103,6 +103,17 @@ export const sessionRoutes = [
     path: "/api/auth/providers",
     access: "public",
     run: ({ oauth }): ProvidersResponse => ({ discord: !!oauth }),
+  }),
+  /** Herald's own name and picture, for the brand beside every page and on the login page (Discord shows them to anyone). */
+  route({
+    method: "GET",
+    path: "/api/bot",
+    access: "public",
+    run: ({ herald }): BotResponse => {
+      const me = herald.client.user;
+      // avatarURL, not displayAvatarURL: a bot without a picture of its own shows Herald's mark, not Discord's default.
+      return { name: me?.displayName ?? null, avatar: me?.avatarURL({ size: 128 }) ?? null };
+    },
   }),
   // The two Discord routes are reached by the browser itself (a link, then Discord's redirect), so they answer with
   // redirects to the login page, not JSON.

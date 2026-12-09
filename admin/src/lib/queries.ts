@@ -5,6 +5,7 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/svelte-query";
 import type {
 	BlockedChannelsResponse,
+	BotResponse,
 	CommandStatus,
 	DecreeDetail,
 	DecreesResponse,
@@ -78,6 +79,13 @@ export const queries = {
 		queryOptions({
 			queryKey: ["providers"],
 			queryFn: ({ signal }) => api.get<ProvidersResponse>("/api/auth/providers", { signal }),
+			staleTime: Number.POSITIVE_INFINITY,
+		}),
+	/** Herald's name and picture on Discord, for the brand. Needs no session; a new picture shows after a reload. */
+	bot: () =>
+		queryOptions({
+			queryKey: ["bot"],
+			queryFn: ({ signal }) => api.get<BotResponse>("/api/bot", { signal }),
 			staleTime: Number.POSITIVE_INFINITY,
 		}),
 	overview: () => queryOptions({ queryKey: keys.overview, queryFn: ({ signal }) => api.get<OverviewResponse>("/api/overview", { signal }) }),
