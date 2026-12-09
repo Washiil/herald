@@ -206,13 +206,15 @@ export interface StudioMessageRow {
   status: StudioMessageStatus;
   /** The model that wrote a reply; null for the monarch's messages. */
   model: string | null;
+  /** What a reply looked up while writing, as a JSON list of labels ("channels", "members 'colden'"); null if nothing. */
+  lookups: string | null;
 }
 
 export const STUDIO_MESSAGE_STATUSES = ["done", "stopped", "failed"] as const;
 export type StudioMessageStatus = (typeof STUDIO_MESSAGE_STATUSES)[number];
 
 export type StudioMessageInput = Pick<StudioMessageRow, "session_id" | "role" | "text" | "code" | "cost_usd"> &
-  Partial<Pick<StudioMessageRow, "status" | "model">>;
+  Partial<Pick<StudioMessageRow, "status" | "model">> & { lookups?: string[] };
 
 export interface UsageInput {
   /** A decree's own turns, a ctx.ai call, or the admin panel's AI features. */

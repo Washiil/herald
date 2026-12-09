@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Check from "@lucide/svelte/icons/check";
 	import GitCompare from "@lucide/svelte/icons/git-compare";
+	import Search from "@lucide/svelte/icons/search";
 	import Undo2 from "@lucide/svelte/icons/undo-2";
 	import type { StudioMessage } from "$api";
 	import Markdown from "#lib/components/markdown.svelte";
@@ -77,6 +78,9 @@
 		{/if}
 	{/if}
 
+	{#if message.lookups.length}
+		<p class="flex items-center gap-1 text-xs text-muted-foreground"><Search class="size-3" /> Looked up: {message.lookups.join(", ")}</p>
+	{/if}
 	{#if message.cost_usd || message.model}
 		<p class="text-xs text-muted-foreground">{[message.cost_usd ? usd(message.cost_usd) : null, message.model ? modelName(message.model) : null].filter(Boolean).join(" · ")}</p>
 	{/if}

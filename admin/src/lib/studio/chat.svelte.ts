@@ -24,6 +24,8 @@ export interface LiveTurn {
 	instruction: string;
 	code: string;
 	text: string;
+	/** What Claude has looked up so far, by label. */
+	lookups: string[];
 	/** Whether Herald has stored the monarch's message (it's in `messages` then). */
 	sent: boolean;
 }
@@ -56,6 +58,9 @@ export class StudioChat {
 			live.sent = true;
 		},
 		title: ({ title }) => this.hooks.named(title),
+		lookup: ({ label }, live) => {
+			live.lookups.push(label);
+		},
 		text: ({ text }, live) => {
 			live.text += text;
 		},
@@ -78,7 +83,7 @@ export class StudioChat {
 	async send(): Promise<void> {
 		const instruction = this.composer.trim();
 		if (!instruction || this.live) return;
-		const live: LiveTurn = { instruction, code: this.hooks.code(), text: "", sent: false };
+		const live: LiveTurn = { instruction, code: this.hooks.code(), text: "", lookups: [], sent: false };
 		const controller = new AbortController();
 		this.controller = controller;
 		this.live = live;
@@ -145,6 +150,6 @@ export class StudioChat {
 			return;
 		}
 		const local = { session_id: 0, at: Date.now(), code: null, cost_usd: 0, model: null, problems: [] };
-		this.messages.push({ ...local, id: localId--, role: "assistant", text: live.text.trim(), status: "stopped" });
+		this.messages.push({ ...local, id: localId--, role: "assistant", text: live.text.trim(), lookups: [...live.lookups], status: "stopped" });
 	}
 }

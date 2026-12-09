@@ -465,8 +465,8 @@ export class Store {
     return this.db.transaction(() => {
       this.run("UPDATE studio_sessions SET updated_at = ? WHERE id = ?", at, m.session_id);
       return this.one<StudioMessageRow>(
-        `INSERT INTO studio_messages (session_id, at, role, text, code, cost_usd, status, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         RETURNING *`,
+        `INSERT INTO studio_messages (session_id, at, role, text, code, cost_usd, status, model, lookups)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
         m.session_id,
         at,
         m.role,
@@ -475,6 +475,7 @@ export class Store {
         m.cost_usd,
         m.status ?? "done",
         m.model ?? null,
+        m.lookups?.length ? JSON.stringify(m.lookups) : null,
       )!;
     })();
   }

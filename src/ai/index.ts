@@ -5,7 +5,6 @@ export {
   type CreateParams,
   FALLBACK,
   type StreamOptions,
-  type StreamParams,
   type ToolRunParams,
   textOf,
 } from "./claude.ts";

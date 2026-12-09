@@ -4,7 +4,6 @@
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import { describeApiError, fence, withMonarchPrompt } from "../../agent/index.ts";
-import { textOf } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
 import type { StudioMessageInput, StudioMessageRow, StudioSessionRow } from "../../db/index.ts";
 import { truncate } from "../../util/text.ts";
@@ -12,9 +11,17 @@ import type { AdminEvent, StudioMessage, StudioTurnEvent, StudioTurnRequest } fr
 import { validateCode } from "../code.ts";
 import { codeDocs, codeScope, readReply } from "./coding.ts";
 import { meter } from "./shared.ts";
+import { LOOKUP_NOTE, lookupTools } from "./studio-tools.ts";
 
 /** Room for a long reply: a summary and a whole task's code. */
 const MAX_TOKENS = 32000;
+/** How many requests a turn may make, looking things up between them. */
+const LOOKUP_ROUNDS = 6;
+/** What a reply says at its end when it stopped early, by why: its length limit, or still looking things up when the rounds ran out. */
+const ENDED_EARLY: Partial<Record<string, string>> = {
+  max_tokens: "(The reply was cut off at its length limit.)",
+  tool_use: "(It looked things up for too long: ask again.)",
+};
 /**
  * How many earlier messages a turn is asked after at most, and how much of each one's text. Past the most, the oldest go
  * WINDOW_STEP at a time, so the start of the conversation (and with it the cached prefix) stays put for most turns.
@@ -41,6 +48,8 @@ export function studioSystemPrompt(herald: Herald): string {
 Each turn you get the monarch's request and the task's code as it is now (they may have changed it by hand since your last reply). Once the task has been started, the turn also says how it's doing, in a <data> tag of its own: its status, its last error and its latest failed runs; use them to fix what fails. When the code should change, reply with a short markdown summary of what you changed, then the complete new code in one \`\`\`js block, and nothing after it. When they only ask a question, answer it in markdown without a code block.
 
 A task started from the Studio has no channel of its own (ctx.channel is null): to post, find the channel by name or id.
+
+${LOOKUP_NOTE}
 
 ${codeDocs("task")}`;
   return withMonarchPrompt(base, herald.agent.monarchPrompt ?? "");
@@ -181,12 +190,13 @@ const text = (piece: string): StudioTurnEvent[] => (piece ? [{ type: "text", tex
 
 /** A stored message as the panel shows it: a reply's code with Herald's problems with it. */
 export function shown(m: StudioMessageRow): StudioMessage {
-  return { ...m, problems: m.role === "assistant" && m.code !== null ? validateCode(m.code) : [] };
+  const problems = m.role === "assistant" && m.code !== null ? validateCode(m.code) : [];
+  return { ...m, problems, lookups: m.lookups ? (JSON.parse(m.lookups) as string[]) : [] };
 }
 
 /**
  * One turn of a session's chat (with its task's `status`, once it has one): stores the monarch's message (with the code it
- * was sent with), streams Claude's reply
+ * was sent with), streams Claude's reply (which may look things up first, see studio-tools.ts, each lookup emitted and kept)
  * through `emit`, then stores the reply with its code and cost and emits it. A reply stopped part way (`signal`, when the
  * monarch presses Stop or leaves) is kept as far as it got, marked stopped and with no code, since its cost was spent and
  * its words were seen; a failed one is kept saying why. Its spend is recorded as source "admin" either way. A turn whose
@@ -216,23 +226,33 @@ export async function studioTurn(
     }
   };
   const choice = { model: session.model ?? undefined, effort: session.effort ?? undefined };
-  const reply = { session_id: session.id, role: "assistant" as const, model: choice.model ?? agent.claude.model };
+  const lookups: string[] = [];
+  const guild = (session.guild_id ? herald.client.guilds.cache.get(session.guild_id) : undefined) ?? herald.homeGuild();
+  const tools = lookupTools({ herald, guild }, (label) => {
+    lookups.push(label);
+    emit({ type: "lookup", label });
+  });
+  const reply = { session_id: session.id, role: "assistant" as const, model: choice.model ?? agent.claude.model, lookups };
   let stored: StudioMessageInput;
   try {
-    const response = await agent.claude.stream(
+    const { final, text } = await agent.claude.streamTools(
       {
         max_tokens: MAX_TOKENS,
-        // The instructions are the same every turn, and most of the conversation is the same next turn (see conversation()):
-        // each has a cache breakpoint, so they cost a tenth when read again.
+        max_iterations: LOOKUP_ROUNDS,
+        // And each round's own exchange, so the next round of the turn reads it from the cache too.
+        cache_control: { type: "ephemeral" },
+        tools,
+        // The tools and instructions are the same every turn, and most of the conversation is the same next turn (see
+        // conversation()): each has a cache breakpoint, so they cost a tenth when read again.
         system: [{ type: "text", text: studioSystemPrompt(herald), ...CACHED }],
         messages: conversation(history, { ...turn, untitled }),
       },
       { onText: (delta) => pass(titles.push(delta)), onUsage: spend.onUsage, signal, choice },
     );
     pass(titles.end());
-    const { summary, code } = readReply(untitled ? splitTitle(textOf(response)).rest : textOf(response));
-    const cut = response.stop_reason === "max_tokens" ? "\n\n(The reply was cut off at its length limit.)" : "";
-    stored = { ...reply, model: response.model, text: summary + cut, code, cost_usd: spend.spent().cost };
+    const { summary, code } = readReply(untitled ? splitTitle(text).rest : text);
+    const early = final.stop_reason ? ENDED_EARLY[final.stop_reason] : undefined;
+    stored = { ...reply, model: final.model, text: early ? `${summary}\n\n${early}` : summary, code, cost_usd: spend.spent().cost };
   } catch (err) {
     const stopped = signal.aborted;
     const text = stopped ? seen.trim() : `Claude couldn't answer: ${describeApiError(err)}`;

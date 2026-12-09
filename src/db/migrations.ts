@@ -188,6 +188,10 @@ const MIGRATIONS: Migration[] = [
   ALTER TABLE studio_messages ADD COLUMN status TEXT NOT NULL DEFAULT 'done';
   ALTER TABLE studio_messages ADD COLUMN model TEXT;
   `,
+  // What a Studio reply looked up while writing (channels, members by name, …), as a JSON list of short labels.
+  `
+  ALTER TABLE studio_messages ADD COLUMN lookups TEXT;
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

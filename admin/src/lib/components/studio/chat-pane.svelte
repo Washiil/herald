@@ -1,5 +1,6 @@
 <script lang="ts">
 	import MessagesSquare from "@lucide/svelte/icons/messages-square";
+	import Search from "@lucide/svelte/icons/search";
 	import { type Snippet, tick } from "svelte";
 	import type { StudioMessage } from "$api";
 	import BrandMark from "#lib/components/brand-mark.svelte";
@@ -85,6 +86,9 @@
 						<BrandMark class="size-6 rounded-md" />
 						<div class="grid min-w-0 flex-1 gap-2" role="status">
 							{#if chat.live.text}<Markdown text={chat.live.text} />{/if}
+							{#if chat.live.lookups.length}
+								<p class="flex items-center gap-1 text-xs text-muted-foreground"><Search class="size-3" /> Looked up: {chat.live.lookups.join(", ")}</p>
+							{/if}
 							<span class="flex items-center gap-2 text-xs text-muted-foreground">
 								<span class="flex gap-1" aria-hidden="true">
 									{#each [0, 150, 300] as delay (delay)}<span class="size-1.5 animate-bounce rounded-full bg-primary/60" style={`animation-delay: ${delay}ms`}></span>{/each}
