@@ -16,7 +16,8 @@
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import * as Tooltip from "#lib/components/ui/tooltip/index.js";
 	import UserCell from "#lib/components/user-cell.svelte";
-	import { change, lastDays } from "#lib/days.ts";
+	import ArrowRight from "@lucide/svelte/icons/arrow-right";
+	import { change, lastDays, shortDay } from "#lib/days.ts";
 	import { bytes, count, duration, greeting, modelName, usd } from "#lib/format.ts";
 	import { live } from "#lib/live.svelte.ts";
 	import { queries } from "#lib/queries.ts";
@@ -41,8 +42,21 @@
 	const attention = $derived((o?.failedDecrees.length ?? 0) + failing);
 	/** The busiest person's decrees, so the bars beside each are in proportion. */
 	const busiest = $derived(Math.max(1, ...(o?.activeUsers.map((u) => u.decrees) ?? [])));
+	/** The chart's 30 days in two figures: the total, and the day that cost most. */
+	const month = $derived.by(() => {
+		if (!o) return null;
+		const byDay = new Map<string, number>();
+		for (const d of o.spendByDay) byDay.set(d.day, (byDay.get(d.day) ?? 0) + d.cost);
+		const total = [...byDay.values()].reduce((a, b) => a + b, 0);
+		const [day, cost] = [...byDay].toSorted((a, b) => b[1] - a[1])[0] ?? [];
+		return { total, peak: day ? { day, cost: cost! } : null };
+	});
 	const firstName = $derived(session.user?.name.split(/[\s_.]/)[0]);
 </script>
+
+{#snippet viewAll(href: string, label: string)}
+	<a {href} class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">{label} <ArrowRight class="size-3.5" /></a>
+{/snippet}
 
 <PageHeader title={`${greeting()}${firstName ? `, ${firstName}` : ""}.`} description="Here's how Herald is doing.">
 	{#snippet actions()}
@@ -141,10 +155,17 @@
 			<Card.Header>
 				<Card.Title>Spend per day</Card.Title>
 				<Card.Description>The last 30 days, by what called Claude</Card.Description>
+				<Card.Action>{@render viewAll("/usage", "Usage")}</Card.Action>
 			</Card.Header>
-			<Card.Content>
-				{#if o}<SpendChart days={o.spendByDay} range={CHART} />{:else}<Skeleton class="h-60 w-full" />{/if}
+			<Card.Content class="flex flex-1 flex-col">
+				{#if o}<SpendChart days={o.spendByDay} range={CHART} class="min-h-60 flex-1" />{:else}<Skeleton class="h-60 w-full" />{/if}
 			</Card.Content>
+			{#if o && month}
+				<Card.Footer class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
+					<span>30 days: <span class="font-medium text-foreground tabular-nums">{usd(month.total)}</span></span>
+					{#if month.peak}<span>Busiest: <span class="font-medium text-foreground">{shortDay(month.peak.day)}</span>, {usd(month.peak.cost)}</span>{/if}
+				</Card.Footer>
+			{/if}
 		</Card.Root>
 
 		<Card.Root>
@@ -154,6 +175,7 @@
 					{#if attention}<span class={["rounded-full border px-1.5 text-xs tabular-nums", TONE_BADGE.danger]}>{attention}</span>{/if}
 				</Card.Title>
 				<Card.Description>Failures in the last 24 hours, and tasks that keep failing</Card.Description>
+				{#if attention}<Card.Action>{@render viewAll("/decrees?status=error", "All failures")}</Card.Action>{/if}
 			</Card.Header>
 			<Card.Content class="grid gap-1">
 				{#if !o}
@@ -185,7 +207,8 @@
 		<Card.Root class="lg:col-span-2">
 			<Card.Header>
 				<Card.Title>Recent decrees</Card.Title>
-				<Card.Description><a href="/decrees" class="hover:text-foreground hover:underline">See them all</a></Card.Description>
+				<Card.Description>The latest few, whoever gave them</Card.Description>
+				<Card.Action>{@render viewAll("/decrees", "All decrees")}</Card.Action>
 			</Card.Header>
 			<Card.Content class="grid gap-1">
 				{#if !o}
@@ -204,6 +227,7 @@
 			<Card.Header>
 				<Card.Title>Most active</Card.Title>
 				<Card.Description>Decrees given in the last 7 days</Card.Description>
+				<Card.Action>{@render viewAll("/users", "All users")}</Card.Action>
 			</Card.Header>
 			<Card.Content>
 				{#if !o}

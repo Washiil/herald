@@ -21,7 +21,7 @@
 			orientation="horizontal"
 			padding={{ left, bottom: 20 }}
 			series={[{ key: "cost", label: "Spend", color: config.cost.color }]}
-			props={{ xAxis: { format: (v: number) => usd(v), ticks: 4 }, bars: { radius: 3 } }}
+			props={{ xAxis: { format: (v: number) => usd(v), ticks: 4 }, bars: { radius: 3, strokeWidth: 0 } }}
 		>
 			{#snippet tooltip()}
 				<Chart.Tooltip />
