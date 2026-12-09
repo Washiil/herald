@@ -26,7 +26,10 @@ export interface Page {
 	group: Group;
 	/** Only the monarch may use it, as it makes requests Herald refuses a courtier: their panel leaves it out, and says so if they open it. */
 	monarchOnly?: true;
-	/** A count beside it in the sidebar, from the overview, when there's something to look at (e.g. tasks failing). */
+	/**
+	 * A count beside it in the sidebar, from the overview, only for something the monarch can act on (tasks failing, say).
+	 * Counts of what nobody can bring down (decrees that failed) stay on the overview instead.
+	 */
 	badge?: (overview: OverviewResponse) => { count: number; tone: Tone; title: string } | null;
 }
 
@@ -36,14 +39,7 @@ export const PAGES: Page[] = [
 	{ href: "/logs", title: "Logs", description: "Herald's log, live.", icon: Activity, group: "Monitor" },
 	{ href: "/users", title: "Users", description: "Everyone who has written to Herald, and the court.", icon: Users, group: "People" },
 	{ href: "/inbox", title: "Inbox", description: "Every DM and mention Herald got, and what it made of each.", icon: Inbox, group: "People" },
-	{
-		href: "/decrees",
-		title: "Decrees",
-		description: "Every command Herald carried out, newest first.",
-		icon: Gavel,
-		group: "Automation",
-		badge: (o) => (o.decrees.lastDay.failed ? { count: o.decrees.lastDay.failed, tone: "danger", title: "failed in the last 24 hours" } : null),
-	},
+	{ href: "/decrees", title: "Decrees", description: "Every command Herald carried out, newest first.", icon: Gavel, group: "Automation" },
 	{
 		href: "/tasks",
 		title: "Tasks",
@@ -51,9 +47,9 @@ export const PAGES: Page[] = [
 		icon: ListChecks,
 		group: "Automation",
 		badge: (o) => {
-			if (o.failingTasks.length) return { count: o.failingTasks.length, tone: "danger", title: "failing" };
-			if (o.dormantTasks) return { count: o.dormantTasks, tone: "warning", title: "dormant (active but not running)" };
-			return o.activeTasks ? { count: o.activeTasks, tone: "neutral", title: "running" } : null;
+			if (o.failingTasks.length) return { count: o.failingTasks.length, tone: "danger", title: "failing: fix, restart or cancel them" };
+			if (o.dormantTasks) return { count: o.dormantTasks, tone: "warning", title: "dormant: active but not running" };
+			return null;
 		},
 	},
 	{ href: "/orders", title: "Orders", description: "Saved commands anyone in the court can cast by name.", icon: ScrollText, group: "Automation" },
