@@ -5,7 +5,7 @@
 import type { Database } from "bun:sqlite";
 import type { CommandRow, CommandStatus, InboundRow, OutboundDmRow, TaskRow, UsageTotals } from "../db/index.ts";
 import { startOfDay } from "../util/time.ts";
-import type { DayDecrees, DaySpend, ModelSpend, UserSpend } from "./api.ts";
+import type { DayDecrees, DaySpend, HistoryCounts, ModelSpend, UserSpend } from "./api.ts";
 
 /** A time range in ms: from inclusive, to exclusive. */
 export interface Range {
@@ -144,6 +144,23 @@ export function decreesOf(db: Database, monarchId: string, userId: string, limit
       `SELECT * FROM commands WHERE ${belongsTo("user_id")} AND ($before IS NULL OR at < $before) ORDER BY at DESC, id DESC LIMIT $limit`,
     )
     .all({ $monarch: monarchId, $user: userId, $limit: limit, $before: before ?? null }) as CommandRow[];
+}
+
+/** How much of each kind a user's whole history holds (what loading every stretch of it would show). */
+export function historyCounts(db: Database, monarchId: string, userId: string): HistoryCounts {
+  return db
+    .query(
+      `WITH theirs AS (SELECT id, status FROM commands WHERE ${belongsTo("user_id")}),
+            told AS (SELECT command_id FROM inbound_messages WHERE user_id = $user AND command_id IS NOT NULL)
+       SELECT (SELECT COUNT(*) FROM inbound_messages WHERE user_id = $user)
+                + (SELECT COUNT(*) FROM theirs WHERE id NOT IN told)
+                + (SELECT COUNT(*) FROM outbound_dms WHERE user_id = $user) AS "all",
+              (SELECT COUNT(*) FROM theirs) AS decrees,
+              (SELECT COUNT(*) FROM theirs WHERE status = 'error') AS failed,
+              (SELECT COUNT(*) FROM inbound_messages WHERE user_id = $user AND handled_as = 'builtin') AS builtin,
+              (SELECT COUNT(*) FROM outbound_dms WHERE user_id = $user) AS dms`,
+    )
+    .get({ $monarch: monarchId, $user: userId }) as HistoryCounts;
 }
 
 /** A user's messages to Herald, newest first, from before `before` (ms) if given. */

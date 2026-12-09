@@ -215,8 +215,21 @@ export interface UserHistory {
   older: number | null;
 }
 
+/** How many items of each kind a user's whole history holds: the conversation's filters, counted over all of it. */
+export interface HistoryCounts {
+  /** Their messages, their decrees not given by a logged message, and Herald's DMs to them. */
+  all: number;
+  decrees: number;
+  failed: number;
+  /** Messages answered by a built-in command. */
+  builtin: number;
+  /** DMs Herald sent them. */
+  dms: number;
+}
+
 /** GET /api/users/:id: who they are, and their latest history. */
 export interface UserDetail extends UserSummary, UserHistory {
+  historyCounts: HistoryCounts;
   tasks: TaskSummary[];
   orders: OrderSummary[];
   /** The last 30 days. */

@@ -100,7 +100,7 @@
 			<Tabs.Trigger value="orders">Orders <span class="text-muted-foreground tabular-nums">{u.orders.length}</span></Tabs.Trigger>
 			<Tabs.Trigger value="spend">Spend</Tabs.Trigger>
 		</Tabs.List>
-		<Tabs.Content value="timeline" class="min-w-0 pt-4">{#if history}<TimelineList {history} more={next !== null} loading={loadingOlder} onolder={loadOlder} />{/if}</Tabs.Content>
+		<Tabs.Content value="timeline" class="min-w-0 pt-4">{#if history}<TimelineList {history} counts={u.historyCounts} more={next !== null} loading={loadingOlder} onolder={loadOlder} />{/if}</Tabs.Content>
 		<Tabs.Content value="tasks" class="pt-4">
 			<DataTable label="their tasks" data={u.tasks} columns={taskColumns({ owner: false, rows: u.tasks })} href={(t) => `/tasks/${t.id}`} empty="No tasks.">
 				{#snippet card(task)}<TaskRow {task} owner={false} />{/snippet}

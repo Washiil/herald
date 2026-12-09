@@ -2,7 +2,7 @@
 	import ArrowUp from "@lucide/svelte/icons/arrow-up";
 	import Search from "@lucide/svelte/icons/search";
 	import { SvelteSet } from "svelte/reactivity";
-	import type { DecreeSummary } from "$api";
+	import type { DecreeSummary, HistoryCounts } from "$api";
 	import { lookOf } from "#lib/badges.ts";
 	import BrandMark from "#lib/components/brand-mark.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
@@ -21,10 +21,14 @@
 	 */
 	let {
 		history,
+		counts,
 		more = false,
 		loading = false,
 		onolder,
-	}: { history: History; more?: boolean; loading?: boolean; onolder?: () => void } = $props();
+	}: { history: History; counts?: HistoryCounts; more?: boolean; loading?: boolean; onolder?: () => void } = $props();
+
+	/** How far back the loaded history reaches, mid-sentence: "yesterday", "Monday, Dec 7". */
+	const since = (at: number) => dayHeading(dayKey(at)).replace(/^(Today|Yesterday)$/, (word) => word.toLowerCase());
 
 	/** Past a screen or two of scrolling, a way back up. */
 	let scrolled = $state(0);
@@ -50,9 +54,15 @@
 		return items.filter((item) => FILTERS[filter].keep(item) && matches(item));
 	});
 	const days = $derived(byDay(shown, (item) => item.at));
+	/** How many each filter finds: over their whole history when Herald said, else over what's loaded. */
+	const total = (f: Filter) => counts?.[f] ?? items.filter(FILTERS[f].keep).length;
+	/** Filters that would find nothing are left out (but never "All", nor the one chosen). */
 	const options = $derived(
-		(Object.keys(FILTERS) as Filter[]).map((value) => ({ value, label: FILTERS[value].label, count: items.filter(FILTERS[value].keep).length })),
+		(Object.keys(FILTERS) as Filter[])
+			.map((value) => ({ value, label: FILTERS[value].label, count: total(value) }))
+			.filter((o) => o.value === "all" || o.value === filter || o.count > 0),
 	);
+	const kept = $derived(items.filter(FILTERS[filter].keep).length);
 
 	/** Text past either of these is clamped until opened. */
 	const LONG_CHARS = 280;
@@ -150,7 +160,9 @@
 
 	<div class="flex flex-col items-center gap-2 border-t pt-4 text-xs text-muted-foreground">
 		{#if more}
-			<span>Showing back to {items.length ? dayHeading(dayKey(items.at(-1)!.at)).toLowerCase() : "now"}; the filters count what's shown.</span>
+			<span>
+				{kept} of {total(filter)} shown, back to {items.length ? since(items.at(-1)!.at) : "now"}.
+			</span>
 			<Button variant="outline" size="sm" disabled={loading} onclick={() => onolder?.()}>{loading ? "Loading…" : "Load older"}</Button>
 		{:else if items.length}
 			<span>That's everything since they first wrote to Herald.</span>

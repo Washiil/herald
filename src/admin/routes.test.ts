@@ -267,6 +267,8 @@ test("a user's history pages back in time, every list reaching as far as the oth
   const detail = await get<UserDetail>(`/api/users/${COURTIER}`);
   expect(detail.older).toBeNull(); // all of it fits on the first page
   expect(detail.failedDecrees).toBe(0);
+  // One message, which gave their one decree: one item in all.
+  expect(detail.historyCounts).toEqual({ all: 1, decrees: 1, failed: 0, builtin: 0, dms: 0 });
   const older = await get<UserHistory>(`/api/users/${COURTIER}/history?before=${Date.now() + 1000}`);
   expect([older.messages.length, older.recentDecrees.map((d) => d.id), older.older]).toEqual([1, [ids.courtierDecree], null]);
   expect((await get<UserHistory>(`/api/users/${COURTIER}/history?before=1`)).messages).toEqual([]);
