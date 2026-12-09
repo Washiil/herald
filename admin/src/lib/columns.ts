@@ -73,7 +73,8 @@ export function taskColumns({ actions, owner = true, rows }: TaskColumnOptions =
 			cell: ({ row }) =>
 				renderComponent(Truncated, {
 					text: `${row.original.failures ? `${row.original.failures}× in a row: ` : ""}${row.original.last_error ?? ""}`,
-					tone: "error",
+					// Red only for a live task's: an ended one's last error is history (its badge says how it ended).
+					tone: row.original.status === "active" ? "error" : undefined,
 					expand: false,
 				}),
 			meta: { minor: true },

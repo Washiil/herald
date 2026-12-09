@@ -1,12 +1,15 @@
 /** How the live feed reads each kind of event: a line of text and, where there's an id, a page to open. */
 import type { AdminEvent } from "$api";
+import { BADGES } from "./badges.ts";
 import { modelName, usd } from "./format.ts";
 import { isSource, SOURCES } from "./sources.ts";
+import type { Tone } from "./tones.ts";
 
 export interface FeedLine {
 	text: string;
 	href?: string;
-	tone?: "ok" | "error";
+	/** Its text's colour, if it has one: how it went, or the colour of the task state it names. */
+	tone?: Tone;
 	/** A dot's colour beside the line (spend, in its source's chart colour). */
 	dot?: string;
 }
@@ -29,7 +32,7 @@ const DESCRIBE: { [K in AdminEvent["type"]]: Describe<K> } = {
 	"command.end": (c) => ({
 		text: `Decree #${c.id} ${c.ok ? "succeeded" : "failed"} in ${(c.ms / 1000).toFixed(1)}s${c.ok ? "" : `: ${c.outcome.slice(0, 80)}`}`,
 		href: `/decrees/${c.id}`,
-		tone: c.ok ? "ok" : "error",
+		tone: c.ok ? "success" : "danger",
 	}),
 	usage: (u) => ({
 		text: `${isSource(u.source) ? SOURCES[u.source].noun : u.source} spent ${usd(u.costUsd)} on ${modelName(u.model)}`,
@@ -39,14 +42,14 @@ const DESCRIBE: { [K in AdminEvent["type"]]: Describe<K> } = {
 	"task.run": (r) => ({
 		text: `Task ${r.id} ran in ${Math.round(r.ms)}ms${r.ok ? "" : `: ${r.error}`}`,
 		href: `/tasks/${r.id}`,
-		tone: r.ok ? undefined : "error",
+		tone: r.ok ? undefined : "danger",
 	}),
 	"task.status": (s) => ({
 		text: `Task ${s.id} is ${s.status}${s.error ? `: ${s.error.slice(0, 80)}` : ""}`,
 		href: `/tasks/${s.id}`,
-		tone: s.status === "error" ? "error" : undefined,
+		tone: BADGES.task[s.status].tone,
 	}),
-	log: (l) => ({ text: `${l.level}: ${l.text.slice(0, 120)}`, href: "/logs", tone: l.level === "error" ? "error" : undefined }),
+	log: (l) => ({ text: `${l.level}: ${l.text.slice(0, 120)}`, href: "/logs", tone: l.level === "error" ? "danger" : undefined }),
 };
 
 /** How the feed reads `event`, naming people with `nameOf` (the panel's own names for them) where it can. */

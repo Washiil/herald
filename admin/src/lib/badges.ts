@@ -10,18 +10,21 @@ type Look = { tone: Tone; label: string; icon?: Component };
 export const BADGES = {
 	task: {
 		active: { tone: "success", label: "Active" },
-		done: { tone: "neutral", label: "Done" },
-		cancelled: { tone: "muted", label: "Cancelled" },
-		error: { tone: "danger", label: "Error" },
+		done: { tone: "info", label: "Done" },
+		cancelled: { tone: "neutral", label: "Cancelled" },
+		error: { tone: "halted", label: "Error" },
 	} satisfies Record<TaskStatus, Look>,
-	/** A task as it is now: an active one running, failing or dormant (not running, e.g. in safe mode), else how it ended. */
+	/**
+	 * A task as it is now: an active one running, failing or dormant (not running, e.g. in safe mode), else how it ended.
+	 * Each state its own colour, here and wherever a task's state shows (and `task` above matches it).
+	 */
 	taskState: {
 		running: { tone: "success", label: "Running" },
 		failing: { tone: "danger", label: "Failing" },
 		dormant: { tone: "warning", label: "Dormant" },
-		done: { tone: "neutral", label: "Done" },
-		cancelled: { tone: "muted", label: "Cancelled" },
-		error: { tone: "danger", label: "Error" },
+		done: { tone: "info", label: "Done" },
+		cancelled: { tone: "neutral", label: "Cancelled" },
+		error: { tone: "halted", label: "Error" },
 	} satisfies Record<TaskState, Look>,
 	decree: {
 		running: { tone: "neutral", label: "Running" },

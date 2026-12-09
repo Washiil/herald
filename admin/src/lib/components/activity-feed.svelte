@@ -5,6 +5,7 @@
 	import { ScrollArea } from "#lib/components/ui/scroll-area/index.js";
 	import { clock } from "#lib/format.ts";
 	import { live } from "#lib/live.svelte.ts";
+	import { TONE_TEXT } from "#lib/tones.ts";
 
 	/** Newest first. */
 	const events = $derived(live.activity.toReversed());
@@ -21,7 +22,7 @@
 				<li class="flex items-center gap-2">
 					<time class="shrink-0 text-xs text-muted-foreground tabular-nums" datetime={new Date(event.at).toISOString()}>{clock(event.at)}</time>
 					<span class="size-1.5 shrink-0 rounded-full" style:background-color={line.dot ?? "transparent"} aria-hidden="true"></span>
-					<a href={line.href} class={["truncate hover:underline", line.tone === "error" && "text-destructive", line.tone === "ok" && "text-success"]}>
+					<a href={line.href} class={["truncate hover:underline", line.tone && TONE_TEXT[line.tone]]}>
 						{line.text}
 					</a>
 				</li>

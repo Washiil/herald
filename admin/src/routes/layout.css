@@ -29,9 +29,12 @@
 	--accent: rgb(0 0 0 / 0.045);
 	--accent-foreground: #18191b;
 	--brand: #e5484d;
-	--destructive: #ce2c31;
-	--success: #218358;
-	--warning: #ab6400;
+	--destructive: #c0262b;
+	--success: #1a7a4d;
+	--warning: #955800;
+	/* Two status colours and nothing else: info (a task done as it meant to) and halted (one switched off after failing). */
+	--info: #0b67b8;
+	--halted: #b03f00;
 	--border: rgb(0 0 0 / 0.08);
 	--input: rgb(0 0 0 / 0.12);
 	--ring: #9a9ea6;
@@ -72,6 +75,8 @@
 	--destructive: #e5484d;
 	--success: #4cc38a;
 	--warning: #e2a336;
+	--info: #3e9ef5;
+	--halted: #f76b15;
 	--border: rgb(255 255 255 / 0.08);
 	--input: rgb(255 255 255 / 0.11);
 	--ring: #5d6169;
@@ -117,6 +122,8 @@
 	--color-destructive: var(--destructive);
 	--color-success: var(--success);
 	--color-warning: var(--warning);
+	--color-info: var(--info);
+	--color-halted: var(--halted);
 	--color-brand: var(--brand);
 	--color-faint: var(--faint);
 	--color-accent-foreground: var(--accent-foreground);
