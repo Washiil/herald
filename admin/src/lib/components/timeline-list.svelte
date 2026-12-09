@@ -3,15 +3,14 @@
 	import Search from "@lucide/svelte/icons/search";
 	import { SvelteSet } from "svelte/reactivity";
 	import type { DecreeSummary, HistoryCounts } from "$api";
-	import { lookOf } from "#lib/badges.ts";
 	import BrandMark from "#lib/components/brand-mark.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
+	import StatusDot from "#lib/components/status-dot.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { byDay, dayHeading, dayKey } from "#lib/days.ts";
 	import { clock, count, usd } from "#lib/format.ts";
-	import { TONE_DOT } from "#lib/tones.ts";
 	import { type History, itemKey, type TimelineItem, timeline } from "#lib/timeline.ts";
 
 	/**
@@ -81,15 +80,13 @@
 {/snippet}
 
 {#snippet outcome(decree: DecreeSummary)}
-	{@const look = lookOf({ kind: "decree", status: decree.status })}
 	<a
 		href={`/decrees/${decree.id}`}
 		class="group grid gap-1 rounded-lg border px-3 py-2 text-xs transition-colors hover:bg-accent/50"
 	>
 		<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-			<span class={["size-1.5 rounded-full", TONE_DOT[look.tone]]}></span>
 			<span class="font-medium">Decree <span class="font-mono">#{decree.id}</span></span>
-			<StatusBadge kind="decree" status={decree.status} />
+			<StatusDot kind="decree" status={decree.status} />
 			<span class="ml-auto text-muted-foreground tabular-nums">{usd(decree.cost)}</span>
 		</span>
 		{#if decree.outcome}

@@ -43,7 +43,8 @@
 			props={{
 				yAxis: { format: (v: number) => usd(v), ticks: 4 },
 				xAxis: { format: (d: string) => shortDay(d), ticks: range.filter((_, i) => (range.length - 1 - i) % every === 0), tickMarks: false, tickOcclusion: { padding: 6 } },
-				bars: { radius: 2, strokeWidth: 0 },
+				// A hairline of the card's colour between stacked sources, so neighbouring greys read apart.
+				bars: { radius: 2, strokeWidth: 1, stroke: "var(--card)" },
 			}}
 		>
 			{#snippet tooltip()}

@@ -5,6 +5,7 @@ import EntityLink from "./components/entity-link.svelte";
 import RelativeTime from "./components/relative-time.svelte";
 import SortHeader from "./components/sort-header.svelte";
 import StatusBadge from "./components/status-badge.svelte";
+import StatusDot from "./components/status-dot.svelte";
 import Truncated from "./components/truncated.svelte";
 import UserCell from "./components/user-cell.svelte";
 import { renderComponent } from "./components/ui/data-table/index.js";
@@ -32,7 +33,7 @@ export const decreeColumns: AnyColumn<DecreeSummary>[] = [
 	{ ...when<DecreeSummary>("at", "When", true), meta: { minor: true } },
 	{ id: "by", accessorFn: (d) => d.by.name ?? d.by.id, header: sortable("Given by"), cell: ({ row }) => renderComponent(UserCell, row.original.by), meta: { minor: true } },
 	{ accessorKey: "text", header: "Decree text", cell: ({ row }) => renderComponent(Truncated, { text: row.original.text, max: 90, expand: false }) },
-	{ accessorKey: "status", header: sortable("Status"), cell: ({ row }) => renderComponent(StatusBadge, { kind: "decree", status: row.original.status }) },
+	{ accessorKey: "status", header: sortable("Status"), cell: ({ row }) => renderComponent(StatusDot, { kind: "decree", status: row.original.status }) },
 	{ accessorKey: "cost", header: sortable("Cost"), cell: ({ row }) => usd(row.original.cost), meta: { numeric: true, minor: true } },
 ];
 
@@ -50,7 +51,12 @@ export function taskColumns({ actions, owner = true, rows }: TaskColumnOptions =
 	const errors = !rows || rows.some((t) => t.last_error);
 	const columns: (AnyColumn<TaskSummary> | false)[] = [
 		{ accessorKey: "id", header: sortable("Task"), cell: ({ row }) => renderComponent(EntityLink, { kind: "task", id: row.original.id }) },
-		{ accessorKey: "description", header: "Description", cell: ({ row }) => renderComponent(Truncated, { text: row.original.description, expand: false }) },
+		{
+			accessorKey: "description",
+			header: "Description",
+			// Narrower while a last error shares the row, so the table fits the page.
+			cell: ({ row }) => renderComponent(Truncated, { text: row.original.description, expand: false, width: errors ? "max-w-[50vw] md:max-w-xs xl:max-w-sm" : undefined }),
+		},
 		owner && {
 			id: "owner",
 			accessorFn: (t) => t.owner.name ?? t.owner.id,
@@ -76,6 +82,7 @@ export function taskColumns({ actions, owner = true, rows }: TaskColumnOptions =
 					// Red only for a live task's: an ended one's last error is history (its badge says how it ended).
 					tone: row.original.status === "active" ? "error" : undefined,
 					expand: false,
+					width: "max-w-[40vw] md:max-w-48 xl:max-w-60",
 				}),
 			meta: { minor: true },
 		},

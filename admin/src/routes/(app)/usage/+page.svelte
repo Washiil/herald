@@ -110,7 +110,8 @@
 		<div class="p-4">{#if u}<SpendChart days={u.byDay} range={daysIn(u.from, u.to)} />{:else}<Skeleton class="h-60 w-full" />{/if}</div>
 	</Panel>
 
-	<div class="grid gap-3 lg:grid-cols-2">
+	<!-- Each as tall as its own content: a long list of people doesn't stretch the models beside it. -->
+	<div class="grid gap-3 lg:grid-cols-2 lg:items-start">
 		<Panel title="By model">
 			{#if u}<div class="p-4"><SpendBars label="Spend by model" rows={u.byModel.map((m) => ({ label: modelName(m.model), cost: m.cost }))} /></div>{/if}
 			<DataTable label="spend by model" data={u?.byModel} columns={modelColumns} sorting={[{ id: "cost", desc: true }]} flush />

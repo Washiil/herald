@@ -11,7 +11,7 @@
 	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
-	import StatusBadge from "#lib/components/status-badge.svelte";
+	import StatusDot from "#lib/components/status-dot.svelte";
 	import TriagePanel from "#lib/components/triage-panel.svelte";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
@@ -36,7 +36,7 @@
 	<Skeleton class="h-64 w-full" />
 {:else}
 	<PageHeader title={`Decree #${d.id}`} description={null}>
-		{#snippet meta()}<StatusBadge kind="decree" status={d.status} />{/snippet}
+		{#snippet meta()}<StatusDot kind="decree" status={d.status} class="text-sm" />{/snippet}
 	</PageHeader>
 
 	<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">

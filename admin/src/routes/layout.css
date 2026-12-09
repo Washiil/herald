@@ -38,12 +38,16 @@
 	--border: rgb(0 0 0 / 0.08);
 	--input: rgb(0 0 0 / 0.12);
 	--ring: #9a9ea6;
-	/* Charts: greys from strong to faint, each at least 3:1 on a card; a series that should stand out uses --brand. */
+	/*
+	 * Charts: greys from strong to faint, far enough apart that series side by side or stacked read apart (the faintest
+	 * light-mode step trades some contrast on white for that; stacked bars also get a gap); a series that should stand
+	 * out uses --brand.
+	 */
 	--chart-1: #1f2023;
-	--chart-2: #3a3c41;
-	--chart-3: #55585e;
-	--chart-4: #6e7279;
-	--chart-5: #878b92;
+	--chart-2: #45484e;
+	--chart-3: #6b6f76;
+	--chart-4: #8a8e95;
+	--chart-5: #a9adb4;
 	--radius: 0.5rem;
 	--sidebar: #fafafa;
 	--sidebar-foreground: #18191b;

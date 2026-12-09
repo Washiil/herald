@@ -74,11 +74,11 @@
 <div class="overflow-hidden rounded-lg border bg-card">
 	<ol bind:this={list} {onscroll} class="h-[calc(100svh-17rem)] min-h-64 overflow-auto p-3 font-mono text-xs" aria-label="Log lines" aria-live="off">
 		{#each lines as line (line.seq)}
-			<li class={["whitespace-pre-wrap break-all", TONE[line.data.level]]}>
+			<!-- Time, level, then the message in a column of its own: a long line wraps under its message, not under the time. -->
+			<li class={["grid grid-cols-[auto_2.75rem_minmax(0,1fr)] gap-x-2", TONE[line.data.level]]}>
 				<time class="text-faint">{clock(line.data.at)}</time>
-				<span class="mx-1 inline-block w-10 text-muted-foreground">{line.data.level}</span>
-				{#if line.data.scope}<span class="text-muted-foreground">[{line.data.scope}]</span>{/if}
-				{line.data.text}
+				<span class="text-muted-foreground">{line.data.level}</span>
+				<span class="whitespace-pre-wrap break-all">{#if line.data.scope}<span class="text-muted-foreground">[{line.data.scope}]</span>{" "}{/if}{line.data.text}</span>
 			</li>
 		{:else}
 			<li class="text-muted-foreground">{earlier.isPending ? "Loading…" : "No log lines at these levels."}</li>

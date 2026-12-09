@@ -10,7 +10,7 @@
 	import PageHeader from "#lib/components/page-header.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
-	import StatusBadge from "#lib/components/status-badge.svelte";
+	import StatusDot from "#lib/components/status-dot.svelte";
 	import { usd } from "#lib/format.ts";
 	import { queries } from "#lib/queries.ts";
 
@@ -52,7 +52,7 @@
 			<div class="grid min-w-0 gap-1">
 				<span class="line-clamp-2 text-sm wrap-anywhere">{d.text}</span>
 				<span class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-					<StatusBadge kind="decree" status={d.status} />
+					<StatusDot kind="decree" status={d.status} />
 					<span class="font-mono">#{d.id}</span>
 					<span>· {d.by.name ?? d.by.id}</span>
 					<span>· <RelativeTime at={d.at} precise /></span>
