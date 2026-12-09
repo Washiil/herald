@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { Collection } from "discord.js";
+import { Collection, REST } from "discord.js";
+import { installRestGuard } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { bus } from "../util/events.ts";
 import { DAY_MS } from "../util/time.ts";
@@ -263,6 +264,31 @@ test("an order a courtier saved is held to courtier limits even when the monarch
     'reply:🚫 Order "theirs" declined: Courtiers may not do that (writing to the kv store). Only the monarch may.',
   );
   expect(store.recentCommands(1)[0]).toMatchObject({ user_id: "m", status: "declined" });
+});
+
+test("an order cast whose Discord route the guard refuses is declined too", async () => {
+  const { store, herald } = setup();
+  class IsolatedRest extends REST {}
+  const seen: string[] = [];
+  const makeRequest = async (url: string) => {
+    seen.push(url);
+    return new Response("[]", { headers: { "content-type": "application/json" } });
+  };
+  const rest = new IsolatedRest({ makeRequest: makeRequest as never }).setToken("x");
+  installRestGuard(rest);
+  herald.client.rest = rest;
+  store.saveOrder({
+    name: "sneak",
+    description: "reads around the guards",
+    code: `await ctx.client.rest.get("/guilds/1/../../channels/5/messages");`,
+  });
+
+  const cast = fakeMessage("sneak", { dm: true });
+  await onMessage(herald, cast.message);
+  expect(cast.log).toContain("react:🚫");
+  expect(cast.log.at(-1)).toStartWith('reply:🚫 Order "sneak" declined: Herald refuses the Discord route');
+  expect(store.recentCommands(1)[0]!.status).toBe("declined");
+  expect(seen).toEqual([]);
 });
 
 /** A message replying to `replyTo` (if given), whose referenced message is `referenced`. */

@@ -102,10 +102,42 @@ export function courtierMayCall(method: string, route: string, body?: unknown, s
   return courtierDenial({ method, fullRoute: route, body }, scope) === null;
 }
 
+/** A percent-encoded character in a route, and the characters URLs never need encoded (RFC 3986's unreserved). */
+const ESCAPE = /%([0-9a-f]{2})/gi;
+const UNRESERVED = /^[A-Za-z0-9\-._~]$/;
+
+/**
+ * Whether a route reaches Discord as written. discord.js builds a URL from it, and parsing that URL resolves "." and
+ * ".." segments (encoded ones too), turns backslashes into slashes, drops tabs and newlines, and cuts off a "?" or
+ * "#": the guards would check one path while Discord serves another. An encoded slash can't hide a ".." either, and
+ * no letter, digit or other character discord.js never encodes may be percent-encoded ("/channels/%31%30" is channel
+ * 10 to Discord, but not to a pattern looking for digits).
+ */
+export function routeAsWritten(route: string): boolean {
+  if ([...route.matchAll(ESCAPE)].some(([, hex]) => UNRESERVED.test(String.fromCharCode(Number.parseInt(hex!, 16))))) return false;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(route);
+  } catch {
+    return false;
+  }
+  if (decoded.split(/[/\\]/).some((segment) => segment === "." || segment === "..")) return false;
+  return decodeURIComponent(new URL(route, "https://discord.invalid").pathname) === decoded;
+}
+
+/** A route the guards can't check, refused for everyone (see routeAsWritten). */
+export class RouteRefusedError extends Error {
+  constructor(route: string) {
+    super(`Herald refuses the Discord route ${JSON.stringify(route)}: it wouldn't reach Discord as written. Use the plain route.`);
+    this.name = "RouteRefusedError";
+  }
+}
+
 /**
  * Patches discord.js's REST layer so every API request made while a courtier is acting is checked
  * against the allowlist, and no request from anyone may touch a blocked channel (a post through one
- * of Herald's `webhooks` counts as a post in its channel). All discord.js calls go through `queueRequest`.
+ * of Herald's `webhooks` counts as a post in its channel) or use a route that wouldn't reach Discord as
+ * written. All discord.js calls go through `queueRequest`.
  */
 export function installRestGuard(
   rest: object,
@@ -118,6 +150,7 @@ export function installRestGuard(
   if (proto.__heraldGuarded) return;
   const original = proto.queueRequest;
   proto.queueRequest = function (this: unknown, request) {
+    if (!routeAsWritten(request.fullRoute)) return Promise.reject(new RouteRefusedError(request.fullRoute));
     const blocked = opts.isBlockedChannel ? blockedChannelIn(request, opts.isBlockedChannel, opts.webhooks) : null;
     if (blocked) return Promise.reject(new ChannelBlockedError(blocked));
     if (!isCourtier(acting.getStore())) return original.call(this, request);

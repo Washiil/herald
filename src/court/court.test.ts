@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { Client, Collection, MessageCollector, REST, Webhook } from "discord.js";
+import { Client, Collection, MessageCollector, REST, Routes, Webhook } from "discord.js";
 import { openDb } from "../db/index.ts";
 import { Personas } from "../discord/personas.ts";
 import {
@@ -19,11 +19,66 @@ import {
   installRestGuard,
   orderRunner,
   type Requester,
+  RouteRefusedError,
+  routeAsWritten,
   taskPermission,
 } from "./index.ts";
 
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
+
+test("a route that wouldn't reach Discord as written is refused for everyone", async () => {
+  // What discord.js really encodes: emoji, @me and @original, a custom emoji's colon, keycaps' # and *, a percent sign.
+  for (const route of [
+    "/channels/1/messages",
+    "/channels/1/messages/2/reactions/%F0%9F%94%94/@me",
+    "/guilds/1/members/%40me",
+    Routes.webhookMessage("555", "itok", "@original"),
+    "/channels/1/messages/2/reactions/bell%3A123/@me",
+    "/channels/1/messages/2/reactions/%23%EF%B8%8F%E2%83%A3/@me",
+    "/channels/1/messages/2/reactions/%2A%EF%B8%8F%E2%83%A3/@me",
+    "/channels/1/messages/2/reactions/%25/@me",
+  ]) {
+    expect([route, routeAsWritten(route)]).toEqual([route, true]);
+  }
+  for (const route of [
+    "/channels/1/x/../webhooks",
+    "/guilds/1/../../channels/5/messages",
+    "/channels/1/x/%2e%2e/webhooks",
+    "/channels/1/x/%2E%2e%2Fwebhooks",
+    "/channels/1/./webhooks",
+    "/channels/1/x\\..\\webhooks",
+    "/channels/1/web\nhooks",
+    "/channels/1/webhooks?x",
+    "/channels/1/webhooks#x",
+    "/channels/1/%zz",
+    // Letters, digits and the like are never encoded by discord.js: encoded, they'd hide an id from the guards.
+    "/channels/%31%30/messages",
+    "/channels/%31/webhooks",
+    "/webhooks/%37%37/tok",
+    "/channels/1/messages/%32",
+    "/channels/1/%77ebhooks",
+  ]) {
+    expect([route, routeAsWritten(route)]).toEqual([route, false]);
+  }
+
+  // On discord.js's real request path: the network never sees them.
+  class IsolatedRest extends REST {}
+  const seen: string[] = [];
+  const makeRequest = async (url: string) => {
+    seen.push(new URL(url).pathname);
+    return new Response("[]", { headers: { "content-type": "application/json" } });
+  };
+  const rest = new IsolatedRest({ makeRequest: makeRequest as never }).setToken("x");
+  installRestGuard(rest, { isBlockedChannel: (id) => id === "5" });
+  const get = (route: string) => rest.get(route as never);
+  await expect(acting.run(COURTIER, () => get("/channels/1/x/../webhooks"))).rejects.toBeInstanceOf(RouteRefusedError);
+  await expect(acting.run(MONARCH, () => get("/guilds/1/../../channels/5/messages"))).rejects.toBeInstanceOf(RouteRefusedError);
+  await expect(get("/channels/1/x/%2e%2e/webhooks")).rejects.toBeInstanceOf(RouteRefusedError);
+  await expect(get("/channels/%35/messages")).rejects.toBeInstanceOf(RouteRefusedError); // blocked channel 5, encoded
+  expect(await get("/channels/1/messages")).toEqual([]);
+  expect(seen).toEqual(["/api/v10/channels/1/messages"]);
+});
 
 test("courtier allowlist: read, post, react; nothing destructive", () => {
   const allowed: [string, string][] = [

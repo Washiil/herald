@@ -1,7 +1,15 @@
 import type { Message, MessageReaction } from "discord.js";
 import * as discord from "discord.js";
 import { describeContext, recordCode, runAgent } from "../agent/index.ts";
-import { acting, ChannelBlockedError, CodeBlockedError, CourtierForbiddenError, orderRunner, type Requester } from "../court/index.ts";
+import {
+  acting,
+  ChannelBlockedError,
+  CodeBlockedError,
+  CourtierForbiddenError,
+  orderRunner,
+  type Requester,
+  RouteRefusedError,
+} from "../court/index.ts";
 import type { OrderRow } from "../db/index.ts";
 import { collectAttachments } from "../discord/attachments.ts";
 import { ORDER_TIMEOUT_MS } from "../orders/index.ts";
@@ -19,7 +27,7 @@ import { privateReport } from "./reports.ts";
 /** The reaction a decree's message gets while it runs, then for how it ended. */
 const REACT: Record<"pending" | EndStatus, string> = { pending: "⏳", ...END_ICON };
 /** What Herald's guards throw: an order stopped by one was declined by rule rather than failed. */
-const DECLINING_ERRORS = new Set([CourtierForbiddenError, ChannelBlockedError, CodeBlockedError].map((e) => e.name));
+const DECLINING_ERRORS = new Set([CourtierForbiddenError, ChannelBlockedError, CodeBlockedError, RouteRefusedError].map((e) => e.name));
 
 /** Told the id of a decree's or order cast's command row as soon as it exists, before any slow work. */
 export type OnCommand = (commandId: number) => void;
@@ -141,7 +149,7 @@ export function handleDecree(
 /**
  * Casting a saved order, as work: its code recorded and its use counted, then run directly, with no Claude call to plan
  * it (ctx.ai calls inside it still cost), with the ctx `ctxFor` builds and within ORDER_TIMEOUT_MS. A cast one of Herald's
- * guards stopped (courtier limits, a blocked channel or blocked code) is declined. `ran` gets the run.
+ * guards stopped (courtier limits, a blocked channel, blocked code or a refused route) is declined. `ran` gets the run.
  */
 export function orderWork(
   herald: Herald,
