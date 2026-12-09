@@ -68,13 +68,13 @@
 				<LiveDot />
 			</div>
 		</header>
-		<main class="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
+		<div class="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
 			{#if current?.monarchOnly && !session.isMonarch}
 				<Alert class="max-w-xl"><AlertDescription>Only the monarch can use {current.title}.</AlertDescription></Alert>
 			{:else}
 				{@render children()}
 			{/if}
-		</main>
+		</div>
 	</Sidebar.Inset>
 </Sidebar.Provider>
 <CommandPalette bind:open={searching} />

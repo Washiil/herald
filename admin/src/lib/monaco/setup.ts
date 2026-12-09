@@ -31,15 +31,25 @@ js.setCompilerOptions({
 js.setDiagnosticsOptions({ noSemanticValidation: false, noSyntaxValidation: false, diagnosticCodesToIgnore: FUNCTION_BODY_CODES });
 
 /**
- * Read-only snippets (a decree's code) are shown as "typescript" (READ_ONLY_LANGUAGE in load.ts), which is set up to check syntax only:
- * there's nothing to fix in them, and several on one page would otherwise clash over the same names.
+ * Read-only snippets (a decree's code) are shown as "typescript" (READ_ONLY_LANGUAGE in load.ts), which is set up to check nothing:
+ * there's nothing to fix in them, several on one page would otherwise clash over the same names, and a check still running
+ * when the page is left fails on a snippet already gone.
  * Plain JavaScript reads as valid TypeScript here, and the highlighting is the same.
  */
 monaco.typescript.typescriptDefaults.setCompilerOptions({ allowJs: true, target: monaco.typescript.ScriptTarget.ESNext, lib: ["esnext"] });
 monaco.typescript.typescriptDefaults.setDiagnosticsOptions({
 	noSemanticValidation: true,
-	noSyntaxValidation: false,
-	diagnosticCodesToIgnore: [1108, 1375, 1378, 1431],
+	noSyntaxValidation: true,
+});
+
+/**
+ * Leaving a page while the TypeScript worker is still checking an editor's code rejects that check, as the code's model is
+ * gone ("Could not find source file: 'inmemory://model/1'"). Monaco doesn't catch it; nothing is lost, so it's dropped here.
+ */
+const GONE_MODEL = /^Could not find source file: 'inmemory:\/\/model\/\d+'/;
+addEventListener("unhandledrejection", (event) => {
+	const message = event.reason instanceof Error ? event.reason.message : String(event.reason);
+	if (GONE_MODEL.test(message)) event.preventDefault();
 });
 
 /** Declares `ctx`, `task` and `discord` (Herald's /api/editor/types) for completion and checking. */
