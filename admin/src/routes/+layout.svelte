@@ -11,7 +11,6 @@
 </script>
 
 <svelte:head>
-	<title>Herald</title>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
