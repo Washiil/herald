@@ -2,13 +2,15 @@
 	import { tick } from "svelte";
 	import { page } from "$app/state";
 	import PageHeader from "#lib/components/page-header.svelte";
-	import { SECTION_GROUPS, SECTIONS, type Section, sectionOf } from "#lib/components/settings/sections.ts";
+	import { SECTION_BODIES } from "#lib/components/settings/sections.ts";
+	import { anchorsOf, SECTION_GROUPS, SECTIONS, type Section, sectionOf } from "#lib/settings.ts";
 
 	/**
 	 * Settings: a menu of sections on the left (one scrolling row on a phone), and the one the URL's hash names on the
 	 * right, so each has a link of its own (/settings#court; /settings#model opens General at the model).
 	 */
 	const current = $derived(sectionOf(page.url.hash.slice(1)));
+	const Body = $derived(SECTION_BODIES[current.id]);
 	let pane = $state<HTMLElement>();
 
 	// A section opens at its top, or at the group its hash names (#model); the browser can't find that group itself, as
@@ -16,7 +18,7 @@
 	$effect(() => {
 		const hash = page.url.hash.slice(1);
 		void tick().then(() => {
-			const anchor = current.anchors?.includes(hash) ? document.getElementById(hash) : null;
+			const anchor = anchorsOf(current).includes(hash) ? document.getElementById(hash) : null;
 			if (anchor) anchor.scrollIntoView({ block: "start" });
 			else pane?.scrollTo({ top: 0 });
 		});
@@ -52,7 +54,7 @@
 	<div bind:this={pane} class="min-h-0 flex-1 overflow-y-auto">
 		<div class="w-full max-w-[768px] px-4 py-6 md:px-12 md:py-10">
 			<PageHeader title={current.title} description={current.description} />
-			<div class="grid gap-8"><current.component /></div>
+			<div class="grid gap-8"><Body /></div>
 		</div>
 	</div>
 </div>

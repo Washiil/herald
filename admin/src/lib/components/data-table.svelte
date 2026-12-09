@@ -11,6 +11,7 @@
 	import type { AnyColumn } from "#lib/columns.ts";
 	import { createSvelteTable, FlexRender } from "#lib/components/ui/data-table/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import LoadError from "#lib/components/load-error.svelte";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import * as Table from "#lib/components/ui/table/index.js";
 
@@ -20,6 +21,8 @@
 		columns: AnyColumn<TData>[];
 		/** Why it couldn't load. */
 		error?: Error | null;
+		/** Tries loading again (its query's refetch), offered beside the error. */
+		retry?: () => unknown;
 		empty?: string;
 		/** Shows a box that filters rows by any text in them. */
 		filterable?: boolean;
@@ -35,9 +38,12 @@
 		/** How a row reads on a phone, as a compact item in place of the table's columns. */
 		card?: Snippet<[TData]>;
 		label: string;
+		/** Inside a box of its own (a Panel): no border or rounding of the table's own, only a line above it. */
+		flush?: boolean;
 	}
 
-	let { data, columns, error = null, empty = "Nothing here yet.", filterable = false, sorting: initial = [], footer, toolbar, href, card, limit, label }: Props = $props();
+	let { data, columns, error = null, retry, empty = "Nothing here yet.", filterable = false, sorting: initial = [], footer, toolbar, href, card, limit, label, flush = false }: Props = $props();
+	const frame = $derived(flush ? "border-t" : "overflow-hidden rounded-lg border bg-card");
 	const mobile = new IsMobile(640);
 
 	/** Where a column's header and cells go: right for figures, hidden on narrow screens for minor ones. */
@@ -89,10 +95,12 @@
 		</div>
 	{/if}
 	{#if error}
-		<p class="text-sm text-destructive" role="alert">Couldn't load {label}: {error.message}</p>
+		<LoadError what={label} {error} {retry} />
 	{/if}
-	{#if card && mobile.current}
-		<ul class="divide-y overflow-hidden rounded-lg border bg-card" aria-label={label}>
+	{#if error && data === undefined}
+		<!-- Nothing to show but why: no empty table under it. -->
+	{:else if card && mobile.current}
+		<ul class={["divide-y", frame]} aria-label={label}>
 			{#if data === undefined && !error}
 				{#each { length: 5 }, i (i)}<li class="p-3"><Skeleton class="h-10 w-full" /></li>{/each}
 			{:else}
@@ -118,7 +126,7 @@
 			{/if}
 		</ul>
 	{:else}
-	<div class="overflow-hidden rounded-lg border bg-card">
+	<div class={frame}>
 		<Table.Root aria-label={label}>
 			<Table.Header>
 				{#each table.getHeaderGroups() as group (group.id)}

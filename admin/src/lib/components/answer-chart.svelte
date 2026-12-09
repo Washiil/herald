@@ -2,15 +2,15 @@
 	import { BarChart, LineChart } from "layerchart";
 	import type { Chart as ChartSpec } from "$api";
 	import * as Chart from "#lib/components/ui/chart/index.js";
+	import { seriesColor } from "#lib/charts.ts";
 
 	/** The chart Claude suggested for an answer's table: its x column against one or more y columns. */
 	let { spec, columns, rows }: { spec: ChartSpec; columns: string[]; rows: unknown[][] } = $props();
 
-	const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 	const DATE = /^\d{4}-\d{2}-\d{2}/;
 
 	const config = $derived(
-		Object.fromEntries(spec.y.map((y, i) => [y, { label: y, color: COLORS[i % COLORS.length]! }])) satisfies Chart.ChartConfig,
+		Object.fromEntries(spec.y.map((y, i) => [y, { label: y, color: seriesColor(i) }])) satisfies Chart.ChartConfig,
 	);
 	/** Rows as objects; days as dates for a line, so its x axis is time. */
 	const data = $derived.by(() => {
@@ -24,7 +24,7 @@
 	const series = $derived(spec.y.map((key) => ({ key, label: key, color: config[key]!.color })));
 </script>
 
-<Chart.Container config={config} class="aspect-auto h-64 w-full" aria-label={`${spec.type} chart of ${spec.y.join(", ")} by ${spec.x}`}>
+<Chart.Container config={config} class="aspect-auto h-64 w-full rounded-lg border p-3" aria-label={`${spec.type} chart of ${spec.y.join(", ")} by ${spec.x}`}>
 	{#if spec.type === "line"}
 		<LineChart {data} x="x" {series}>
 			{#snippet tooltip()}<Chart.Tooltip />{/snippet}

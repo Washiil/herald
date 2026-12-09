@@ -1,11 +1,10 @@
-/**
- * What spends on Claude (usage's `source`), as charts and the live feed name and colour it. One place, so they agree.
- * Every other grey of the chart palette, so stacked sources stay apart.
- */
+import { SERIES_COLORS } from "./charts.ts";
+
+/** What spends on Claude (usage's `source`), as charts and the live feed name and colour it. One place, so they agree. */
 export const SOURCES = {
-	decree: { label: "Decrees", noun: "A decree", color: "var(--chart-1)" },
-	ai: { label: "ctx.ai", noun: "ctx.ai", color: "var(--chart-3)" },
-	admin: { label: "Panel AI", noun: "The panel's AI", color: "var(--chart-5)" },
+	decree: { label: "Decrees", noun: "A decree", color: SERIES_COLORS[0] },
+	ai: { label: "ctx.ai", noun: "ctx.ai", color: SERIES_COLORS[1] },
+	admin: { label: "Panel AI", noun: "The panel's AI", color: SERIES_COLORS[2] },
 } as const;
 
 export type Source = keyof typeof SOURCES;
