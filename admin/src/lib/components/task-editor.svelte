@@ -9,14 +9,13 @@
 	import CopilotPanel from "#lib/components/copilot-panel.svelte";
 	import EntityLink from "#lib/components/entity-link.svelte";
 	import MonarchOnly from "#lib/components/monarch-only.svelte";
-	import RelativeTime from "#lib/components/relative-time.svelte";
 	import Save from "@lucide/svelte/icons/save";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
 	import { TASK_STATE_HINT, taskState } from "#lib/badges.ts";
-	import { stamp } from "#lib/format.ts";
 	import { nameDetail } from "#lib/crumb.svelte.ts";
 	import TaskActions from "#lib/components/task-actions.svelte";
+	import TaskDetails from "#lib/components/task-details.svelte";
 	import TriagePanel from "#lib/components/triage-panel.svelte";
 	import { Alert, AlertDescription, AlertTitle } from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -153,31 +152,7 @@
 					</MonarchOnly>
 				</Tabs.List>
 				<Tabs.Content value="details" class="pt-3">
-					<div class="grid gap-4">
-						<div class="grid grid-cols-3 gap-2">
-							{#each [{ label: "Runs", value: String(t.runs) }, { label: "Failing", value: t.failures ? `${t.failures}× in a row` : "no", bad: !!t.failures }, { label: "Last run", value: t.last_run_at ? stamp(t.last_run_at) : "never" }] as stat (stat.label)}
-								<div class="grid gap-0.5 rounded-lg bg-muted/50 px-3 py-2">
-									<span class="text-xs text-muted-foreground">{stat.label}</span>
-									<span class={["font-medium tabular-nums", stat.bad && "text-red-600 dark:text-red-400"]}>{stat.value}</span>
-								</div>
-							{/each}
-						</div>
-						<p class="text-xs text-muted-foreground">{TASK_STATE_HINT[doing]}</p>
-						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-							<dt class="text-muted-foreground">Created</dt>
-							<dd><RelativeTime at={t.created_at} /></dd>
-							{#if t.ended_at}
-								<dt class="text-muted-foreground">Ended</dt>
-								<dd><RelativeTime at={t.ended_at} /></dd>
-							{/if}
-						</dl>
-						{#if t.last_error}
-							<div class="grid gap-1 rounded-lg border border-red-500/25 bg-red-500/5 p-3">
-								<span class="text-xs font-medium text-red-700 dark:text-red-300">Last error</span>
-								<pre class="text-xs whitespace-pre-wrap text-red-700 dark:text-red-300">{t.last_error}</pre>
-							</div>
-						{/if}
-					</div>
+					<TaskDetails task={t} />
 				</Tabs.Content>
 				<Tabs.Content value="state" class="grid gap-2 pt-3">
 					<MonarchOnly>
