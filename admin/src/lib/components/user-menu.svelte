@@ -1,10 +1,7 @@
 <script lang="ts">
 	import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
 	import LogOut from "@lucide/svelte/icons/log-out";
-	import Monitor from "@lucide/svelte/icons/monitor";
-	import Moon from "@lucide/svelte/icons/moon";
 	import Settings from "@lucide/svelte/icons/settings";
-	import Sun from "@lucide/svelte/icons/sun";
 	import { useQueryClient } from "@tanstack/svelte-query";
 	import { setMode, userPrefersMode } from "mode-watcher";
 	import { version } from "$app/env";
@@ -14,17 +11,11 @@
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
 	import UserAvatar from "#lib/components/user-avatar.svelte";
 	import { logout, session } from "#lib/session.ts";
+	import { THEMES, type Theme } from "#lib/themes.ts";
 
 	/** Who's signed in, as the sidebar's last row: opens their settings, the theme and logging out. */
 	const client = useQueryClient();
 	const sidebar = Sidebar.useSidebar();
-
-	const THEMES = [
-		{ value: "light", label: "Light", icon: Sun },
-		{ value: "dark", label: "Dark", icon: Moon },
-		{ value: "system", label: "System", icon: Monitor },
-	] as const;
-	type Theme = (typeof THEMES)[number]["value"];
 
 	const user = $derived(session.user ?? { name: "Signed in", avatar: null, role: null });
 </script>
