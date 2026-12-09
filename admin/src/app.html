@@ -7,8 +7,14 @@
 		<script>
 			// Dark unless they chose light (or the system's light), set before anything paints: the panel only renders once
 			// its script has loaded, and would flash white until then. ModeWatcher (routes/+layout.svelte) keeps it up after.
+			// Someone who hasn't chosen is saved as choosing dark: mode-watcher saves "system" for them as soon as it loads,
+			// before its own default could apply.
 			{
-				const mode = localStorage.getItem("mode-watcher-mode") ?? "dark";
+				let mode = "dark"; // also if the browser won't let the page keep anything
+				try {
+					if (!localStorage.getItem("mode-watcher-mode")) localStorage.setItem("mode-watcher-mode", "dark");
+					mode = localStorage.getItem("mode-watcher-mode") ?? "dark";
+				} catch {}
 				const dark = mode !== "light" && !(mode === "system" && matchMedia("(prefers-color-scheme: light)").matches);
 				document.documentElement.classList.toggle("dark", dark);
 				document.documentElement.style.colorScheme = dark ? "dark" : "light";
