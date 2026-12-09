@@ -40,7 +40,7 @@
 	const TONE: Record<Level, string> = {
 		debug: "text-muted-foreground",
 		info: "",
-		warn: "text-amber-600 dark:text-amber-400",
+		warn: "text-warning",
 		error: "text-destructive",
 	};
 </script>

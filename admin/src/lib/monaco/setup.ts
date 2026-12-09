@@ -43,6 +43,36 @@ monaco.typescript.typescriptDefaults.setDiagnosticsOptions({
 });
 
 /**
+ * Monaco's own themes on the panel's greys (layout.css), so an editor sits in the page instead of on a grey slab of its
+ * own; the code keeps Monaco's colours. Named by editorTheme in load.ts.
+ */
+const SURFACES = {
+	"herald-dark": { base: "vs-dark", background: "#0b0c0e", line: "#ffffff08", number: "#3e4148", active: "#8a8f98", widget: "#141518", edge: "#ffffff1a" },
+	"herald-light": { base: "vs", background: "#ffffff", line: "#0000000a", number: "#b4b7bd", active: "#6b6f76", widget: "#ffffff", edge: "#00000014" },
+} as const;
+for (const [name, s] of Object.entries(SURFACES)) {
+	monaco.editor.defineTheme(name, {
+		base: s.base,
+		inherit: true,
+		rules: [],
+		colors: {
+			"editor.background": s.background,
+			"editorGutter.background": s.background,
+			"editor.lineHighlightBackground": s.line,
+			"editor.lineHighlightBorder": "#00000000",
+			"editorLineNumber.foreground": s.number,
+			"editorLineNumber.activeForeground": s.active,
+			"editorWidget.background": s.widget,
+			"editorWidget.border": s.edge,
+			"editorSuggestWidget.background": s.widget,
+			"editorSuggestWidget.border": s.edge,
+			"editorHoverWidget.background": s.widget,
+			"editorHoverWidget.border": s.edge,
+		},
+	});
+}
+
+/**
  * Leaving a page while the TypeScript worker is still checking an editor's code rejects that check, as the code's model is
  * gone ("Could not find source file: 'inmemory://model/1'"). Monaco doesn't catch it; nothing is lost, so it's dropped here.
  */

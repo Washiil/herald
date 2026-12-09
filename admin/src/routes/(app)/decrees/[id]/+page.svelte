@@ -57,7 +57,7 @@
 								<p
 									class={[
 										"w-fit max-w-full rounded-2xl rounded-tl-sm px-4 py-2.5 text-sm whitespace-pre-wrap wrap-anywhere ring-1",
-										failed ? "bg-red-500/5 text-red-800 ring-red-500/20 dark:text-red-200" : "bg-primary/5 ring-primary/15",
+										failed ? "bg-destructive/5 text-destructive ring-destructive/20" : "bg-muted/60 ring-border",
 									]}
 								>
 									{d.outcome}

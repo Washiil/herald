@@ -124,7 +124,7 @@
 				{#each table.getHeaderGroups() as group (group.id)}
 					<Table.Row>
 						{#each group.headers as header (header.id)}
-							<Table.Head class={["bg-muted/40", ...headPlacement(header.column.columnDef.meta)]}>
+							<Table.Head class={["bg-muted/50", ...headPlacement(header.column.columnDef.meta)]}>
 								{#if !header.isPlaceholder}
 									<FlexRender content={header.column.columnDef.header} context={header.getContext()} />
 								{/if}

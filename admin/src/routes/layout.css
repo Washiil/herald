@@ -7,79 +7,93 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-	/* A royal violet for what's Herald's own (the brand, links, the current page), gold for the monarch. */
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.16 0.02 285);
-	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.16 0.02 285);
-	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.16 0.02 285);
-	--primary: oklch(0.49 0.2 285);
-	--primary-foreground: oklch(0.985 0.005 285);
-	--secondary: oklch(0.965 0.008 285);
-	--secondary-foreground: oklch(0.25 0.03 285);
-	--muted: oklch(0.967 0.006 285);
-	--muted-foreground: oklch(0.52 0.02 285);
-	--accent: oklch(0.955 0.02 285);
-	--accent-foreground: oklch(0.3 0.08 285);
-	--destructive: oklch(0.577 0.245 27.325);
-	--success: oklch(0.6 0.15 155);
-	--warning: oklch(0.75 0.16 70);
-	--gold: oklch(0.8 0.15 85);
-	--border: oklch(0.92 0.008 285);
-	--input: oklch(0.91 0.01 285);
-	--ring: oklch(0.62 0.16 285);
-	--chart-1: oklch(0.55 0.21 285);
-	--chart-2: oklch(0.77 0.15 75);
-	--chart-3: oklch(0.65 0.12 185);
-	--chart-4: oklch(0.64 0.2 15);
-	--chart-5: oklch(0.68 0.13 240);
-	--radius: 0.625rem;
-	--sidebar: oklch(0.982 0.006 285);
-	--sidebar-foreground: oklch(0.22 0.02 285);
-	--sidebar-primary: oklch(0.49 0.2 285);
-	--sidebar-primary-foreground: oklch(0.985 0.005 285);
-	--sidebar-accent: oklch(0.945 0.03 285);
-	--sidebar-accent-foreground: oklch(0.36 0.15 285);
-	--sidebar-border: oklch(0.92 0.008 285);
-	--sidebar-ring: oklch(0.62 0.16 285);
+	/*
+	 * Neutral greys, and one hue: red, for Herald's own mark, what's current where a hue helps, the bar to look at in a
+	 * chart, failures and what asks for action. Green only says something runs or worked, amber only warns. Primary is
+	 * plain foreground on background (black on white here, white on black in dark).
+	 */
+	--background: #ffffff;
+	--foreground: #18191b;
+	--card: #ffffff;
+	--card-foreground: #18191b;
+	--popover: #ffffff;
+	--popover-foreground: #18191b;
+	--primary: #18191b;
+	--primary-foreground: #ffffff;
+	--secondary: #f2f2f3;
+	--secondary-foreground: #18191b;
+	--muted: #f4f4f5;
+	--muted-foreground: #6b6f76;
+	/* Text for what matters least: timestamps, counts beside a heading, section labels. */
+	--faint: #8b8f96;
+	--accent: rgb(0 0 0 / 0.045);
+	--accent-foreground: #18191b;
+	--brand: #e5484d;
+	--destructive: #ce2c31;
+	--success: #218358;
+	--warning: #ab6400;
+	--border: rgb(0 0 0 / 0.08);
+	--input: rgb(0 0 0 / 0.12);
+	--ring: #9a9ea6;
+	/* Charts: greys from strong to faint, each at least 3:1 on a card; a series that should stand out uses --brand. */
+	--chart-1: #1f2023;
+	--chart-2: #3a3c41;
+	--chart-3: #55585e;
+	--chart-4: #6e7279;
+	--chart-5: #878b92;
+	--radius: 0.5rem;
+	--sidebar: #fafafa;
+	--sidebar-foreground: #18191b;
+	--sidebar-primary: #18191b;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: rgb(0 0 0 / 0.05);
+	--sidebar-accent-foreground: #18191b;
+	--sidebar-border: rgb(0 0 0 / 0.07);
+	--sidebar-ring: #9a9ea6;
 }
 
 .dark {
-	--background: oklch(0.155 0.012 285);
-	--foreground: oklch(0.97 0.005 285);
-	--card: oklch(0.195 0.016 285);
-	--card-foreground: oklch(0.97 0.005 285);
-	--popover: oklch(0.21 0.018 285);
-	--popover-foreground: oklch(0.97 0.005 285);
-	--primary: oklch(0.72 0.15 285);
-	--primary-foreground: oklch(0.17 0.04 285);
-	--secondary: oklch(0.26 0.02 285);
-	--secondary-foreground: oklch(0.97 0.005 285);
-	--muted: oklch(0.255 0.016 285);
-	--muted-foreground: oklch(0.7 0.02 285);
-	--accent: oklch(0.28 0.035 285);
-	--accent-foreground: oklch(0.95 0.02 285);
-	--destructive: oklch(0.704 0.191 22.216);
-	--success: oklch(0.72 0.15 155);
-	--warning: oklch(0.8 0.15 75);
-	--gold: oklch(0.84 0.14 85);
-	--border: oklch(1 0 0 / 10%);
-	--input: oklch(1 0 0 / 15%);
-	--ring: oklch(0.6 0.13 285);
-	--chart-1: oklch(0.7 0.17 285);
-	--chart-2: oklch(0.8 0.14 75);
-	--chart-3: oklch(0.72 0.12 185);
-	--chart-4: oklch(0.7 0.18 15);
-	--chart-5: oklch(0.74 0.12 240);
-	--sidebar: oklch(0.18 0.014 285);
-	--sidebar-foreground: oklch(0.95 0.005 285);
-	--sidebar-primary: oklch(0.72 0.15 285);
-	--sidebar-primary-foreground: oklch(0.17 0.04 285);
-	--sidebar-accent: oklch(0.27 0.04 285);
-	--sidebar-accent-foreground: oklch(0.92 0.06 285);
-	--sidebar-border: oklch(1 0 0 / 8%);
-	--sidebar-ring: oklch(0.6 0.13 285);
+	--background: #08090a;
+	--foreground: #ededef;
+	--card: #0d0e10;
+	--card-foreground: #ededef;
+	--popover: #141518;
+	--popover-foreground: #ededef;
+	--primary: #ededef;
+	--primary-foreground: #08090a;
+	--secondary: #17181b;
+	--secondary-foreground: #ededef;
+	--muted: #141518;
+	--muted-foreground: #8a8f98;
+	--faint: #5d6169;
+	--accent: rgb(255 255 255 / 0.06);
+	--accent-foreground: #ededef;
+	--brand: #e5484d;
+	--destructive: #e5484d;
+	--success: #4cc38a;
+	--warning: #e2a336;
+	--border: rgb(255 255 255 / 0.08);
+	--input: rgb(255 255 255 / 0.11);
+	--ring: #5d6169;
+	--chart-1: #d4d6da;
+	--chart-2: #b0b3b9;
+	--chart-3: #8f939b;
+	--chart-4: #747880;
+	--chart-5: #5d6169;
+	--sidebar: #0e0f11;
+	--sidebar-foreground: #ededef;
+	--sidebar-primary: #ededef;
+	--sidebar-primary-foreground: #08090a;
+	--sidebar-accent: rgb(255 255 255 / 0.06);
+	--sidebar-accent-foreground: #ededef;
+	--sidebar-border: rgb(255 255 255 / 0.07);
+	--sidebar-ring: #5d6169;
+}
+
+/* Linear-like density: small text is 13px, the size most of the panel is set in. */
+@theme {
+	--text-sm: 0.8125rem;
+	--text-sm--line-height: calc(1.25 / 0.8125);
 }
 
 @theme inline {
@@ -103,7 +117,8 @@
 	--color-destructive: var(--destructive);
 	--color-success: var(--success);
 	--color-warning: var(--warning);
-	--color-gold: var(--gold);
+	--color-brand: var(--brand);
+	--color-faint: var(--faint);
 	--color-accent-foreground: var(--accent-foreground);
 	--color-accent: var(--accent);
 	--color-muted-foreground: var(--muted-foreground);
@@ -132,7 +147,9 @@
 		@apply border-border outline-ring/50;
 	}
 	body {
-		@apply bg-background text-foreground;
+		@apply bg-background text-sm text-foreground antialiased;
+		/* Inter with its single-storey a and open digits, which read calmer. */
+		font-feature-settings: "cv11", "ss01";
 	}
 	html {
 		@apply font-sans;

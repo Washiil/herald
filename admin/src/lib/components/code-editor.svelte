@@ -4,7 +4,7 @@
 	import { onMount } from "svelte";
 	import type { CodeProblem } from "$api";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-	import { loadMonaco, type Monaco, READ_ONLY_LANGUAGE } from "#lib/monaco/load.ts";
+	import { editorTheme, loadMonaco, type Monaco, READ_ONLY_LANGUAGE } from "#lib/monaco/load.ts";
 	import { problemMarkers } from "#lib/monaco/markers.ts";
 	import { cn } from "#lib/utils.js";
 
@@ -103,7 +103,7 @@
 		const model = view?.getModel();
 		if (monaco && model && model.getLanguageId() !== shownAs) monaco.editor.setModelLanguage(model, shownAs);
 	});
-	$effect(() => monaco?.editor.setTheme(mode.current === "dark" ? "vs-dark" : "vs"));
+	$effect(() => monaco?.editor.setTheme(editorTheme(mode.current)));
 	$effect(() => {
 		const model = view?.getModel();
 		if (!monaco || !model) return;

@@ -1,8 +1,5 @@
 <script lang="ts">
 	import CalendarDays from "@lucide/svelte/icons/calendar-days";
-	import CircleDollarSign from "@lucide/svelte/icons/circle-dollar-sign";
-	import Crown from "@lucide/svelte/icons/crown";
-	import Zap from "@lucide/svelte/icons/zap";
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { AnyColumn } from "#lib/columns.ts";
 	import type { ModelSpend, UsageResponse } from "$api";
@@ -13,6 +10,7 @@
 	import SpendBars from "#lib/components/spend-bars.svelte";
 	import SpendChart from "#lib/components/spend-chart.svelte";
 	import StatCard from "#lib/components/stat-card.svelte";
+	import StatRow from "#lib/components/stat-row.svelte";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { renderComponent } from "#lib/components/ui/data-table/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
@@ -77,20 +75,20 @@
 {#if usage.isError}<p class="mb-4 text-sm text-destructive" role="alert">Couldn't load usage: {usage.error.message}</p>{/if}
 
 <div class="grid gap-4 md:gap-6">
-	<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Totals">
-		<StatCard label="Spend" icon={CircleDollarSign} value={u && usd(total ?? 0)}>
+	<StatRow label="Totals">
+		<StatCard label="Spend" value={u && usd(total ?? 0)}>
 			{#snippet hint()}Estimated from token counts{/snippet}
 		</StatCard>
-		<StatCard label="Per day" icon={CalendarDays} tone="info" value={u && usd(dayCount ? (total ?? 0) / dayCount : 0)}>
+		<StatCard label="Per day" value={u && usd(dayCount ? (total ?? 0) / dayCount : 0)}>
 			{#snippet hint()}Averaged over {dayCount} day{dayCount === 1 ? "" : "s"}{/snippet}
 		</StatCard>
-		<StatCard label="Claude calls" icon={Zap} tone="gold" value={u && count(calls ?? 0)}>
+		<StatCard label="Claude calls" value={u && count(calls ?? 0)}>
 			{#snippet hint()}{u && calls ? `${usd((total ?? 0) / calls)} a call on average` : "None"}{/snippet}
 		</StatCard>
-		<StatCard label="Top spender" icon={Crown} tone="accent" value={u && (top ? (top.name ?? top.userId) : "Nobody")}>
+		<StatCard label="Top spender" value={u && (top ? (top.name ?? top.userId) : "Nobody")}>
 			{#snippet hint()}{top ? `${usd(top.cost)}, ${Math.round((top.cost / (total || 1)) * 100)}% of it` : "No spend"}{/snippet}
 		</StatCard>
-	</section>
+	</StatRow>
 
 	<Card.Root>
 		<Card.Header><Card.Title>Spend per day</Card.Title><Card.Description>By what called Claude</Card.Description></Card.Header>

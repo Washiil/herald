@@ -21,7 +21,7 @@
 				<li class="flex items-center gap-2">
 					<time class="shrink-0 text-xs text-muted-foreground tabular-nums" datetime={new Date(event.at).toISOString()}>{clock(event.at)}</time>
 					<span class="size-1.5 shrink-0 rounded-full" style:background-color={line.dot ?? "transparent"} aria-hidden="true"></span>
-					<a href={line.href} class={["truncate hover:underline", line.tone === "error" && "text-destructive", line.tone === "ok" && "text-emerald-600 dark:text-emerald-400"]}>
+					<a href={line.href} class={["truncate hover:underline", line.tone === "error" && "text-destructive", line.tone === "ok" && "text-success"]}>
 						{line.text}
 					</a>
 				</li>

@@ -1,16 +1,13 @@
 <script lang="ts">
-	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
-	import CircleDollarSign from "@lucide/svelte/icons/circle-dollar-sign";
 	import Cpu from "@lucide/svelte/icons/cpu";
-	import Gavel from "@lucide/svelte/icons/gavel";
-	import ListChecks from "@lucide/svelte/icons/list-checks";
 	import { createQuery } from "@tanstack/svelte-query";
 	import ActivityFeed from "#lib/components/activity-feed.svelte";
 	import DecreeRow from "#lib/components/decree-row.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import SpendChart from "#lib/components/spend-chart.svelte";
 	import StatCard from "#lib/components/stat-card.svelte";
+	import StatRow from "#lib/components/stat-row.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
@@ -22,7 +19,7 @@
 	import { live } from "#lib/live.svelte.ts";
 	import { queries } from "#lib/queries.ts";
 	import { session } from "#lib/session.ts";
-	import { TONE_BADGE, TONE_DOT } from "#lib/tones.ts";
+	import { TONE_BADGE, TONE_DOT, TONE_TEXT } from "#lib/tones.ts";
 
 	const overview = createQuery(() => queries.overview());
 	const o = $derived(overview.data);
@@ -57,7 +54,7 @@
 </script>
 
 {#snippet viewAll(href: string, label: string)}
-	<a {href} class="inline-flex shrink-0 items-center gap-1 text-xs font-medium whitespace-nowrap text-primary hover:underline">{label} <ArrowRight class="size-3.5" /></a>
+	<a {href} class="inline-flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground hover:text-foreground">{label} <ArrowRight class="size-3.5" /></a>
 {/snippet}
 
 <PageHeader title={`${greeting()}${firstName ? `, ${firstName}` : ""}.`} description="Here's how Herald is doing.">
@@ -82,7 +79,7 @@
 				class="inline-flex h-7 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium hover:bg-accent"
 				title="The model decrees use. Change it in Settings."
 			>
-				<Cpu class="size-3.5 text-primary" />
+				<Cpu class="size-3.5 text-muted-foreground" />
 				{modelName(o.model.model)} <span class="text-muted-foreground">· {o.model.effort}</span>
 			</a>
 		{/if}
@@ -94,10 +91,9 @@
 {/if}
 
 <div class="grid gap-4 md:gap-6">
-	<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key figures">
+	<StatRow label="Key figures">
 		<StatCard
 			label="Spend, last 7 days"
-			icon={CircleDollarSign}
 			value={o && usd(o.spend.lastSevenDays.cost)}
 			change={o && change(o.spend.lastSevenDays.cost, o.spend.previousSevenDays.cost)}
 			since="the week before"
@@ -108,8 +104,6 @@
 		</StatCard>
 		<StatCard
 			label="Decrees, last 24 hours"
-			icon={Gavel}
-			tone="info"
 			value={o && count(o.decrees.lastDay.decrees)}
 			change={o && change(o.decrees.lastDay.decrees, o.decrees.dayBefore.decrees)}
 			since="the day before"
@@ -120,8 +114,6 @@
 		</StatCard>
 		<StatCard
 			label="Active tasks"
-			icon={ListChecks}
-			tone={failing ? "danger" : o?.dormantTasks ? "warning" : "gold"}
 			value={o && count(o.activeTasks)}
 			href="/tasks"
 		>
@@ -132,15 +124,13 @@
 					None active
 				{:else}
 					{count(o.activeTasks - o.dormantTasks)} running
-					{#if failing}· <span class="text-red-600 dark:text-red-400">{failing} failing</span>{/if}
-					{#if o.dormantTasks}· <span class="text-amber-700 dark:text-amber-400" title="Active but not running, e.g. Herald started in safe mode">{o.dormantTasks} dormant</span>{/if}
+					{#if failing}· <span class={TONE_TEXT.danger}>{failing} failing</span>{/if}
+					{#if o.dormantTasks}· <span class={TONE_TEXT.warning} title="Active but not running, e.g. Herald started in safe mode">{o.dormantTasks} dormant</span>{/if}
 				{/if}
 			{/snippet}
 		</StatCard>
 		<StatCard
 			label="Failed, last 24 hours"
-			icon={CircleAlert}
-			tone={failed ? "danger" : "success"}
 			valueTone={failed ? "danger" : undefined}
 			value={o && count(failed)}
 			trend={trend(o?.decreesByDay, (d) => d.failed)}
@@ -150,7 +140,7 @@
 				{#if !o}…{:else if o.decrees.lastDay.decrees}{Math.round((failed / o.decrees.lastDay.decrees) * 100)}% of decrees{:else}No decrees{/if}
 			{/snippet}
 		</StatCard>
-	</section>
+	</StatRow>
 
 	<div class="grid gap-4 md:gap-6 xl:grid-cols-3">
 		<Card.Root class="xl:col-span-2">
@@ -184,7 +174,7 @@
 					<Skeleton class="h-40 w-full" />
 				{:else if !attention}
 					<div class="flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground">
-						<CircleCheck class="size-8 text-emerald-500" />
+						<CircleCheck class="size-6 text-faint" />
 						Nothing failed lately.
 					</div>
 				{:else}
@@ -194,14 +184,14 @@
 								<StatusBadge kind="task" status="error" />
 								<span class="truncate font-medium">{task.description}</span>
 							</span>
-							<span class="truncate text-xs text-red-600 dark:text-red-400">{task.failures}× in a row{task.last_error ? `: ${task.last_error}` : ""}</span>
+							<span class="truncate text-xs text-destructive">{task.failures}× in a row{task.last_error ? `: ${task.last_error}` : ""}</span>
 						</a>
 					{/each}
 					{#each o.failedDecrees as decree (decree.id)}
 						<DecreeRow {decree} compact />
 					{/each}
 					{#if unlisted > 0}
-						<a href="/decrees?status=error" class="-mx-2 rounded-md px-2 py-2 text-xs font-medium text-primary hover:bg-accent/60">
+						<a href="/decrees?status=error" class="-mx-2 rounded-md px-2 py-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
 							and {unlisted} more failure{unlisted === 1 ? "" : "s"} in the last 24 hours →
 						</a>
 					{/if}
@@ -247,8 +237,8 @@
 									<UserCell id={user.userId} name={user.name} avatar={user.avatar} />
 									<span class="shrink-0 text-xs text-muted-foreground tabular-nums">{count(user.decrees)} · {usd(user.spend)}</span>
 								</div>
-								<div class="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-									<div class="h-full rounded-full bg-primary/70" style={`width: ${(user.decrees / busiest) * 100}%`}></div>
+								<div class="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+									<div class="h-full rounded-full bg-foreground/50" style={`width: ${(user.decrees / busiest) * 100}%`}></div>
 								</div>
 							</li>
 						{:else}

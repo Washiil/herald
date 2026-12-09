@@ -83,7 +83,7 @@
 			<div class="grid gap-0.5 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10">
 				<span class="text-xs text-muted-foreground">{stat.label}</span>
 				<span class="text-xl font-semibold tabular-nums">{stat.value}</span>
-				<span class={["text-xs", stat.bad ? "text-red-600 dark:text-red-400" : "text-muted-foreground"]}>{stat.sub}</span>
+				<span class={["text-xs", stat.bad ? "text-destructive" : "text-muted-foreground"]}>{stat.sub}</span>
 			</div>
 		{/each}
 		<div class="grid gap-0.5 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10">

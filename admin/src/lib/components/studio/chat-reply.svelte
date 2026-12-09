@@ -70,8 +70,8 @@
 				onclick={onchanges}
 				title="Show what this reply changed in the code it was sent, in the Code pane"
 			>
-				<span class="font-mono text-emerald-600 dark:text-emerald-400">+{changed.added}</span>
-				<span class="font-mono text-red-600 dark:text-red-400">−{changed.removed}</span>
+				<span class="font-mono text-success">+{changed.added}</span>
+				<span class="font-mono text-destructive">−{changed.removed}</span>
 				<span>line{changed.added + changed.removed === 1 ? "" : "s"} ·</span>
 				<GitCompare class="size-3.5" />Changes
 			</button>

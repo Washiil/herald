@@ -3,7 +3,7 @@
 	import { mode } from "mode-watcher";
 	import { onMount } from "svelte";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-	import { loadMonaco, type Monaco } from "#lib/monaco/load.ts";
+	import { editorTheme, loadMonaco, type Monaco } from "#lib/monaco/load.ts";
 	import { cn } from "#lib/utils.js";
 
 	/**
@@ -46,7 +46,7 @@
 		before?.original.dispose();
 		before?.modified.dispose();
 	});
-	$effect(() => monaco?.editor.setTheme(mode.current === "dark" ? "vs-dark" : "vs"));
+	$effect(() => monaco?.editor.setTheme(editorTheme(mode.current)));
 	$effect(() => view?.updateOptions({ renderSideBySide: layout !== "inline", useInlineViewWhenSpaceIsLimited: layout === "auto" }));
 </script>
 

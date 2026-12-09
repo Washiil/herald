@@ -9,9 +9,9 @@ type Look = { tone: Tone; label: string; icon?: Component };
 
 export const BADGES = {
 	task: {
-		active: { tone: "info", label: "active" },
-		done: { tone: "success", label: "done" },
-		cancelled: { tone: "neutral", label: "cancelled" },
+		active: { tone: "success", label: "active" },
+		done: { tone: "neutral", label: "done" },
+		cancelled: { tone: "muted", label: "cancelled" },
 		error: { tone: "danger", label: "error" },
 	} satisfies Record<TaskStatus, Look>,
 	/** A task as it is now: an active one running, failing or dormant (not running, e.g. in safe mode), else how it ended. */
@@ -24,19 +24,19 @@ export const BADGES = {
 		error: { tone: "danger", label: "error" },
 	} satisfies Record<TaskState, Look>,
 	decree: {
-		running: { tone: "info", label: "running" },
+		running: { tone: "neutral", label: "running" },
 		ok: { tone: "success", label: "ok" },
 		error: { tone: "danger", label: "failed" },
 	} satisfies Record<CommandStatus, Look>,
 	handled: {
 		ignored: { tone: "muted", label: "ignored" },
-		builtin: { tone: "neutral", label: "built-in" },
-		order: { tone: "gold", label: "order" },
-		decree: { tone: "accent", label: "decree" },
+		builtin: { tone: "outline", label: "built-in" },
+		order: { tone: "neutral", label: "order" },
+		decree: { tone: "neutral", label: "decree" },
 	} satisfies Record<HandledAs, Look>,
 	role: {
-		monarch: { tone: "gold", label: "monarch", icon: Crown },
-		courtier: { tone: "accent", label: "courtier", icon: Shield },
+		monarch: { tone: "neutral", label: "monarch", icon: Crown },
+		courtier: { tone: "outline", label: "courtier", icon: Shield },
 		stranger: { tone: "muted", label: "stranger" },
 	} satisfies Record<Role, Look>,
 } as const;

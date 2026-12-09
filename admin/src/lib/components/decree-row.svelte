@@ -19,7 +19,7 @@
 	<span class="grid min-w-0 flex-1 gap-1">
 		<span class="line-clamp-2 text-sm wrap-anywhere" title={decree.text}>{decree.text}</span>
 		{#if compact && decree.outcome}
-			<span class="line-clamp-2 text-xs wrap-anywhere text-red-600 dark:text-red-400" title={decree.outcome}>{decree.outcome}</span>
+			<span class="line-clamp-2 text-xs wrap-anywhere text-destructive" title={decree.outcome}>{decree.outcome}</span>
 		{/if}
 		<span class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
 			<span class="font-mono">#{decree.id}</span>

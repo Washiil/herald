@@ -303,8 +303,8 @@
 
 {#snippet codePane()}
 	{#if editing.theirs !== null}
-		<div class="flex flex-wrap items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs" role="alert">
-			<span class="font-medium text-amber-800 dark:text-amber-300">The task's code changed elsewhere while you were editing.</span>
+		<div class="flex flex-wrap items-center gap-2 border-b border-warning/30 bg-warning/10 px-3 py-1.5 text-xs" role="alert">
+			<span class="font-medium text-warning">The task's code changed elsewhere while you were editing.</span>
 			<span class="ml-auto flex flex-wrap gap-1">
 				<Button size="xs" variant="outline" onclick={() => show("code", { kind: "theirs" })}><GitCompare /> Compare</Button>
 				<Button size="xs" variant="outline" onclick={() => editing.loadTheirs()} title="Throw your edits away for the task's code now">Load theirs</Button>

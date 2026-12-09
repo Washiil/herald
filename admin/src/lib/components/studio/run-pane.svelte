@@ -45,7 +45,7 @@
 		failed: { icon: CircleAlert, heading: "Couldn't load the task" },
 	};
 	const empty = $derived(failed === undefined ? EMPTY.unstarted : { ...EMPTY.failed, text: failed });
-	const OUTCOME_TONE = { success: "border-emerald-500/30", info: "", warning: "border-amber-500/40", danger: "border-red-500/40" } as const;
+	const OUTCOME_TONE = { success: "border-success/30", info: "", warning: "border-warning/40", danger: "border-destructive/40" } as const;
 
 	const send = (error: FeedError) => onsend(failurePrompt(error, feed?.logs ?? []));
 	/** The task's errors, newest first: those seen live, and its last one if the stream didn't bring it. */
@@ -86,12 +86,12 @@
 			<section class="flex min-w-0 flex-col gap-2" aria-label="Errors">
 				<h3 class="text-xs font-medium text-muted-foreground">Errors</h3>
 				{#each errors as error, i (i)}
-					<div class="grid gap-1 rounded-lg border border-red-500/25 bg-red-500/5 p-2.5">
+					<div class="grid gap-1 rounded-lg border border-destructive/25 bg-destructive/5 p-2.5">
 						<div class="flex items-center gap-2">
 							<span class="text-xs text-muted-foreground tabular-nums">{clock(error.at)}</span>
 							<span class="ml-auto">{@render sendButton(error)}</span>
 						</div>
-						<pre class="max-h-32 overflow-auto text-xs whitespace-pre-wrap wrap-anywhere text-red-700 dark:text-red-300">{error.text}</pre>
+						<pre class="max-h-32 overflow-auto text-xs whitespace-pre-wrap wrap-anywhere text-destructive">{error.text}</pre>
 					</div>
 				{/each}
 			</section>
@@ -101,10 +101,10 @@
 			<h3 class="text-xs font-medium text-muted-foreground">Latest runs</h3>
 			{#each [...(feed?.runs ?? [])].reverse() as run, i (i)}
 				<div class="flex items-center gap-2 text-xs">
-					<span class={["size-1.5 shrink-0 rounded-full", run.ok ? "bg-emerald-500" : "bg-red-500"]}></span>
+					<span class={["size-1.5 shrink-0 rounded-full", run.ok ? "bg-success" : "bg-destructive"]}></span>
 					<span class="text-muted-foreground tabular-nums">{clock(run.at)}</span>
 					<span class="whitespace-nowrap tabular-nums">{run.ms} ms</span>
-					{#if run.error}<span class="min-w-0 truncate text-red-700 dark:text-red-300" title={run.error}>{run.error}</span>{/if}
+					{#if run.error}<span class="min-w-0 truncate text-destructive" title={run.error}>{run.error}</span>{/if}
 				</div>
 			{:else}
 				<p class="text-xs text-muted-foreground">None since this page opened. They show up here as the task runs.</p>
@@ -116,7 +116,7 @@
 				<h3 class="text-xs font-medium text-muted-foreground">Log</h3>
 				<div class="grid max-h-48 gap-0.5 overflow-auto rounded-lg bg-muted/50 p-2 font-mono text-[11px]">
 					{#each feed.logs as line, i (i)}
-						<p class={["wrap-anywhere", line.level === "error" && "text-red-700 dark:text-red-300", line.level === "warn" && "text-amber-700 dark:text-amber-300"]}>
+						<p class={["wrap-anywhere", line.level === "error" && "text-destructive", line.level === "warn" && "text-warning"]}>
 							<span class="text-muted-foreground">{clock(line.at)}</span> {line.text}
 						</p>
 					{/each}

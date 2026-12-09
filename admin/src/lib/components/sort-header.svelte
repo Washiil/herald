@@ -10,7 +10,7 @@
 <Button
 	variant="ghost"
 	size="sm"
-	class="-ml-2"
+	class="-ml-2 px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
 	onclick={() => column.toggleSorting(sorted === "asc")}
 	aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none"}
 >

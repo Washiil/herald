@@ -137,7 +137,7 @@
 						{/each}
 						{#if court.length < 2}
 							<li class="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-muted-foreground">
-								<Crown class="size-6 text-yellow-500" />
+								<Crown class="size-6 text-muted-foreground" />
 								No courtiers yet: only you command Herald.
 							</li>
 						{/if}

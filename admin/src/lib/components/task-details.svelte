@@ -19,7 +19,7 @@
 		{#each stats as stat (stat.label)}
 			<div class="grid flex-1 gap-0.5 rounded-lg bg-muted/50 px-2.5 py-2 whitespace-nowrap">
 				<span class="text-xs text-muted-foreground">{stat.label}</span>
-				<span class={["font-medium tabular-nums", stat.bad && "text-red-600 dark:text-red-400"]}>{stat.value}</span>
+				<span class={["font-medium tabular-nums", stat.bad && "text-destructive"]}>{stat.value}</span>
 			</div>
 		{/each}
 	</div>
@@ -33,9 +33,9 @@
 		{/if}
 	</dl>
 	{#if task.last_error}
-		<div class="grid gap-1 rounded-lg border border-red-500/25 bg-red-500/5 p-3">
-			<span class="text-xs font-medium text-red-700 dark:text-red-300">Last error</span>
-			<pre class="text-xs whitespace-pre-wrap wrap-anywhere text-red-700 dark:text-red-300">{task.last_error}</pre>
+		<div class="grid gap-1 rounded-lg border border-destructive/25 bg-destructive/5 p-3">
+			<span class="text-xs font-medium text-destructive">Last error</span>
+			<pre class="text-xs whitespace-pre-wrap wrap-anywhere text-destructive">{task.last_error}</pre>
 		</div>
 	{/if}
 </div>

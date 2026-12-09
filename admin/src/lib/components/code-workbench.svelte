@@ -32,7 +32,7 @@
 			<span class="ml-auto flex flex-wrap items-center gap-2 pr-1 text-xs">
 				<ProblemsBadge problems={editing.problems} />
 				{#if editing.dirty}
-					<span class="flex items-center gap-1.5 text-amber-700 dark:text-amber-400"><span class="size-1.5 rounded-full bg-amber-500"></span>Unsaved changes</span>
+					<span class="flex items-center gap-1.5 text-warning"><span class="size-1.5 rounded-full bg-warning"></span>Unsaved changes</span>
 				{:else}
 					<span class="text-muted-foreground">Saved · <kbd class="font-mono">{MOD} S</kbd> saves</span>
 				{/if}

@@ -18,5 +18,5 @@
 		<span>· {task.runs} run{task.runs === 1 ? "" : "s"}</span>
 		{#if task.last_run_at}<span>· last <RelativeTime at={task.last_run_at} /></span>{/if}
 	</span>
-	{#if task.last_error}<span class="line-clamp-2 text-xs text-red-600 dark:text-red-400">{task.last_error}</span>{/if}
+	{#if task.last_error}<span class="line-clamp-2 text-xs text-destructive">{task.last_error}</span>{/if}
 </div>

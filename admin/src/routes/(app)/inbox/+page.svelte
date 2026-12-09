@@ -103,7 +103,7 @@
 										{#if m.command_id !== null}
 											<a
 												href={`/decrees/${m.command_id}`}
-												class={["inline-flex h-5 items-center gap-1 rounded-full border px-2 text-xs font-medium hover:opacity-80", TONE_BADGE.accent]}
+												class={["inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[11px] font-medium hover:opacity-80", TONE_BADGE.neutral]}
 												title="Open the decree it gave">decree <span class="font-mono">#{m.command_id}</span></a
 											>
 										{:else}

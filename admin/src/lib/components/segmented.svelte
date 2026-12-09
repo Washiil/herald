@@ -27,7 +27,7 @@
 <div
 	role="radiogroup"
 	aria-label={label}
-	class={["inline-flex w-fit max-w-full items-center gap-0.5 rounded-lg bg-muted p-0.5 text-sm", wrap ? "flex-wrap" : "h-8 overflow-x-auto"]}
+	class={["inline-flex w-fit max-w-full items-center gap-0.5 rounded-md border p-0.5 text-xs", wrap ? "flex-wrap" : "h-8 overflow-x-auto"]}
 >
 	{#each options as option (option.value)}
 		{@const chosen = option.value === value}
@@ -37,8 +37,8 @@
 			aria-checked={chosen}
 			{disabled}
 			class={[
-				"inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 font-medium whitespace-nowrap transition-colors disabled:opacity-50",
-				chosen ? "bg-background text-foreground shadow-sm dark:bg-input/50" : "text-muted-foreground hover:text-foreground",
+				"inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-sm px-2.5 font-medium whitespace-nowrap transition-colors disabled:opacity-50",
+				chosen ? "bg-foreground/8 text-foreground" : "text-muted-foreground hover:text-foreground",
 			]}
 			onclick={() => {
 				value = option.value;
@@ -49,7 +49,7 @@
 				{@render item(option)}
 			{:else}
 				{option.label}
-				{#if option.count !== undefined}<span class="text-xs text-muted-foreground tabular-nums">{option.count}</span>{/if}
+				{#if option.count !== undefined}<span class="text-faint tabular-nums">{option.count}</span>{/if}
 			{/if}
 		</button>
 	{/each}

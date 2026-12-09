@@ -86,7 +86,7 @@
 		href={`/decrees/${decree.id}`}
 		class={[
 			"group grid gap-1 rounded-lg border px-3 py-2 text-xs transition-colors hover:bg-accent/50",
-			decree.status === "error" && "border-red-500/25 bg-red-500/5",
+			decree.status === "error" && "border-destructive/25 bg-destructive/5",
 		]}
 	>
 		<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -96,7 +96,7 @@
 			<span class="ml-auto text-muted-foreground tabular-nums">{usd(decree.cost)}</span>
 		</span>
 		{#if decree.outcome}
-			<span class={["line-clamp-3 wrap-anywhere text-muted-foreground", decree.status === "error" && "text-red-700 dark:text-red-300"]} title={decree.outcome}>{decree.outcome}</span>
+			<span class={["line-clamp-3 wrap-anywhere text-muted-foreground", decree.status === "error" && "text-destructive"]} title={decree.outcome}>{decree.outcome}</span>
 		{/if}
 	</a>
 {/snippet}

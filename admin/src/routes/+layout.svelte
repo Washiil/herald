@@ -14,8 +14,9 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<ModeWatcher />
-<Toaster richColors />
+<!-- Dark unless they chose otherwise (app.html sets it first, before the panel loads). -->
+<ModeWatcher defaultMode="dark" />
+<Toaster />
 <QueryClientProvider client={queryClient}>
 	{@render children()}
 </QueryClientProvider>
