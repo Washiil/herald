@@ -3,6 +3,7 @@
 	import MessageCircle from "@lucide/svelte/icons/message-circle";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { page } from "$app/state";
+	import type { CommandStatus } from "$api";
 	import { taskColumns } from "#lib/columns.ts";
 	import LoadError from "#lib/components/load-error.svelte";
 	import BrandMark from "#lib/components/brand-mark.svelte";
@@ -25,6 +26,13 @@
 	const d = $derived(decree.data);
 	nameDetail(() => (d ? `#${d.id}` : null));
 	const failed = $derived(d?.status === "error");
+	/** What the outcome is called, by how the decree ended: a failure or a decline is history, not an alarm. */
+	const OUTCOME: Record<CommandStatus, { label: string; quiet: boolean }> = {
+		running: { label: "How it ended", quiet: false },
+		ok: { label: "How it ended", quiet: false },
+		error: { label: "What went wrong", quiet: true },
+		declined: { label: "Why it was declined", quiet: true },
+	};
 	/** A snippet's height: its lines, up to a screenful. */
 	const height = (code: string) => `${Math.min(code.split("\n").length, 30) * 19 + 12}px`;
 </script>
@@ -54,8 +62,8 @@
 						<div class="flex gap-3">
 							<BrandMark class="size-8 rounded-lg" />
 							<div class="grid min-w-0 gap-1">
-								<span class="text-xs text-muted-foreground">{failed ? "What went wrong" : "How it ended"}</span>
-								<p class={["w-fit max-w-full rounded-lg border px-3 py-2 whitespace-pre-wrap wrap-anywhere", failed ? "bg-muted/50" : "bg-card"]}>
+								<span class="text-xs text-muted-foreground">{OUTCOME[d.status].label}</span>
+								<p class={["w-fit max-w-full rounded-lg border px-3 py-2 whitespace-pre-wrap wrap-anywhere", OUTCOME[d.status].quiet ? "bg-muted/50" : "bg-card"]}>
 									{d.outcome}
 								</p>
 							</div>

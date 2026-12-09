@@ -46,6 +46,7 @@ Notes:
 - Times (at, created_at, ended_at, last_run_at, ...) are milliseconds since the epoch. For local days use date(at / 1000, 'unixepoch', 'localtime').
 - usage holds every Claude call: cost_usd is its estimated cost; source is "decree" (a decree's own turns), "ai" (ctx.ai calls) or "admin" (this panel).
 - Spend belongs to whoever gave the decree (commands.user_id via usage.command_id), else to the task's owner (tasks.owner_id via usage.task_id), else to the monarch, whose id is ${monarchId}. A null user_id or owner_id also means the monarch.
+- commands holds every decree and order cast. Its status is running, ok, error (it failed) or declined (refused by rule: courtier limits, blocked channels or code, the monarch's standing instructions, or something Claude won't do). Failed means status = 'error' only: a declined decree didn't fail. outcome is how it ended, in words.
 - inbound_messages logs every DM and @mention Herald got; handled_as is ignored, builtin, order or decree.
 - outbound_dms logs every DM Herald sent (user_id is who it went to; files counts its attachments). Both are pruned after a while.
 - studio_sessions and studio_messages are this panel's Studio, where the monarch builds tasks with Claude. A message's cost_usd is already in usage, so never add it to spend.

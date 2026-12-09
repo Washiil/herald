@@ -203,6 +203,21 @@ test("a decree's page has its code, cost, the tasks it started and the message t
   store.finishCommand(ids.monarchDecree, "ok", "rang");
 });
 
+test("a declined decree is listed under its own status and never counts as failed", async () => {
+  store.finishCommand(ids.monarchDecree, "error", "no bell");
+  store.finishCommand(ids.courtierDecree, "declined", "only the monarch may kick");
+  expect((await get<DecreeSummary[]>("/api/decrees?status=declined")).map((d) => d.id)).toEqual([ids.courtierDecree]);
+  expect((await get<DecreeSummary[]>("/api/decrees?status=error")).map((d) => d.id)).toEqual([ids.monarchDecree]);
+  const overview = await get<OverviewResponse>("/api/overview");
+  expect(overview.decrees.lastDay.failed).toBe(1);
+  expect(overview.failedDecrees.map((d) => d.id)).toEqual([ids.monarchDecree]);
+  expect(overview.decreesByDay.reduce((n, d) => n + d.failed, 0)).toBe(1);
+  expect((await get<UserDetail>(`/api/users/${COURTIER}`)).failedDecrees).toBe(0);
+  // Back as the other tests expect them.
+  store.finishCommand(ids.monarchDecree, "ok", "rang");
+  store.db.run("UPDATE commands SET status = 'running', outcome = NULL WHERE id = ?", [ids.courtierDecree]);
+});
+
 test("the tasks list marks which tasks are running; a task's page has its code and parsed state", async () => {
   const tasks = await get<TaskSummary[]>("/api/tasks");
   expect(tasks.map((t) => [t.id, t.running, t.failures])).toEqual([

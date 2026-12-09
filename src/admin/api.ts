@@ -308,7 +308,7 @@ export type InboxMessage = InboundRow & {
 /** GET /api/inbox?userId&isDm&handledAs&before&limit (`before` is a message id). */
 export type InboxResponse = InboxMessage[];
 
-/** GET /api/decrees?before&status&limit (`before` is a decree id; `status` is running, ok or error) */
+/** GET /api/decrees?before&status&limit (`before` is a decree id; `status` is running, ok, error (failed) or declined) */
 export type DecreesResponse = DecreeSummary[];
 
 /** GET /api/decrees/:id */

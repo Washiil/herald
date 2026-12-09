@@ -12,7 +12,7 @@ export const decreeRoutes = [
     path: "/api/decrees",
     query: z.object({
       before: z.coerce.number().int().positive().optional(),
-      status: z.enum(["running", "ok", "error"]).optional(),
+      status: z.enum(["running", "ok", "error", "declined"]).optional(),
       limit: param.limit(200, 50),
     }),
     run: ({ herald, query }): DecreesResponse => decreeSummaries(herald, decreesPage(herald.store.db, query)),

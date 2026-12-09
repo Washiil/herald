@@ -18,6 +18,7 @@
 		{ value: "all", label: "All" },
 		{ value: "ok", label: "Succeeded" },
 		{ value: "error", label: "Failed" },
+		{ value: "declined", label: "Declined" },
 		{ value: "running", label: "Running" },
 	] as const;
 	type Shown = (typeof STATUSES)[number]["value"];

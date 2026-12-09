@@ -14,10 +14,12 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import { BADGES } from "#lib/badges.ts";
 	import { clock, count, usd } from "#lib/format.ts";
 	import { keys } from "#lib/queries.ts";
 	import type { DeployOutcome } from "#lib/studio/deploy.ts";
 	import { failurePrompt } from "#lib/studio/run.ts";
+	import { TONE_DOT } from "#lib/tones.ts";
 
 	/**
 	 * The order the Studio is working on, once it's saved: cast it once with some arguments, in a server, and see how each
@@ -113,7 +115,7 @@
 			{#each casts as c (c.decreeId)}
 				<div class="grid min-w-0 gap-1.5">
 					<div class="flex items-center gap-2 font-mono text-[11px]">
-						<span class={["size-1.5 shrink-0 rounded-full", c.ok ? "bg-success" : "bg-destructive"]}></span>
+						<span class={["size-1.5 shrink-0 rounded-full", TONE_DOT[BADGES.decree[c.status].tone]]} title={BADGES.decree[c.status].label}></span>
 						<span class="text-faint tabular-nums">{clock(c.at)}</span>
 						<span class="min-w-0 truncate" title={c.text}>{c.text}</span>
 						<span class="ml-auto shrink-0 text-muted-foreground tabular-nums">{c.ms} ms{c.cost ? ` · ${usd(c.cost)}` : ""}</span>
@@ -122,9 +124,12 @@
 					{#each c.replies as reply, i (i)}
 						<p class="rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs whitespace-pre-wrap wrap-anywhere">{reply}</p>
 					{/each}
-					{#if !c.ok}
+					{#if c.status === "error"}
 						<pre class="max-h-32 overflow-auto font-mono text-[11px] whitespace-pre-wrap wrap-anywhere text-destructive">{c.result}</pre>
 						<Button size="xs" variant="ghost" class="w-fit" onclick={() => send(c)} title="Ask Claude about this in the chat"><MessageSquareShare /> Send to chat</Button>
+					{:else if c.status === "declined"}
+						<!-- Refused by one of Herald's guards (courtier limits, a blocked channel or code): a rule, not a bug to fix. -->
+						<p class="text-[11px] whitespace-pre-wrap wrap-anywhere text-muted-foreground">{c.outcome}</p>
 					{:else}
 						<details class="text-[11px] text-muted-foreground">
 							<summary class="cursor-pointer select-none">What it returned{c.replies.length ? "" : " (it replied nothing)"}</summary>
