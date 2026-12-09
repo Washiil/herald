@@ -94,7 +94,8 @@ declare namespace Herald {
     };
     /**
      * A character Herald posts as, under its own name and avatar, through a webhook Herald keeps in the channel. In a DM, or
-     * where Herald lacks Manage Webhooks, it's a message from Herald headed with the name.
+     * where Herald lacks Manage Webhooks, it's a message from Herald headed with the name. Its posts count as Herald's own,
+     * so tasks don't see them.
      */
     persona(face: PersonaFace): Persona;
     /** This server's active tasks. */
@@ -112,7 +113,7 @@ declare namespace Herald {
     readonly description: string;
     /** A JSON object kept in the database. Keep counters and progress here, never in local variables. Saved after each handler runs. */
     state: Record<string, any>;
-    /** Listens to a discord.js client event such as "messageCreate". Events caused by the bot itself are filtered out. */
+    /** Listens to a discord.js client event such as "messageCreate". Events caused by the bot itself (its personas' posts too) are filtered out. */
     on(event: string, handler: (...args: any[]) => unknown): void;
     /** Repeats `fn` every `ms` (minimum 1000ms). */
     every(ms: number, fn: () => unknown): void;

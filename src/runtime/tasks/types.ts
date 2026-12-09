@@ -58,6 +58,8 @@ export interface TaskManagerDeps<Ctx> {
   store: Store;
   /** The bot's own user id, so a task never reacts to the bot's own actions. */
   botId: () => string | undefined;
+  /** Whether a webhook is one of Herald's (its personas post through them), so a task never reacts to their posts either. */
+  ownsWebhook?: (webhookId: string) => boolean;
   /**
    * The ctx a task's code sees: derived from the creating decree's ctx when there is one, else
    * rebuilt from the row (at boot, or when the task's code is swapped).

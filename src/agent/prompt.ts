@@ -3,7 +3,7 @@ import { withMonarchPrompt } from "./monarch-prompt.ts";
 /** How task code works: the setup script, `task`, and changing a task. Also shown to the admin panel's code copilot. */
 export const TASK_DOCS = `# Tasks
 A task's code is a setup script. It runs once when created and again every time the bot restarts, so it must never act directly at the top level (no sending, deleting or kicking there). It only registers behavior, and only through \`task\`: never use ctx.client.on, setTimeout or setInterval, or the task can't be stopped cleanly.
-- task.on(eventName, handler): listen to a discord.js client event such as "messageCreate", "messageReactionAdd", "guildMemberAdd", "voiceStateUpdate", "presenceUpdate". Events caused by the bot itself are filtered out.
+- task.on(eventName, handler): listen to a discord.js client event such as "messageCreate", "messageReactionAdd", "guildMemberAdd", "voiceStateUpdate", "presenceUpdate". Events caused by the bot itself (its personas' posts too) are filtered out.
 - task.every(ms, fn): repeat (minimum 1000ms).
 - task.at(dateOrTimestamp, fn): run once at a time; if the bot was down at that time, it runs as soon as the bot is back. Store the target time in task.state so it survives restarts: task.state.when ??= Date.now() + 20 * 60_000.
 - task.state: a JSON object kept in the database. Keep counters and progress here, never in local variables, because local variables reset on restart. State is saved automatically after each handler runs; call task.save() to save mid-handler.
@@ -20,6 +20,13 @@ task.on("messageCreate", async (m) => {
   if (m.author.id !== "123456789012345678") return;
   await m.delete().catch(() => {});
   if (--task.state.left <= 0) task.done();
+});
+
+Example: "have Viv the dog bark back whenever someone says woof" (a persona: her posts aren't seen by the task, so she never barks at herself):
+const viv = ctx.persona({ name: "Viv" }); // add avatar: an image URL, if the command gives one
+task.on("messageCreate", async (m) => {
+  if (m.author.bot || !/woof/i.test(m.content)) return;
+  await viv.send(m.channel, "WOOF! 🐾");
 });
 
 Example: "reply to the next message in this channel with a heckle":

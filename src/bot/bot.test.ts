@@ -95,14 +95,19 @@ test("built-ins are answered privately: in a DM as a reply", async () => {
   expect(log).toEqual(["reply:No tasks are active."]);
 });
 
-test("messages from strangers and bots are ignored", async () => {
-  const { herald } = setup();
+test("messages from strangers, bots and webhooks (Herald's personas among them) are ignored", async () => {
+  const { store, herald } = setup();
   const stranger = fakeMessage(`<@${BOT}> tasks`, { author: "x" });
   await onMessage(herald, stranger.message);
   const bot = fakeMessage(`<@${BOT}> tasks`);
   bot.message.author.bot = true;
   await onMessage(herald, bot.message);
-  expect([...stranger.log, ...bot.log]).toEqual([]);
+  // A webhook's post, even one whose author looks like the monarch, never commands Herald.
+  const persona = fakeMessage("tasks", { dm: true });
+  persona.message.webhookId = "h1";
+  await onMessage(herald, persona.message);
+  expect([...stranger.log, ...bot.log, ...persona.log]).toEqual([]);
+  expect(store.inbound({ limit: 10 }).map((m) => m.user_id)).toEqual(["x"]); // only the stranger's mention is logged
 });
 
 test("a cast order is recorded, reacted to, and failures are reported privately", async () => {

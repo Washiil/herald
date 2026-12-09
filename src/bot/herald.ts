@@ -47,6 +47,7 @@ export class Herald {
       client,
       store,
       botId: () => client.user?.id,
+      ownsWebhook: (id) => this.personas.owns(id),
       taskCtx: async (row, from) => forTask(from ?? (await this.restoreCtx(row)), row.id, { claude: agent.claude, store }),
       runAs: (row, fn) => (row.owner_id ? acting.run(this.courtier(row.owner_id), fn) : fn()),
       onFailure: (row, error) => {

@@ -273,6 +273,16 @@ test("events about the bot's own voice state or presence are recognized as its o
   expect(involvesBot([fake(discord.VoiceState, { id: "bot" })], undefined)).toBe(false);
 });
 
+test("a persona's post counts as the bot's own; other webhooks' posts don't", () => {
+  const ownsWebhook = (id: string) => id === "h1";
+  const post = (webhookId: string, applicationId: string | null = null) => ({ author: { id: webhookId }, webhookId, applicationId });
+  expect(involvesBot([post("h1")], "bot", ownsWebhook)).toBe(true);
+  expect(involvesBot([null, post("h1")], "bot", ownsWebhook)).toBe(true); // messageUpdate: (old, new)
+  expect(involvesBot([post("h9", "bot")], "bot", ownsWebhook)).toBe(true); // made by Herald's application, before a restart
+  expect(involvesBot([post("h9", "other-app")], "bot", ownsWebhook)).toBe(false);
+  expect(involvesBot([post("h9")], "bot")).toBe(false);
+});
+
 /** A task that counts z's messages into ctx.seen, so tests can tell old code from new. */
 async function counting(manager: TaskManager, ctx: { seen: string[] }) {
   return manager.create({

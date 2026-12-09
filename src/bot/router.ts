@@ -49,7 +49,8 @@ type Recorder = (as: HandledAs, commandId?: number) => void;
  * it will be handled as (ignored ones included); other server chatter never is.
  */
 export async function onMessage(herald: Herald, message: Message): Promise<void> {
-  if (message.author.bot) return;
+  // Bots and webhooks (Herald's own personas among them) never give commands.
+  if (message.author.bot || message.webhookId) return;
   if (!message.inGuild() && !message.channel.isDMBased()) return;
   const me = herald.client.user;
   if (!me) return;

@@ -7,12 +7,28 @@ function userOf(a: object): string | undefined {
   return undefined;
 }
 
-/** True if an event was caused by the bot itself (its own message, reaction, member, voice or presence update...). */
-export function involvesBot(args: unknown[], botId: string | undefined): boolean {
+/**
+ * Whether `a` is a message Herald posted through a webhook of its own, as a persona: a webhook it knows (`ownsWebhook`),
+ * or one made by its application (so posts from before a restart count too).
+ */
+function postedAsPersona(
+  a: { webhookId?: unknown; applicationId?: unknown },
+  botId: string,
+  ownsWebhook: (id: string) => boolean,
+): boolean {
+  return typeof a.webhookId === "string" && (ownsWebhook(a.webhookId) || a.applicationId === botId);
+}
+
+/**
+ * True if an event was caused by the bot itself (its own message, a persona's post, its reaction, member, voice or
+ * presence update...).
+ */
+export function involvesBot(args: unknown[], botId: string | undefined, ownsWebhook: (id: string) => boolean = () => false): boolean {
   if (!botId) return false;
   return args.some((a) => {
     if (!a || typeof a !== "object") return false;
     if ((a as { author?: { id?: string } }).author?.id === botId) return true;
+    if (postedAsPersona(a, botId, ownsWebhook)) return true;
     return userOf(a) === botId;
   });
 }

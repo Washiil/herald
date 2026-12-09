@@ -224,7 +224,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   private async launch(row: TaskRow, ctx: Ctx): Promise<{ run: TaskRun; result: RunResult }> {
     const run: TaskRun = new TaskRun(row, this.deps.client, {
       guard: (fn) => this.guard(run, fn),
-      ignore: (args) => involvesBot(args, this.deps.botId()) || fromOtherGuild(args, row.guild_id),
+      ignore: (args) => involvesBot(args, this.deps.botId(), this.deps.ownsWebhook) || fromOtherGuild(args, row.guild_id),
       save: () => this.persistState(run),
       done: () => this.stop(run, "done"),
     });
