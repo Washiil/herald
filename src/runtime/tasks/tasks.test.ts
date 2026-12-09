@@ -179,6 +179,40 @@ test("cancel clears listeners and timers; past-due at() fires immediately", asyn
   expect(manager.cancel(id)).toBe(false);
 });
 
+test("a task's pulse says what it listens to, when a timer fires next, and how its latest runs went", async () => {
+  const { client, manager } = setup();
+  const start = Date.now();
+  const { id } = await manager.create({
+    description: "busy",
+    code: `
+      task.on("messageCreate", (m) => { if (m.bad) throw new Error("bad"); });
+      task.on("guildMemberAdd", () => {});
+      task.on("guildMemberAdd", () => {});
+      task.every(60_000, () => {});
+      task.at(Date.now() + 5_000, () => {});
+      task.at(Date.now() - 1_000, () => {}); // past due: runs at once, and isn't waited on
+    `,
+    commandId: null,
+    ctx: {},
+  });
+  await tick();
+  for (let i = 0; i < 13; i++) client.emit("messageCreate", { author: { id: "z" } });
+  await tick();
+  client.emit("messageCreate", { author: { id: "z" }, bad: true });
+  await tick();
+
+  const pulse = manager.pulse(id)!;
+  expect(pulse.events).toEqual(["messageCreate", "guildMemberAdd"]);
+  expect(pulse.every).toEqual([60_000]);
+  expect(pulse.nextRunAt).toBeGreaterThanOrEqual(start + 5_000); // the one-off, due before the minute's timer
+  expect(pulse.nextRunAt).toBeLessThan(start + 60_000);
+  // Fifteen runs (the past-due timer's and fourteen messages'): only the latest twelve, the last message's failure at the end.
+  expect(pulse.recentRuns).toEqual([...Array(11).fill(true), false]);
+
+  manager.cancel(id);
+  expect(manager.pulse(id)).toBeNull();
+});
+
 test("dormant tasks (not restored, e.g. safe mode) can be listed and cancelled", async () => {
   const first = setup();
   const { id } = await first.manager.create({ description: "bell", code: `task.on("messageCreate", () => {})`, commandId: null, ctx: {} });

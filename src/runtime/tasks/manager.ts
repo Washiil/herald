@@ -5,6 +5,7 @@ import { bus } from "../../util/events.ts";
 import { logger, workScope } from "../../util/log.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
 import { fromOtherGuild, involvesBot } from "./events.ts";
+import type { TaskPulse } from "./pulse.ts";
 import { TaskRun } from "./run.ts";
 import type { TaskApi, TaskChange, TaskManagerDeps, TaskSummary, TaskUpdate } from "./types.ts";
 
@@ -20,6 +21,11 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
 
   list(guildId?: string | null): TaskSummary[] {
     return [...this.running.values()].map((r) => ({ ...summarize(r.row), failures: r.failures })).filter(inGuild(guildId));
+  }
+
+  /** What a running task waits on and how its latest runs went; null if it isn't running. */
+  pulse(id: string): TaskPulse | null {
+    return this.running.get(id)?.pulse() ?? null;
   }
 
   has(id: string): boolean {
@@ -242,6 +248,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       } catch (err) {
         error = formatError(err);
       }
+      r.recordOutcome(error === null);
       if (bus.listening("task.run")) bus.emit("task.run", { id: r.row.id, ms: performance.now() - started, ok: error === null, error });
       if (error !== null) this.recordFailure(r, error);
     };

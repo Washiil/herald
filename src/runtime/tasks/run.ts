@@ -1,5 +1,6 @@
 import type { TaskRow } from "../../db/index.ts";
 import { TaskConsole } from "./console.ts";
+import type { TaskPulse } from "./pulse.ts";
 import { scheduleAt } from "./schedule.ts";
 import type { Emitter, TaskHandle } from "./types.ts";
 
@@ -14,6 +15,8 @@ export interface RunHooks {
 }
 
 const MIN_INTERVAL_MS = 1000;
+/** How many of its latest runs' outcomes a task keeps, for its pulse. */
+const RECENT_RUNS = 12;
 
 /** One running instance of a task: the `task` object its code sees and every listener and timer it registered. */
 export class TaskRun {
@@ -27,6 +30,11 @@ export class TaskRun {
   private readonly listeners: { event: string; fn: (...args: any[]) => void }[] = [];
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly intervals = new Set<ReturnType<typeof setInterval>>();
+  /** Its repeating timers' periods and when each was set, to work out when they fire next. */
+  private readonly repeats: { ms: number; since: number }[] = [];
+  /** When its one-off timers are due (each leaves once it fires). */
+  private readonly due = new Set<number>();
+  private readonly recent: boolean[] = [];
 
   constructor(
     readonly row: TaskRow,
@@ -49,14 +57,45 @@ export class TaskRun {
         run.client.on(event, fn);
       },
       every(ms, fn) {
-        run.intervals.add(setInterval(hooks.guard(fn), Math.max(MIN_INTERVAL_MS, ms)));
+        const period = Math.max(MIN_INTERVAL_MS, ms);
+        run.repeats.push({ ms: period, since: Date.now() });
+        run.intervals.add(setInterval(hooks.guard(fn), period));
       },
       at(when, fn) {
         const guarded = hooks.guard(fn);
-        scheduleAt(+when, () => void guarded(), run.timers);
+        const due = +when;
+        run.due.add(due);
+        scheduleAt(
+          due,
+          () => {
+            run.due.delete(due);
+            void guarded();
+          },
+          run.timers,
+        );
       },
       save: () => hooks.save(),
       done: () => hooks.done(),
+    };
+  }
+
+  /** Notes how a run went, keeping the latest few. */
+  recordOutcome(ok: boolean): void {
+    this.recent.push(ok);
+    if (this.recent.length > RECENT_RUNS) this.recent.shift();
+  }
+
+  /** What it waits on now and how its latest runs went. */
+  pulse(now = Date.now()): TaskPulse {
+    const next = [
+      ...this.repeats.map((r) => r.since + r.ms * (Math.floor((now - r.since) / r.ms) + 1)),
+      ...[...this.due].filter((at) => at > now),
+    ];
+    return {
+      events: [...new Set(this.listeners.map((l) => l.event))],
+      every: this.repeats.map((r) => r.ms),
+      nextRunAt: next.length ? Math.min(...next) : null,
+      recentRuns: [...this.recent],
     };
   }
 
