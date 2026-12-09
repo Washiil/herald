@@ -12,7 +12,7 @@ type Message = Anthropic.Beta.BetaMessage;
 const MAX_TOKENS = 16000;
 /** Claude rounds (tool calls and retries) per decree. */
 const MAX_ITERATIONS = 8;
-/** What Claude is told, once, when it ends its turn without reporting: the API can't make it call report. */
+/** What Claude is told, once, when it ends its turn without reporting (with thinking on, it can't be forced to call report). */
 const NUDGE = "Call report to say how this decree ended.";
 /** How a decree ends for each status Claude reports. */
 const ENDS: Record<Report["status"], EndStatus> = { done: "ok", failed: "error", declined: "declined" };
@@ -42,7 +42,8 @@ function userContent(command: string, context: string, deps: AgentDeps, attachme
 /**
  * How a decree ended, from Claude's messages: a refusal declines it; otherwise the last report says, even one made next
  * to other tool calls in the last round. With no report, running out of rounds fails it, and anything else counts as
- * done (with a warning, as Claude should always report).
+ * done (with a warning, as Claude should always report), noted with what Claude said when it first ended its turn
+ * (before any reminder, which it may have answered with an apology).
  */
 export function outcomeOf(messages: Message[]): Outcome {
   const final = messages.at(-1);
@@ -54,7 +55,16 @@ export function outcomeOf(messages: Message[]): Outcome {
     return { status: "error", text: "I ran out of attempts before finishing. Check `@herald code` for what ran." };
   }
   workLogger().warn("Claude ended the decree without reporting how it went; counting it as done.");
-  return { status: "ok", text: textOf(final) || "Done." };
+  const firstEnd = messages.find((m) => m.stop_reason === "end_turn") ?? final;
+  return { status: "ok", text: textOf(firstEnd) || textOf(final) || "Done." };
+}
+
+/**
+ * Whether Claude had finished before the run stopped: it had reported, or it had ended its turn (so all that was left
+ * was the reminder to report, or the round after a report made next to other calls).
+ */
+function finished(messages: Message[]): boolean {
+  return messages.at(-1)?.stop_reason === "end_turn" || messages.some((m) => reportIn(m));
 }
 
 /** Whether `message` makes a valid report and no other tool call, so nothing is left to run. */
@@ -104,6 +114,8 @@ export async function runAgent(
     );
     return outcomeOf(messages);
   } catch (err) {
+    // A failed round after Claude had finished doesn't undo the decree.
+    if (finished(messages)) return outcomeOf(messages);
     return { status: "error", text: describeApiError(err) };
   }
 }

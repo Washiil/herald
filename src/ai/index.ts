@@ -5,7 +5,6 @@ export {
   Claude,
   type CreateParams,
   FALLBACK,
-  type RunToolsOptions,
   type StreamOptions,
   type ToolRunParams,
   textOf,

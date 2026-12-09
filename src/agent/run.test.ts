@@ -118,9 +118,10 @@ test("Claude is reminded once to report when it ends its turn without one", asyn
     messages: [{ role: "user", content: "Call report to say how this decree ended." }],
   });
 
-  const stubborn = await decree([{ content: [text("Rang it.")] }, { content: [text("I did ring it.")] }]);
+  // Without a report, the note is what Claude said before the reminder, not its answer to it.
+  const stubborn = await decree([{ content: [text("Rang it.")] }, { content: [text("Sorry, I can't report.")] }]);
   expect(stubborn.bodies).toHaveLength(2);
-  expect(stubborn.outcome).toEqual({ status: "ok", text: "I did ring it." });
+  expect(stubborn.outcome).toEqual({ status: "ok", text: "Rang it." });
   expect(stubborn.warned).toBe(true);
 });
 
@@ -133,4 +134,18 @@ test("a report next to other tool calls lets them run, and isn't asked for again
   expect(bodies).toHaveLength(2);
   const results = bodies[1].messages.at(-1).content.map((b: { tool_use_id: string; content: unknown }) => b.tool_use_id);
   expect(results).toEqual(["c1", "r_failed"]);
+});
+
+test("an API error after Claude had finished doesn't undo the decree; one before it fails it", async () => {
+  const overloaded: FakeReply = { content: [], error: { status: 529, type: "overloaded_error" } };
+  // The reminder's round fails: Claude had ended its turn, so the decree stands on what it said.
+  const reminded = await decree([{ content: [text("Rang the bell.")] }, overloaded]);
+  expect([reminded.bodies.length, reminded.outcome]).toEqual([2, { status: "ok", text: "Rang the bell." }]);
+  // The round after a report made next to other calls fails: the report stands.
+  const reported = await decree([{ content: [runCode("return 1"), report("done", "Rang.")], stop_reason: "tool_use" }, overloaded]);
+  expect(reported.outcome).toEqual({ status: "ok", text: "Rang." });
+  // Claude hadn't finished: the decree failed, with the API's error.
+  const midway = await decree([{ content: [runCode("return 1")], stop_reason: "tool_use" }, overloaded]);
+  expect(midway.outcome.status).toBe("error");
+  expect(midway.outcome.text).toStartWith("Claude API error 529");
 });

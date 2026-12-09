@@ -8,6 +8,8 @@ export interface FakeReply {
   stop_reason?: string;
   /** For a streamed reply: how long each few characters of text take to arrive, in ms. */
   pace?: number;
+  /** An API error to answer with instead, e.g. { status: 529, type: "overloaded_error" }. */
+  error?: { status: number; type: string };
 }
 
 /** The fake usage of every reply. */
@@ -65,6 +67,10 @@ export function fakeClaude(reply: (body: any, n: number) => FakeReply): { claude
     const body = JSON.parse(init.body);
     bodies.push(body);
     const answer = reply(body, bodies.length - 1);
+    if (answer.error) {
+      const { status, type } = answer.error;
+      return Response.json({ type: "error", error: { type, message: type } }, { status });
+    }
     const { content, stop_reason = "end_turn" } = answer;
     const message = {
       id: `msg_${bodies.length}`,
