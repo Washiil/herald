@@ -26,6 +26,17 @@
 		open = !open;
 	}
 
+	let search = $state("");
+	const searching = $derived(search.trim() !== "");
+	/** Words of an item that start with what's typed rank first, then anywhere inside it; loose letter matching is out, so pages don't crowd out people. */
+	function match(value: string, typed: string): number {
+		const q = typed.trim().toLowerCase();
+		if (!q) return 1;
+		const text = value.toLowerCase();
+		if (text.split(/\s+/).some((word) => word.startsWith(q))) return 1;
+		return text.includes(q) ? 0.5 : 0;
+	}
+
 	/** Closes the palette, then does `then`. */
 	const run = (then: () => unknown) => () => {
 		open = false;
@@ -35,10 +46,7 @@
 
 <svelte:document {onkeydown} />
 
-<Command.Dialog bind:open title="Go to" description="Jump to a page of the panel">
-	<Command.Input placeholder="Go to a page, a person or a task, or do something…" />
-	<Command.List>
-		<Command.Empty>Nothing matches.</Command.Empty>
+{#snippet pagesList()}
 		{#each groupsFor(session.isMonarch) as { group, pages } (group)}
 			<Command.Group heading={group}>
 				{#each pages as item (item.href)}
@@ -49,6 +57,9 @@
 				{/each}
 			</Command.Group>
 		{/each}
+{/snippet}
+
+{#snippet entities()}
 		{#if users.data?.length}
 			<Command.Group heading="Users">
 				{#each users.data as user (user.id)}
@@ -71,6 +82,16 @@
 				{/each}
 			</Command.Group>
 		{/if}
+{/snippet}
+
+<Command.Dialog bind:open title="Go to" description="Jump to a page, a person or a task" filter={match}>
+	<Command.Input placeholder="Go to a page, a person or a task, or do something…" bind:value={search} />
+	<Command.List class="max-h-[min(28rem,60svh)]">
+		<Command.Empty>Nothing matches.</Command.Empty>
+		<!-- While searching, people and tasks come first: a name is what's usually looked for. -->
+		{#if searching}{@render entities()}{/if}
+		{@render pagesList()}
+		{#if !searching}{@render entities()}{/if}
 		<Command.Separator />
 		<Command.Group heading="Actions">
 			<Command.Item value="toggle theme dark light" onSelect={run(toggleMode)}>
