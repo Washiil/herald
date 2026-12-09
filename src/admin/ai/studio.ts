@@ -15,9 +15,15 @@ import { meter } from "./shared.ts";
 
 /** Room for a long reply: a summary and a whole task's code. */
 const MAX_TOKENS = 32000;
-/** How many earlier messages a turn is asked after at most, and how much of each one's text. */
+/**
+ * How many earlier messages a turn is asked after at most, and how much of each one's text. Past the most, the oldest go
+ * WINDOW_STEP at a time, so the start of the conversation (and with it the cached prefix) stays put for most turns.
+ */
 const HISTORY_MESSAGES = 30;
+const WINDOW_STEP = 10;
 const MESSAGE_CHARS = 6000;
+/** A cache breakpoint: what comes before it (with it) is cached for the next turn. */
+const CACHED = { cache_control: { type: "ephemeral" as const } };
 /** A suggested name for the task, as the first line of a first reply. */
 const TITLE_LINE = /^[^\S\n]*Title:[^\S\n]*(.+?)[^\S\n]*\n/;
 /** How long a first line may get before it's taken not to be a title. */
@@ -27,7 +33,7 @@ type Message = Anthropic.Beta.BetaMessageParam;
 
 /**
  * The Studio's instructions: how task code works, in the decree prompt's own words, then the monarch's standing
- * instructions (prompt.md).
+ * instructions (prompt.md). The same for every turn, so the conversation before each new turn can be cached.
  */
 export function studioSystemPrompt(herald: Herald): string {
   const base = `You are the Studio in the admin panel of Herald, a Discord bot: the monarch builds one task with you, turn by turn. A task's code is ${codeScope("task")}: its setup, which runs when the task starts and again on every boot.
@@ -53,23 +59,41 @@ function earlier(m: StudioMessageRow, withCode: boolean): Message {
   return { role: "assistant", content: `${text || "(No words, only code.)"}${code}${ending}` };
 }
 
+/** A message with a cache breakpoint at its end. */
+function cachedAfter(message: Message): Message {
+  const text = typeof message.content === "string" ? message.content : "";
+  return { ...message, content: [{ type: "text", text, ...CACHED }] };
+}
+
 /**
  * The messages a turn sends: the latest earlier messages (failed replies left out), the latest reply with code keeping
  * its code (older ones keep their words: the current code comes with every turn), then the request with the editor's
  * code fenced as data. Bounded however long the session gets.
+ *
+ * Caching: everything before the latest reply with code reads the same next turn (only that reply loses its code then, and
+ * this request's own message loses its <data>), so a breakpoint goes on the message just before it. Next turn reads that
+ * from the cache and pays in full only for the latest exchange. (With no code yet, nothing changes: the breakpoint goes
+ * on the last earlier message.)
  */
 export function conversation(history: StudioMessageRow[], turn: StudioTurnRequest & { untitled: boolean }): Message[] {
   const usable = history.filter((m) => m.role === "user" || m.status !== "failed");
-  const recent = usable.slice(-HISTORY_MESSAGES);
+  const recent = usable.slice(dropped(usable.length));
   const first = recent.findIndex((m) => m.role === "user"); // a conversation starts with the monarch
   const kept = first < 0 ? [] : recent.slice(first);
   const coded = kept.findLast((m) => m.role === "assistant" && m.code !== null);
   const messages = kept.map((m) => earlier(m, m === coded));
+  const mark = coded ? kept.indexOf(coded) - 1 : messages.length - 1;
+  if (mark >= 0) messages[mark] = cachedAfter(messages[mark]!);
   const naming = turn.untitled ? "\n\nThe task has no name yet: start your reply with one line `Title: <a short name for it>`." : "";
   return [
     ...messages,
     { role: "user", content: `${fence("data", turn.code, ' about="the current code"')}\n\n${turn.instruction}${naming}` },
   ];
+}
+
+/** How many of `count` earlier messages are left out: none up to HISTORY_MESSAGES, then WINDOW_STEP more at a time. */
+export function dropped(count: number): number {
+  return count <= HISTORY_MESSAGES ? 0 : Math.ceil((count - HISTORY_MESSAGES) / WINDOW_STEP) * WINDOW_STEP;
 }
 
 /** A reply's first line, if it names the task (see TITLE_LINE), and the rest. */
@@ -155,7 +179,9 @@ export async function studioTurn(
     const response = await agent.claude.stream(
       {
         max_tokens: MAX_TOKENS,
-        system: studioSystemPrompt(herald),
+        // The instructions are the same every turn, and most of the conversation is the same next turn (see conversation()):
+        // each has a cache breakpoint, so they cost a tenth when read again.
+        system: [{ type: "text", text: studioSystemPrompt(herald), ...CACHED }],
         messages: conversation(history, { ...turn, untitled }),
       },
       { onText: (delta) => pass(titles.push(delta)), onUsage: spend.onUsage, signal, choice },
