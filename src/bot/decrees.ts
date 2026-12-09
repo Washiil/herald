@@ -1,11 +1,12 @@
-import type { Message } from "discord.js";
+import type { Message, MessageReaction } from "discord.js";
 import * as discord from "discord.js";
 import { describeContext, recordCode, runAgent } from "../agent/index.ts";
 import { acting, orderRunner, type Requester } from "../court/index.ts";
 import type { OrderRow } from "../db/index.ts";
 import { collectAttachments } from "../discord/attachments.ts";
 import { ORDER_TIMEOUT_MS } from "../orders/index.ts";
-import { runCode } from "../runtime/sandbox.ts";
+import type { HeraldCtx } from "../runtime/ctx.ts";
+import { type RunResult, runCode } from "../runtime/sandbox.ts";
 import { errorLine, errorMessage } from "../util/errors.ts";
 import { bus } from "../util/events.ts";
 import { workScope } from "../util/log.ts";
@@ -20,41 +21,42 @@ const REACT = { pending: "⏳", ok: "✅", failed: "❌" } as const;
 /** Told the id of a decree's or order cast's command row as soon as it exists, before any slow work. */
 export type OnCommand = (commandId: number) => void;
 
-interface Work {
+export interface Work {
   /** Bookkeeping right after the command row is created, before the ⏳ reaction. */
   prepare?(commandId: number): void;
   /** The work itself, run as the requester. Throwing counts as failure with the error's message. */
   run(commandId: number): Promise<Outcome>;
 }
 
+/** Where a decree or order cast came from, as its command row records it. */
+export interface CommandOrigin {
+  channelId: string;
+  /** The message that gave it; null for one with no message (cast from the admin panel). */
+  messageId: string | null;
+  guildId: string | null;
+}
+
 /**
- * The life of a decree or order. In a server the channel only ever sees reactions (⏳, then ✅ or ❌),
- * and failure details go to the requester by DM; in a DM, failures are replied to right there.
- * Anything the work is meant to say is posted by the generated code itself. The whole run happens
- * "as" the requester, so courtier limits apply.
+ * A decree's or order cast's record, wherever it came from: its command row (and the events saying it started and ended),
+ * its work run "as" the requester, so courtier limits apply, and how it ended. `started` runs once the row exists, before
+ * the work (a ⏳ reaction, say).
  */
-async function carryOut(
+export async function runCommand(
   herald: Herald,
-  message: Message,
+  origin: CommandOrigin,
   command: string,
   requester: Requester,
   work: Work,
-  onCommand?: OnCommand,
-): Promise<void> {
+  hooks: { onCommand?: OnCommand; started?: () => Promise<void> } = {},
+): Promise<{ commandId: number; result: Outcome; ms: number }> {
   const { store } = herald;
   const started = performance.now();
-  const row = {
-    channelId: message.channelId,
-    text: command,
-    userId: requester.id,
-    messageId: message.id,
-    guildId: herald.guildFor(message)?.id ?? null,
-  };
+  const row = { ...origin, text: command, userId: requester.id };
   const commandId = store.insertCommand(row);
-  onCommand?.(commandId);
+  hooks.onCommand?.(commandId);
   bus.emit("command.start", { id: commandId, ...row });
   work.prepare?.(commandId);
-  const pending = await message.react(REACT.pending).catch(() => null);
+  await hooks.started?.();
   const result = await workScope.run(`cmd ${commandId}`, () =>
     acting.run(requester, async (): Promise<Outcome> => {
       try {
@@ -64,10 +66,34 @@ async function carryOut(
       }
     }),
   );
-
+  const ms = performance.now() - started;
   store.finishCommand(commandId, result.ok ? "ok" : "error", result.text);
-  bus.emit("command.end", { id: commandId, ok: result.ok, outcome: result.text, ms: performance.now() - started });
-  await pending?.users.remove(herald.client.user!.id).catch(() => {});
+  bus.emit("command.end", { id: commandId, ok: result.ok, outcome: result.text, ms });
+  return { commandId, result, ms };
+}
+
+/**
+ * The life of a decree or order given in a message. In a server the channel only ever sees reactions (⏳, then ✅ or ❌),
+ * and failure details go to the requester by DM; in a DM, failures are replied to right there. Anything the work is
+ * meant to say is posted by the generated code itself.
+ */
+async function carryOut(
+  herald: Herald,
+  message: Message,
+  command: string,
+  requester: Requester,
+  work: Work,
+  onCommand?: OnCommand,
+): Promise<void> {
+  const origin = { channelId: message.channelId, messageId: message.id, guildId: herald.guildFor(message)?.id ?? null };
+  const shown: { pending?: MessageReaction | null } = {};
+  const { commandId, result } = await runCommand(herald, origin, command, requester, work, {
+    onCommand,
+    started: async () => {
+      shown.pending = await message.react(REACT.pending).catch(() => null);
+    },
+  });
+  await shown.pending?.users.remove(herald.client.user!.id).catch(() => {});
   await message.react(result.ok ? REACT.ok : REACT.failed).catch(() => {});
   if (result.ok) return;
   await tellPrivately(message, requester, failureReport(commandId, message, command, result.text));
@@ -110,9 +136,32 @@ export function handleDecree(
 }
 
 /**
- * Casts a saved order: runs its code directly, with no Claude call to plan it (ctx.ai calls inside it
- * still cost). It runs as the caster, held to courtier limits if either the caster or whoever saved
- * the order is a courtier.
+ * Casting a saved order, as work: its code recorded and its use counted, then run directly, with no Claude call to plan
+ * it (ctx.ai calls inside it still cost), with the ctx `ctxFor` builds and within ORDER_TIMEOUT_MS. `ran` gets the run.
+ */
+export function orderWork(
+  herald: Herald,
+  order: OrderRow,
+  ctxFor: (commandId: number) => Promise<HeraldCtx>,
+  ran?: (run: RunResult) => void,
+): Work {
+  return {
+    prepare: (commandId) => {
+      recordCode(herald.store, commandId, { tool: "order", description: order.name, code: order.code });
+      herald.store.markOrderUsed(order.name);
+    },
+    run: async (commandId) => {
+      const run = await runCode(order.code, { ctx: await ctxFor(commandId), discord }, { timeoutMs: ORDER_TIMEOUT_MS });
+      ran?.(run);
+      if (run.ok) return { ok: true, text: `Order "${order.name}" cast.` };
+      return { ok: false, text: `Order "${order.name}" failed: ${errorLine(run.error!)}` };
+    },
+  };
+}
+
+/**
+ * Casts a saved order given in a message. It runs as the caster, held to courtier limits if either the caster or whoever
+ * saved the order is a courtier.
  */
 export function castOrder(
   herald: Herald,
@@ -124,21 +173,6 @@ export function castOrder(
   onCommand?: OnCommand,
 ): Promise<void> {
   const requester = orderRunner(caster, order.owner_id);
-  const work: Work = {
-    prepare: (commandId) => {
-      recordCode(herald.store, commandId, {
-        tool: "order",
-        description: order.name,
-        code: order.code,
-      });
-      herald.store.markOrderUsed(order.name);
-    },
-    run: async (commandId) => {
-      const ctx = await herald.ctxForMessage(message, requester, commandId, args);
-      const run = await runCode(order.code, { ctx, discord }, { timeoutMs: ORDER_TIMEOUT_MS });
-      if (run.ok) return { ok: true, text: `Order "${order.name}" cast.` };
-      return { ok: false, text: `Order "${order.name}" failed: ${errorLine(run.error!)}` };
-    },
-  };
+  const work = orderWork(herald, order, (commandId) => herald.ctxForMessage(message, requester, commandId, args));
   return carryOut(herald, message, command, requester, work, onCommand);
 }
