@@ -72,9 +72,18 @@
 		};
 	});
 
-	// Code set from outside (a reload, "Use this") replaces what's shown.
+	// Code set from outside (a reload, "Use this", a Studio version) replaces what's shown as one edit, so Ctrl+Z brings the
+	// code before it back. (A read-only editor refuses edits, and has nothing to undo: it's simply replaced.)
 	$effect(() => {
-		if (view && value !== view.getValue()) view.setValue(value);
+		const model = view?.getModel();
+		if (!view || !model || value === model.getValue()) return;
+		if (readonly) {
+			view.setValue(value);
+			return;
+		}
+		view.pushUndoStop();
+		view.executeEdits("herald", [{ range: model.getFullModelRange(), text: value }]);
+		view.pushUndoStop();
 	});
 	$effect(() => view?.updateOptions({ readOnly: readonly }));
 	// An editor that becomes editable (its code has loaded) is checked from then on, and one locked stops being checked.
