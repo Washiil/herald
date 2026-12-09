@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { bus } from "../util/events.ts";
 import { migrate, openDb, Store } from "./index.ts";
+import { relabelGuessedOutcomes } from "./migrations.ts";
 
 test("migrations apply once and are idempotent", () => {
   const db = openDb(":memory:");
@@ -9,6 +10,48 @@ test("migrations apply once and are idempotent", () => {
   expect(user_version).toBeGreaterThanOrEqual(2);
   const tables = (db.query("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((r) => r.name);
   expect(tables).toEqual(expect.arrayContaining(["tasks", "commands", "kv", "usage"]));
+});
+
+test("decrees whose outcome was read from Claude's words are relabelled: refusals by rule declined, misread successes ok", () => {
+  // Each rule matches the outcome's start, but a courtier limit anywhere in it; every match is case-sensitive.
+  const store = new Store(openDb(":memory:"));
+  const ended = (status: "ok" | "error", outcome: string) => {
+    const id = store.insertCommand({ channelId: "c", text: "decree" });
+    store.finishCommand(id, status, outcome);
+    return id;
+  };
+  const decrees = {
+    classifier: ended("error", "The herald declines this decree (bio)."),
+    courtier: ended("error", "only the monarch may kick members."),
+    courtierMidway: ended("error", "that timeout came from the monarch's decree, and only the monarch may lift it."),
+    courtierCapitalised: ended("error", "Only the monarch may kick members."),
+    itself: ended("error", "Herald doesn't discuss itself."),
+    host: ended("error", "details of the host stay private."),
+    wont: ended("error", "I won't post that."),
+    misreadNo: ended("error", "no. The plant task is set up."),
+    misreadComma: ended("error", "no, I haven't kicked him yet."),
+    nothing: ended("error", "nothing to report. Five new tasks are active."),
+    failed: ended("error", "no one named Diego is in the server."),
+    capitalised: ended("error", "No. That didn't work."),
+    succeeded: ended("ok", "I won't forget: saved."),
+  };
+  relabelGuessedOutcomes(store.db);
+  const statuses = Object.fromEntries(Object.entries(decrees).map(([name, id]) => [name, store.getCommand(id)!.status]));
+  expect(statuses).toEqual({
+    classifier: "declined",
+    courtier: "declined",
+    courtierMidway: "declined",
+    courtierCapitalised: "error",
+    itself: "declined",
+    host: "declined",
+    wont: "declined",
+    misreadNo: "ok",
+    misreadComma: "ok",
+    nothing: "ok",
+    failed: "error",
+    capitalised: "error",
+    succeeded: "ok",
+  });
 });
 
 test("kv round-trips JSON values", () => {

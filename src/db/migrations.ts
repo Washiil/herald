@@ -5,6 +5,37 @@ import { NO_SEEDS, type Seeds } from "./seeds.ts";
 /** A schema step: SQL to run, or a function for data changes (given the seeds a fresh database starts with). */
 type Migration = string | ((db: Database, seeds: Seeds) => void);
 
+/**
+ * Before Claude reported how a decree ended, Herald read it from a "FAILED:" line, and every refusal counted as a
+ * failure. This relabels those decrees by their outcome's words: refusals by rule (Claude's safety classifiers or its
+ * own "I won't", courtier limits, the monarch's standing instructions) as declined, and successes misread from
+ * "FAILED: no." or "FAILED: nothing to report." as ok. Only failed decrees change, and every match is case-sensitive.
+ *
+ * It's shipped as a migration (in MIGRATIONS, by name so its test can run it): never edit it, even to tidy it up, since
+ * databases it already ran on won't run it again. To relabel more, append a new migration.
+ */
+export function relabelGuessedOutcomes(db: Database): void {
+  const where = {
+    /** The outcome starts with the words. */
+    start: "substr(outcome, 1, length($words)) = $words",
+    /** The words are anywhere in it: a courtier limit is often named mid-sentence ("…, and only the monarch may lift it"). */
+    anywhere: "instr(outcome, $words) > 0",
+  };
+  const rules: [to: "declined" | "ok", match: keyof typeof where, words: string][] = [
+    ["declined", "start", "The herald declines this decree"],
+    ["declined", "anywhere", "only the monarch may"],
+    ["declined", "start", "Herald doesn't discuss itself"],
+    ["declined", "start", "details of the host stay private"],
+    ["declined", "start", "I won't "],
+    ["ok", "start", "no. "],
+    ["ok", "start", "no, "],
+    ["ok", "start", "nothing to report"],
+  ];
+  for (const [to, match, words] of rules) {
+    db.query(`UPDATE commands SET status = $to WHERE status = 'error' AND ${where[match]}`).run({ $to: to, $words: words });
+  }
+}
+
 const MIGRATIONS: Migration[] = [
   `
   CREATE TABLE tasks (
@@ -198,6 +229,8 @@ const MIGRATIONS: Migration[] = [
   ALTER TABLE studio_sessions ADD COLUMN order_name TEXT;
   CREATE INDEX studio_sessions_order ON studio_sessions (order_name, updated_at);
   `,
+  // Decrees whose outcome was read from Claude's words: refusals declined, misread successes ok.
+  relabelGuessedOutcomes,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */
