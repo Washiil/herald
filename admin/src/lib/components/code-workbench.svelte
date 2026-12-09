@@ -9,6 +9,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Resizable from "#lib/components/ui/resizable/index.js";
 	import type { CodeEditing } from "#lib/editing.svelte.ts";
+	import { MOD } from "#lib/keys.ts";
 
 	/** A task's or order's code page: a toolbar, the editor on the left, and tabs on the right (below it on a phone). */
 	let {
@@ -33,7 +34,7 @@
 				{#if editing.dirty}
 					<span class="flex items-center gap-1.5 text-amber-700 dark:text-amber-400"><span class="size-1.5 rounded-full bg-amber-500"></span>Unsaved changes</span>
 				{:else}
-					<span class="text-muted-foreground">Saved · <kbd class="font-mono">Ctrl S</kbd> saves</span>
+					<span class="text-muted-foreground">Saved · <kbd class="font-mono">{MOD} S</kbd> saves</span>
 				{/if}
 			</span>
 		</div>

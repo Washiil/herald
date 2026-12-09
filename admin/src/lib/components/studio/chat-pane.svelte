@@ -9,6 +9,7 @@
 	import ChatReply from "#lib/components/studio/chat-reply.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 	import { usd } from "#lib/format.ts";
+	import { MOD } from "#lib/keys.ts";
 	import type { StudioChat } from "#lib/studio/chat.svelte.ts";
 	import { sentWith, versionAction, versionNumbers } from "#lib/studio/versions.ts";
 
@@ -115,7 +116,9 @@
 		{tools}
 	>
 		{#snippet hint()}
-			{#if chat.cost}This session: {usd(chat.cost)} ·{/if} Enter sends{chat.pending ? ", Esc stops" : ""}. Claude sees the editor's code as it is.
+			{#if chat.cost}This session: {usd(chat.cost)} ·{/if}
+			<kbd class="font-mono">Enter</kbd> sends (<kbd class="font-mono">{MOD} Enter</kbd> from anywhere) ·
+			<kbd class="font-mono">Esc</kbd> stops · <kbd class="font-mono">{MOD} S</kbd> saves
 		{/snippet}
 	</ChatComposer>
 </div>

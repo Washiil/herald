@@ -52,6 +52,7 @@
 	import { nameDetail } from "#lib/crumb.svelte.ts";
 	import { CodeEditing } from "#lib/editing.svelte.ts";
 	import { IsMobile } from "#lib/hooks/is-mobile.svelte.ts";
+	import { withMod } from "#lib/keys.ts";
 	import { keys, queries } from "#lib/queries.ts";
 	import { StudioChat } from "#lib/studio/chat.svelte.ts";
 	import { deployButton } from "#lib/studio/deploy.ts";
@@ -207,6 +208,21 @@
 		return watched.attach();
 	});
 
+	/**
+	 * The Studio's shortcuts, wherever the focus is (the editor and the composer handle theirs first): Ctrl/⌘ S saves now,
+	 * Ctrl/⌘ Enter sends what's in the composer, Esc stops the reply being written.
+	 */
+	function shortcut(event: KeyboardEvent) {
+		if (event.defaultPrevented || event.isComposing) return;
+		const act = withMod(event) ? MOD_KEYS[event.key.toLowerCase()] : event.key === "Escape" && stoppable() ? () => chat.stop() : undefined;
+		if (!act) return;
+		event.preventDefault();
+		act();
+	}
+	const MOD_KEYS: Record<string, () => void> = { s: () => void saver.flush(), enter: () => void chat.send() };
+	/** Esc stops a reply being written, unless it's closing a menu or dialog (the model picker, say) instead. */
+	const stoppable = () => chat.pending && !document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]');
+
 	/** Puts a prompt in the chat's composer (after what's there), and brings the chat forward on a narrow screen. */
 	function sendToChat(prompt: string) {
 		chat.composer = chat.composer.trim() ? `${chat.composer.trim()}\n\n${prompt}` : prompt;
@@ -271,6 +287,7 @@
 
 <!-- Hidden (a phone locking, the tab switched away): save now, in case the page never comes back. It's still alive, so as usual. -->
 <svelte:document onvisibilitychange={() => document.visibilityState === "hidden" && void saver.flush()} />
+<svelte:window onkeydown={shortcut} />
 
 {#snippet chatPane()}
 	<ChatPane
@@ -298,6 +315,8 @@
 	<CodeEditor
 		bind:value={editing.draft}
 		problems={editing.problems}
+		onSave={() => void saver.flush()}
+		onSubmit={() => void chat.send()}
 		label="The task's code"
 		placeholder={linked ? undefined : "Ask Claude for the task in the chat, or write its setup here."}
 		height="auto"

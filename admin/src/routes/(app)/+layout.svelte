@@ -11,6 +11,7 @@
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
 	import { crumb } from "#lib/crumb.svelte.ts";
+	import { MOD } from "#lib/keys.ts";
 	import { live } from "#lib/live.svelte.ts";
 	import { LAYOUTS, pageOf } from "#lib/nav.ts";
 	import { session } from "#lib/session.ts";
@@ -25,7 +26,6 @@
 	const refused = $derived(!!current?.monarchOnly && !session.isMonarch);
 	const frame = $derived(LAYOUTS[(!refused && current?.layout) || "page"]);
 	let searching = $state(false);
-	const isMac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
 
 	$effect(() => {
 		live.connect(client);
@@ -67,7 +67,7 @@
 				>
 					<Search class="size-4" />
 					<span class="hidden sm:inline">Search…</span>
-					<kbd class="ml-auto hidden rounded border bg-background px-1.5 font-mono text-[10px] sm:inline">{isMac ? "⌘" : "Ctrl"} K</kbd>
+					<kbd class="ml-auto hidden rounded border bg-background px-1.5 font-mono text-[10px] sm:inline">{MOD} K</kbd>
 				</button>
 				<LiveDot />
 			</div>
