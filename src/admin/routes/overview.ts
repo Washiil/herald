@@ -60,14 +60,11 @@ export const overviewRoutes = [
     method: "GET",
     path: "/api/overview",
     run: ({ herald }): OverviewResponse => {
-      const { client, store, monarchId, tasks } = herald;
+      const { client, store, monarchId } = herald;
       const db = store.db;
       const week = lastAndBefore(WEEK_DAYS * DAY_MS);
       const day = lastAndBefore(DAY_MS);
       const chart = lastDays(CHART_DAYS);
-      const running = tasks.list();
-      const failing = new Set(running.flatMap((t) => (t.failures ? [t.id] : [])));
-      const active = store.activeTasks();
       return {
         health: health(client),
         model: { model: herald.agent.claude.model, effort: herald.agent.claude.effort },
@@ -78,12 +75,7 @@ export const overviewRoutes = [
           allTime: usageIn(db, { from: 0, to: Number.MAX_SAFE_INTEGER }),
         },
         decrees: { lastDay: decreeCounts(db, day.last), dayBefore: decreeCounts(db, day.before) },
-        activeTasks: active.length,
-        dormantTasks: active.length - running.length,
-        failingTasks: taskSummaries(
-          herald,
-          active.filter((t) => failing.has(t.id)),
-        ),
+        liveTasks: taskSummaries(herald, store.activeTasks()),
         spendByDay: spendByDay(db, monarchId, chart),
         decreesByDay: decreesByDay(db, chart),
         recentDecrees: decreeSummaries(herald, decreesPage(db, { limit: RECENT_DECREES })),

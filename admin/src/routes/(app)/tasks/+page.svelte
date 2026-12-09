@@ -1,39 +1,36 @@
 <script lang="ts">
 	import Plus from "@lucide/svelte/icons/plus";
 	import { createQuery } from "@tanstack/svelte-query";
-	import type { TaskSummary } from "$api";
-	import { type TaskState, taskState } from "#lib/badges.ts";
+	import { taskState } from "#lib/badges.ts";
 	import { taskColumns } from "#lib/columns.ts";
 	import DataTable from "#lib/components/data-table.svelte";
+	import LiveTaskCard from "#lib/components/live-task-card.svelte";
 	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
+	import SectionHeading from "#lib/components/section-heading.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
 	import TaskActions from "#lib/components/task-actions.svelte";
 	import TaskRow from "#lib/components/task-row.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { renderComponent } from "#lib/components/ui/data-table/index.js";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import { queries } from "#lib/queries.ts";
+	import { isLive, LIVE_STATES, type LiveState, liveCounts, liveOrder } from "#lib/tasks.ts";
 
+	/** Active tasks as cards, filtered by state; the ones that ended this week in a table under them. */
 	const tasks = createQuery(() => queries.tasks());
-	const actions = { id: "actions", header: "", cell: ({ row }: { row: { original: TaskSummary } }) => renderComponent(TaskActions, { task: row.original }) };
+	const live = $derived(tasks.data && liveOrder(tasks.data.filter((t) => isLive(taskState(t)))));
+	const ended = $derived(tasks.data?.filter((t) => !isLive(taskState(t))));
+	const counts = $derived(live && liveCounts(live));
 
-	/** Which tasks each filter shows. */
-	const SHOWS = {
-		all: { label: "All", keep: () => true },
-		running: { label: "Running", keep: (s: TaskState) => s === "running" },
-		failing: { label: "Failing", keep: (s: TaskState) => s === "failing" },
-		dormant: { label: "Dormant", keep: (s: TaskState) => s === "dormant" },
-		ended: { label: "Ended this week", keep: (s: TaskState) => s === "done" || s === "cancelled" || s === "error" },
-	} as const;
-	type Show = keyof typeof SHOWS;
-	let show = $state<Show>("all");
-	const shown = $derived(tasks.data?.filter((t) => SHOWS[show].keep(taskState(t))));
-	const columns = $derived(taskColumns({ actions, rows: shown }));
-	const options = $derived(
-		(Object.keys(SHOWS) as Show[])
-			.map((value) => ({ value, label: SHOWS[value].label, count: tasks.data?.filter((t) => SHOWS[value].keep(taskState(t))).length }))
-			.filter((o) => o.value === "all" || o.value === show || o.count),
-	);
+	const LABELS: Record<LiveState, string> = { running: "Running", failing: "Failing", dormant: "Dormant" };
+	let show = $state<LiveState | "all">("all");
+	const shown = $derived(live?.filter((t) => show === "all" || taskState(t) === show));
+	/** All, then each state that has tasks in it (and the one chosen, so it can be seen to have emptied). */
+	const options = $derived([
+		{ value: "all" as const, label: "All", count: live?.length },
+		...LIVE_STATES.filter((s) => counts?.[s] || s === show).map((s) => ({ value: s, label: LABELS[s], count: counts?.[s] })),
+	]);
+	const columns = $derived(taskColumns({ rows: ended }));
 </script>
 
 <PageHeader>
@@ -42,7 +39,38 @@
 	{/snippet}
 </PageHeader>
 
-<DataTable label="tasks" data={shown} error={tasks.error} {columns} filterable href={(t) => `/tasks/${t.id}`} empty="No tasks are active, and none ended this week.">
-	{#snippet toolbar()}<Segmented label="Show" bind:value={show} {options} />{/snippet}
-	{#snippet card(task)}<TaskRow {task} />{/snippet}
-</DataTable>
+{#if tasks.isError}<p class="mb-4 text-destructive" role="alert">Couldn't load the tasks: {tasks.error.message}</p>{/if}
+
+<div class="grid gap-8">
+	<section class="grid gap-3" aria-label="Live tasks">
+		<SectionHeading title="Live" count={live?.length}>
+			{#if live?.length}<Segmented label="Show" bind:value={show} {options} />{/if}
+		</SectionHeading>
+		{#if !shown}
+			<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{#each { length: 3 }, i (i)}<Skeleton class="h-[5.5rem] rounded-lg" />{/each}</div>
+		{:else if shown.length}
+			<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+				{#each shown as task (task.id)}
+					<LiveTaskCard {task}>
+						{#snippet actions()}<TaskActions {task} />{/snippet}
+					</LiveTaskCard>
+				{/each}
+			</div>
+		{:else}
+			<p class="rounded-lg border border-dashed px-4 py-5 text-muted-foreground">
+				{live?.length ? `No ${LABELS[show as LiveState].toLowerCase()} tasks now.` : "No task is running. A decree that keeps going (a listener or a timer) shows up here."}
+			</p>
+		{/if}
+	</section>
+
+	<section class="grid gap-3" aria-label="Tasks that ended this week">
+		<SectionHeading title="Ended this week" count={ended?.length} />
+		{#if ended && !ended.length}
+			<p class="rounded-lg border border-dashed px-4 py-5 text-muted-foreground">None ended this week.</p>
+		{:else}
+			<DataTable label="tasks that ended this week" data={ended} error={tasks.error} {columns} filterable href={(t) => `/tasks/${t.id}`}>
+				{#snippet card(task)}<TaskRow {task} />{/snippet}
+			</DataTable>
+		{/if}
+	</section>
+</div>

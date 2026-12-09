@@ -18,10 +18,10 @@ import type {
   TaskRow,
   UsageTotals,
 } from "../db/schema.ts";
+import type { TaskPulse } from "../runtime/tasks/pulse.ts";
 import type { EventType, HeraldEvents } from "../util/events.ts";
 
 export type { Effort, ModelChoice } from "../config/schema.ts";
-
 export type {
   CommandStatus,
   HandledAs,
@@ -32,6 +32,7 @@ export type {
   StudioSessionRow,
   TaskStatus,
 } from "../db/schema.ts";
+export type { TaskPulse } from "../runtime/tasks/pulse.ts";
 
 /**
  * Every error response's body. `issues` lists what was wrong with a request body or query that failed
@@ -155,11 +156,8 @@ export interface OverviewResponse {
   spend: { today: UsageTotals; lastSevenDays: UsageTotals; previousSevenDays: UsageTotals; allTime: UsageTotals };
   /** Decrees in the last 24 hours and the 24 before, with how many failed. */
   decrees: { lastDay: { decrees: number; failed: number }; dayBefore: { decrees: number; failed: number } };
-  activeTasks: number;
-  /** Active tasks that aren't running (e.g. Herald started in safe mode). */
-  dormantTasks: number;
-  /** Running tasks whose latest run failed. */
-  failingTasks: TaskSummary[];
+  /** Every active task, running or not (dormant, e.g. Herald started in safe mode), oldest first. */
+  liveTasks: TaskSummary[];
   /** The last 30 days. */
   spendByDay: DaySpend[];
   /** The last 30 days (days without decrees left out). */
@@ -227,6 +225,8 @@ export type TaskSummary = Omit<TaskRow, "code" | "state"> & {
   failures: number | null;
   /** Its owner (the monarch, for a task without one). */
   owner: Person;
+  /** What it waits on and how its latest runs went, while running. */
+  pulse: TaskPulse | null;
 };
 
 /** An order in a list: its row without the code, with its owner (the monarch, for one without). */

@@ -5,7 +5,7 @@
 import type { QueryClient } from "@tanstack/svelte-query";
 import type { AdminEvent } from "$api";
 import { api } from "./api.ts";
-import { batch } from "./batch.ts";
+import { type Batch, batch } from "./batch.ts";
 import { firstPageOnly, onNews } from "./paging.ts";
 import { keys, type Topic } from "./queries.ts";
 
@@ -14,22 +14,26 @@ export type LogEvent = Extract<AdminEvent, { type: "log" }>;
 
 const MAX_ACTIVITY = 200;
 const MAX_LOGS = 1000;
-/** Events are gathered this long before the queries they touch refresh, once each. */
-const BATCH_MS = 250;
-/** Spend events come in bursts (one per Claude turn), so the queries they touch refresh at most this often. */
-const SPEND_BATCH_MS = 2000;
+/**
+ * How long events are gathered before the queries they touch refresh, once each. `soon` for most; `slow` for spend,
+ * which comes in bursts (one event per Claude turn); `runs` for task runs, which a busy listener sends without end, and
+ * which refresh only each topic's own query (the task list, not every open task's page under it).
+ */
+const PACES = { soon: { ms: 250, exact: false }, slow: { ms: 2000, exact: false }, runs: { ms: 5000, exact: true } } as const;
+type Pace = keyof typeof PACES;
 
 /**
- * What each kind of event makes stale. `slow`: gathered over the longer window. `adds`: the paged list it
- * adds a row to (counted as new for a reader who paged through it). Log lines are appended, not refetched.
+ * What each kind of event makes stale, and at what pace (`soon` unless given). `adds`: the paged list it adds a row to
+ * (counted as new for a reader who paged through it). Log lines are appended, not refetched.
  */
-const INVALIDATES: Record<EventType, { topics: Topic[]; slow?: true; adds?: Topic }> = {
+const INVALIDATES: Record<EventType, { topics: Topic[]; pace?: Pace; adds?: Topic }> = {
 	message: { topics: ["inbox", "users"], adds: "inbox" },
 	dm: { topics: ["users"] },
 	"command.start": { topics: ["decrees", "overview"], adds: "decrees" },
 	"command.end": { topics: ["decrees", "overview", "users", "orders"] }, // a decree may have saved an order
-	usage: { topics: ["usage", "users", "overview"], slow: true },
-	"task.run": { topics: [] }, // can fire many times a second; task pages show runs from the feed
+	usage: { topics: ["usage", "users", "overview"], pace: "slow" },
+	// Tasks' cards (their latest runs, whether they're failing) catch up; a task's own page follows its runs from the feed.
+	"task.run": { topics: ["tasks", "overview"], pace: "runs" },
 	"task.status": { topics: ["tasks", "overview", "users"] },
 	log: { topics: [] },
 };
@@ -48,8 +52,9 @@ class Live {
 	private lastSeq = 0;
 	/** Rows added to each paged list since its queries were last refreshed. */
 	private arrivals = new Map<Topic, number>();
-	private readonly soon = batch<Topic>(BATCH_MS, (topics) => this.refresh(topics));
-	private readonly later = batch<Topic>(SPEND_BATCH_MS, (topics) => this.refresh(topics));
+	private readonly batches = Object.fromEntries(
+		Object.entries(PACES).map(([pace, { ms, exact }]) => [pace, batch<Topic>(ms, (topics) => this.refresh(topics, exact))]),
+	) as Record<Pace, Batch<Topic>>;
 	private readonly listeners = new Set<(event: AdminEvent) => void>();
 
 	/** Calls `fn` with every new event (log lines included) until the function it returns is called. */
@@ -83,8 +88,7 @@ class Live {
 		this.source?.close();
 		this.source = undefined;
 		this.connected = false;
-		this.soon.cancel();
-		this.later.cancel();
+		for (const b of Object.values(this.batches)) b.cancel();
 		this.activity = [];
 		this.logs = [];
 		this.waiting = {};
@@ -105,20 +109,23 @@ class Live {
 		if (event.type === "log") append(this.logs, event, MAX_LOGS);
 		else append(this.activity, event, MAX_ACTIVITY);
 		for (const fn of this.listeners) fn(event);
-		const { topics, slow, adds } = INVALIDATES[event.type];
+		const { topics, pace = "soon", adds } = INVALIDATES[event.type];
 		if (adds) this.arrivals.set(adds, (this.arrivals.get(adds) ?? 0) + 1);
-		(slow ? this.later : this.soon).add(topics);
+		this.batches[pace].add(topics);
 	}
 
-	/** Refetches what the topics cover, except paged lists the reader loaded more of: those wait, with a count of what's new. */
-	private refresh(topics: Set<Topic>): void {
+	/**
+	 * Refetches what the topics cover (`exact`: only each topic's own query), except paged lists the reader loaded more
+	 * of: those wait, with a count of what's new.
+	 */
+	private refresh(topics: Set<Topic>, exact: boolean): void {
 		const client = this.client;
 		if (!client) return;
 		for (const topic of topics) {
 			const arrived = this.arrivals.get(topic) ?? 0;
 			this.arrivals.delete(topic);
 			let held = false;
-			for (const query of client.getQueryCache().findAll({ queryKey: keys[topic] })) {
+			for (const query of client.getQueryCache().findAll({ queryKey: keys[topic], exact })) {
 				const hold = onNews(query.state.data) === "hold";
 				held ||= hold;
 				void client.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType: hold ? "none" : "active" });

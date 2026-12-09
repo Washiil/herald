@@ -124,7 +124,7 @@
 				{#each table.getHeaderGroups() as group (group.id)}
 					<Table.Row>
 						{#each group.headers as header (header.id)}
-							<Table.Head class={["bg-muted/50", ...headPlacement(header.column.columnDef.meta)]}>
+							<Table.Head class={["bg-muted/50 first:pl-4 last:pr-4", ...headPlacement(header.column.columnDef.meta)]}>
 								{#if !header.isPlaceholder}
 									<FlexRender content={header.column.columnDef.header} context={header.getContext()} />
 								{/if}
@@ -144,7 +144,7 @@
 					{#each table.getRowModel().rows.slice(0, limit) as row (row.id)}
 						<Table.Row class={href && "cursor-pointer"} onclick={(event: MouseEvent) => open(event, row.original)}>
 							{#each row.getVisibleCells() as cell (cell.id)}
-								<Table.Cell class={["align-middle", ...placement(cell.column.columnDef.meta)]}>
+								<Table.Cell class={["align-middle first:pl-4 last:pr-4", ...placement(cell.column.columnDef.meta)]}>
 									<FlexRender content={cell.column.columnDef.cell} context={cell.getContext()} />
 								</Table.Cell>
 							{/each}

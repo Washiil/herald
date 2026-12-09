@@ -1,6 +1,7 @@
 /** Every page of the panel, for the sidebar, the page headers and the ⌘K palette. */
 import type { Component } from "svelte";
 import type { OverviewResponse } from "$api";
+import { liveCounts } from "./tasks.ts";
 import type { Tone } from "./tones.ts";
 import Activity from "@lucide/svelte/icons/activity";
 import CircleDollarSign from "@lucide/svelte/icons/circle-dollar-sign";
@@ -59,8 +60,9 @@ export const PAGES: Page[] = [
 		icon: ListChecks,
 		group: "Automation",
 		badge: (o) => {
-			if (o.failingTasks.length) return { count: o.failingTasks.length, tone: "danger", title: "failing: fix, restart or cancel them" };
-			if (o.dormantTasks) return { count: o.dormantTasks, tone: "warning", title: "dormant: active but not running" };
+			const { failing, dormant } = liveCounts(o.liveTasks);
+			if (failing) return { count: failing, tone: "danger", title: "failing: fix, restart or cancel them" };
+			if (dormant) return { count: dormant, tone: "warning", title: "dormant: active but not running" };
 			return null;
 		},
 	},

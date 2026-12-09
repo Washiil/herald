@@ -19,6 +19,7 @@
 	import { live } from "#lib/live.svelte.ts";
 	import { queries } from "#lib/queries.ts";
 	import { session } from "#lib/session.ts";
+	import { liveCounts } from "#lib/tasks.ts";
 	import { TONE_BADGE, TONE_DOT, TONE_TEXT } from "#lib/tones.ts";
 
 	const overview = createQuery(() => queries.overview());
@@ -35,7 +36,9 @@
 	}
 
 	const failed = $derived(o?.decrees.lastDay.failed ?? 0);
-	const failing = $derived(o?.failingTasks.length ?? 0);
+	const counts = $derived(o && liveCounts(o.liveTasks));
+	const failingTasks = $derived(o?.liveTasks.filter((t) => t.failures) ?? []);
+	const failing = $derived(failingTasks.length);
 	/** Every failure of the last day and every failing task; the card lists the latest few of the failures. */
 	const attention = $derived((o?.decrees.lastDay.failed ?? 0) + failing);
 	const unlisted = $derived(o ? o.decrees.lastDay.failed - o.failedDecrees.length : 0);
@@ -114,18 +117,18 @@
 		</StatCard>
 		<StatCard
 			label="Active tasks"
-			value={o && count(o.activeTasks)}
+			value={o && count(o.liveTasks.length)}
 			href="/tasks"
 		>
 			{#snippet hint()}
 				{#if !o}
 					…
-				{:else if !o.activeTasks}
+				{:else if !o.liveTasks.length || !counts}
 					None active
 				{:else}
-					{count(o.activeTasks - o.dormantTasks)} running
+					{count(counts.running + counts.failing)} running
 					{#if failing}· <span class={TONE_TEXT.danger}>{failing} failing</span>{/if}
-					{#if o.dormantTasks}· <span class={TONE_TEXT.warning} title="Active but not running, e.g. Herald started in safe mode">{o.dormantTasks} dormant</span>{/if}
+					{#if counts.dormant}· <span class={TONE_TEXT.warning} title="Active but not running, e.g. Herald started in safe mode">{counts.dormant} dormant</span>{/if}
 				{/if}
 			{/snippet}
 		</StatCard>
@@ -178,7 +181,7 @@
 						Nothing failed lately.
 					</div>
 				{:else}
-					{#each o.failingTasks as task (task.id)}
+					{#each failingTasks as task (task.id)}
 						<a href={`/tasks/${task.id}`} class="-mx-2 grid gap-0.5 rounded-md px-2 py-1.5 hover:bg-accent/60">
 							<span class="flex items-center gap-2 text-sm">
 								<StatusBadge kind="task" status="error" />

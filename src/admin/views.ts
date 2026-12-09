@@ -20,6 +20,7 @@ export function taskSummaries(herald: Herald, rows: TaskRow[]): TaskSummary[] {
     running: running.has(row.id),
     failures: running.get(row.id) ?? null,
     owner: person(row.owner_id ?? herald.monarchId),
+    pulse: herald.tasks.pulse(row.id),
   }));
 }
 

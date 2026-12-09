@@ -8,7 +8,7 @@
 		tone,
 		max = 80,
 		expand = true,
-		width = "max-w-[50vw] md:max-w-xl",
+		width = "max-w-[50vw] md:max-w-md",
 	}: { text: string; tone?: "error"; max?: number; expand?: boolean; /** How wide it may grow before it's cut. */ width?: string } = $props();
 	let open = $state(false);
 	const long = $derived(text.length > max);

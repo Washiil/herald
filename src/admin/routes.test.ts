@@ -214,24 +214,27 @@ test("the tasks list marks which tasks are running; a task's page has its code a
   expect((await call("/api/tasks/tnope")).status).toBe(404);
 });
 
-test("a running task counts as failing only while its latest run failed", async () => {
+test("a running task counts as failing only while its latest run failed, and its pulse shows its runs", async () => {
   const { id } = await herald.tasks.create({
     description: "flaky",
     code: `task.on("messageCreate", (m) => { if (m.fail) throw new Error("flake"); });`,
     commandId: null,
     ctx: {} as any,
   });
-  const failing = async () => (await get<OverviewResponse>("/api/overview")).failingTasks.map((t) => t.id);
+  const failing = async () => (await get<OverviewResponse>("/api/overview")).liveTasks.filter((t) => t.failures).map((t) => t.id);
   const run = async (fail: boolean) => {
     const ran = nextEvent("task.run", (e) => e.id === id);
     client.emit("messageCreate", { author: { id: STRANGER }, fail });
     await ran;
   };
+  const pulse = async () => (await get<OverviewResponse>("/api/overview")).liveTasks.find((t) => t.id === id)!.pulse;
   await run(true);
   expect(await failing()).toEqual([id]);
   await run(false); // recovered, though the row still holds the last error
   expect(store.getTask(id)!.last_error).toContain("flake");
   expect(await failing()).toEqual([]);
+  // Its card shows what it listens to and how its runs went.
+  expect(await pulse()).toEqual({ events: ["messageCreate"], every: [], nextRunAt: null, recentRuns: [false, true] });
   herald.tasks.cancel(id);
 });
 
@@ -326,8 +329,14 @@ test("the overview sums spend and counts today's decrees and tasks", async () =>
   expect(overview.health).toMatchObject({ ready: true, pingMs: 42, guilds: 1 });
   expect(overview.spend.allTime.cost).toBeCloseTo(1.9);
   expect(overview.decrees.lastDay.decrees).toBe(3);
-  expect(overview.failingTasks).toEqual([]);
-  expect(overview.dormantTasks).toBe(overview.activeTasks - herald.tasks.list().length);
+  expect(overview.liveTasks.map((t) => t.id).sort()).toEqual(
+    store
+      .activeTasks()
+      .map((t) => t.id)
+      .sort(),
+  );
+  expect(overview.liveTasks.filter((t) => t.running).length).toBe(herald.tasks.list().length);
+  expect(overview.liveTasks.filter((t) => t.failures)).toEqual([]);
   expect(overview.model).toEqual({ model: "claude-opus-5-5", effort: "medium" });
   expect(overview.recentDecrees.map((d) => d.id)).toEqual([...overview.recentDecrees.map((d) => d.id)].sort((a, b) => b - a));
   expect(overview.decreesByDay.reduce((n, d) => n + d.decrees, 0)).toBeGreaterThanOrEqual(3);

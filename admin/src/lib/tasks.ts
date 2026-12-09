@@ -1,0 +1,53 @@
+/** How a live task reads on its card: what sets it off, and the order cards come in. Pure, so `bun test` can check it. */
+import type { TaskPulse, TaskSummary } from "$api";
+import { type TaskState, taskState } from "./badges.ts";
+
+/** The states a task can be in while it's active: the ones that get a card. */
+export const LIVE_STATES = ["failing", "dormant", "running"] as const satisfies readonly TaskState[];
+export type LiveState = (typeof LIVE_STATES)[number];
+
+export const isLive = (state: TaskState): state is LiveState => (LIVE_STATES as readonly TaskState[]).includes(state);
+
+/** Units for a timer's period, largest first: what one of it is called, and how a count of them reads. */
+const UNITS: [ms: number, one: string, many: string][] = [
+	[86_400_000, "day", "days"],
+	[3_600_000, "hour", "hours"],
+	[60_000, "minute", "min"],
+	[1000, "second", "s"],
+];
+
+/** A repeating timer's period, in the largest unit it's a whole number of: "every day", "every 30 min", "every 90 s". */
+export function every(ms: number): string {
+	const [size, one, many] = UNITS.find(([size]) => ms % size === 0) ?? UNITS.at(-1)!;
+	const n = Math.round(ms / size);
+	return n === 1 ? `every ${one}` : `every ${n} ${many}`;
+}
+
+/**
+ * What sets a running task off, in a few words: "listener · messageCreate", "timer · every 30 min", both joined, or
+ * "timer · once" for one-off timers alone. Null if it waits on nothing it says (or isn't running).
+ */
+export function trigger(pulse: TaskPulse | null): string | null {
+	if (!pulse) return null;
+	const parts: string[] = [];
+	if (pulse.events.length) parts.push(`listener · ${pulse.events.join(", ")}`);
+	if (pulse.every.length) parts.push(`timer · ${pulse.every.map(every).join(", ")}`);
+	else if (pulse.nextRunAt !== null) parts.push("timer · once");
+	return parts.length ? parts.join(" · ") : null;
+}
+
+/** Live tasks in the order their cards show: failing first, then dormant, then running; the latest to run first within each. */
+export function liveOrder(tasks: TaskSummary[]): TaskSummary[] {
+	const rank = (t: TaskSummary) => LIVE_STATES.indexOf(taskState(t) as LiveState);
+	return tasks.toSorted((a, b) => rank(a) - rank(b) || (b.last_run_at ?? 0) - (a.last_run_at ?? 0));
+}
+
+/** How many live tasks are in each state. */
+export function liveCounts(tasks: TaskSummary[]): Record<LiveState, number> {
+	const counts = { failing: 0, dormant: 0, running: 0 };
+	for (const t of tasks) {
+		const state = taskState(t);
+		if (isLive(state)) counts[state]++;
+	}
+	return counts;
+}
