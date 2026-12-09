@@ -187,6 +187,7 @@ test("asking runs Claude's queries and returns its answer, the last table, a cha
 
   const first = bodies[before];
   expect(first.system).toContain("inbound_messages: id INTEGER");
+  expect(first.system).toMatch(/- \d+: .+ \(monarch\)/); // people are named for Claude, as the panel names them
   expect(first.tools.map((t: any) => t.name)).toEqual(["query_sql", "suggest_chart"]);
   expect(lastUserText(bodies[before + 1])).toContain('<data>\n{"columns":["key","value"]'); // results come fenced
 });

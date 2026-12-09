@@ -12,6 +12,6 @@
 	const plugins = [gfmPlugin(), { renderer: { a: MdLink, img: MdImage } }];
 </script>
 
-<div class="prose prose-sm max-w-none dark:prose-invert [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_table]:text-xs">
+<div class="prose prose-sm max-w-none dark:prose-invert prose-code:font-medium prose-code:before:content-none prose-code:after:content-none [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_table]:text-xs">
 	<Markdown md={text} {plugins} />
 </div>

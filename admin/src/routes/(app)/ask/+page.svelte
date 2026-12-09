@@ -41,6 +41,8 @@
 	let bottom: HTMLElement | undefined = $state();
 
 	const pending = $derived(turns.some((t) => t.request.pending));
+	/** Whether anything has been answered yet, so there's something to follow up on. */
+	const answered = $derived(turns.some((t) => t.request.result));
 	// Leaving the page stops whatever is still being looked up (and Herald stops Claude).
 	$effect(() => () => {
 		for (const turn of untrack(() => turns)) turn.request.cancel();
@@ -103,7 +105,10 @@
 	}
 </script>
 
-<div class="mx-auto flex min-h-[calc(100svh-6rem)] max-w-3xl flex-col md:min-h-[calc(100svh-7.5rem)]">
+<!-- Exactly the screen below the top bar (the page's padding cancelled): the conversation scrolls, the composer stays put. -->
+<div class="-m-4 flex h-[calc(100svh-3rem)] flex-col md:-m-6">
+	<div class="flex-1 overflow-y-auto px-4 md:px-6">
+	<div class="mx-auto flex min-h-full max-w-3xl flex-col pt-4 md:pt-6">
 	{#if turns.length}
 		<PageHeader description="Claude reads Herald's database, read-only, to answer. Follow-up questions know what came before.">
 			{#snippet actions()}
@@ -168,15 +173,17 @@
 		{/each}
 		<span bind:this={bottom}></span>
 	</div>
+	</div>
+	</div>
 
-	<form class="sticky bottom-0 -mx-1 bg-linear-to-t from-background via-background to-transparent px-1 pt-4 pb-3 md:pb-4" onsubmit={ask}>
+	<form class="mx-auto w-full max-w-[calc(48rem+2rem)] px-4 pt-2 pb-3 md:max-w-[calc(48rem+3rem)] md:px-6 md:pb-4" onsubmit={ask}>
 		<div class="flex items-end gap-2 rounded-2xl border bg-card p-2 pl-4 shadow-sm focus-within:border-primary/40 focus-within:ring-3 focus-within:ring-primary/15">
 			<textarea
 				bind:this={composer}
 				bind:value={question}
 				{onkeydown}
 				rows="1"
-				placeholder={turns.length ? "Ask a follow-up…" : "Ask about Herald's data…"}
+				placeholder={answered ? "Ask a follow-up…" : "Ask about Herald's data…"}
 				aria-label="Your question"
 				maxlength={4000}
 				class="max-h-48 min-h-9 flex-1 resize-none bg-transparent py-2 text-sm outline-none field-sizing-content placeholder:text-muted-foreground"

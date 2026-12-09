@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cellText, resultColumns } from "./ask.ts";
+import { cellText, hasTable, isSnowflake, resultColumns } from "./ask.ts";
 
 test("result columns read their own cell, sort numbers as numbers, and show nulls and objects readably", () => {
 	const rows = [
@@ -19,4 +19,11 @@ test("result columns read their own cell, sort numbers as numbers, and show null
 
 test("two result columns with the same name stay apart", () => {
 	expect(resultColumns(["n", "n"], [[1, 2]]).map((c) => c.id)).toEqual(["0:n", "1:n"]);
+});
+
+test("ids are told from other numbers, and a markdown table from a stray pipe", () => {
+	expect([isSnowflake("220264771214114817"), isSnowflake(568087768530419732), isSnowflake("106"), isSnowflake(null)]).toEqual([true, true, false, false]);
+	expect(hasTable("Top:\n\n| who | n |\n|---|---|\n| a | 1 |")).toBe(true);
+	expect(hasTable("| a | b |\n| :--- | ---: |")).toBe(true);
+	expect(hasTable("x | y, and `a|b`")).toBe(false);
 });
