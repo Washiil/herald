@@ -539,7 +539,8 @@ export interface StudioOpenRequest {
 
 /**
  * PATCH /api/studio/sessions/:id: only what changed (answers with its head). `base` is the task's live code as the draft last
- * matched it; a null model or effort goes back to Herald's own.
+ * matched it; a null model or effort goes back to Herald's own. A courtier's session always asks with Herald's own (a model
+ * or effort for it is refused), and links only to its owner's tasks.
  */
 export type StudioSessionPatch = StudioSessionChanges;
 

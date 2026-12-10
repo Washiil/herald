@@ -13,7 +13,7 @@ import type {
   StudioTurnEvent,
 } from "../api.ts";
 import { codeSchema } from "../code.ts";
-import { changeRefusal, linkRefusal, mayTouchSession, requesterOf, startOwner } from "../court.ts";
+import { changeRefusal, linkRefusal, mayTouchSession, requesterOf, sessionOwner, startOwner } from "../court.ts";
 import { studioSessions } from "../queries.ts";
 import { apiError, ndjson, param, route } from "../registry.ts";
 import { people } from "../views.ts";
@@ -42,6 +42,9 @@ function sessionOr404(herald: Herald, id: number, requester: Requester): StudioS
   const session = herald.store.getStudioSession(id);
   return session && mayTouchSession(session, requester) ? session : apiError("No such Studio session.", 404);
 }
+
+/** Why a session's model or effort can't be chosen: a courtier's always asks with Herald's own. */
+const LOCKED_MODEL = "A courtier's Studio session asks Claude with Herald's own model and effort; they can't be chosen for it.";
 
 /** How the turn's status line reads for each kind: how the task runs. */
 const STATUS: Record<StudioKind, (herald: Herald, s: StudioSessionRow, draft: string, events: AdminEvent[]) => string | null> = {
@@ -134,6 +137,8 @@ export const studioRoutes = [
     run: ({ herald, params, body, user }): StudioSessionHead | Response => {
       const session = sessionOr404(herald, idOf(params), requesterOf(herald, user!));
       if (session instanceof Response) return session;
+      const owner = sessionOwner(herald, session);
+      if (isCourtier(owner) && (body.model != null || body.effort != null)) return apiError(LOCKED_MODEL, 403);
       if (body.model && !choosable(herald, body.model)) return apiError(`${body.model} isn't one of the models Herald offers.`, 400);
       if (body.taskId && !herald.store.getTask(body.taskId)) return apiError("No such task.", 400);
       // Linked, it would update and start the task as its owner: only one the session's owner may change, and never away

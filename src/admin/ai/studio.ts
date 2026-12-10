@@ -5,10 +5,12 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describeApiError, fence, TASK_DOCS, withMonarchPrompt } from "../../agent/index.ts";
 import type { Herald } from "../../bot/herald.ts";
+import { isCourtier } from "../../court/index.ts";
 import type { StudioKind, StudioMessageInput, StudioMessageRow, StudioSessionRow } from "../../db/index.ts";
 import { truncate } from "../../util/text.ts";
 import type { AdminEvent, StudioMessage, StudioTurnEvent, StudioTurnRequest } from "../api.ts";
 import { validateCode } from "../code.ts";
+import { sessionOwner } from "../court.ts";
 import { codeDocs, readReply, TASK_SCOPE } from "./coding.ts";
 import { meter } from "./shared.ts";
 import { LOOKUP_NOTE, lookupTools } from "./studio-tools.ts";
@@ -219,7 +221,8 @@ export function shown(m: StudioMessageRow): StudioMessage {
  * through `emit`, then stores the reply with its code and cost and emits it. A reply stopped part way (`signal`, when the
  * monarch presses Stop or leaves) is kept as far as it got, marked stopped and with no code, since its cost was spent and
  * its words were seen; a failed one is kept saying why. Its spend is recorded as source "admin" either way. A turn whose
- * session is deleted meanwhile (which aborts `signal` too) keeps nothing.
+ * session is deleted meanwhile (which aborts `signal` too) keeps nothing. A courtier's session asks Claude with Herald's
+ * own model and effort, whatever it stores; any other, with its own choice.
  */
 export async function studioTurn(
   herald: Herald,
@@ -229,6 +232,7 @@ export async function studioTurn(
   signal: AbortSignal,
 ): Promise<void> {
   const { store, agent } = herald;
+  const owner = sessionOwner(herald, session);
   const history = store.studioMessages(session.id);
   // Until the task has a name, each reply suggests one; the panel takes it only if the monarch hasn't typed one meanwhile.
   const untitled = !session.title.trim();
@@ -244,7 +248,7 @@ export async function studioTurn(
       emit(event);
     }
   };
-  const choice = { model: session.model ?? undefined, effort: session.effort ?? undefined };
+  const choice = isCourtier(owner) ? {} : { model: session.model ?? undefined, effort: session.effort ?? undefined };
   const lookups: string[] = [];
   const guild = (session.guild_id ? herald.client.guilds.cache.get(session.guild_id) : undefined) ?? herald.homeGuild();
   const tools = lookupTools({ herald, guild }, (label) => {
