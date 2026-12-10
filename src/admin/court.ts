@@ -27,9 +27,9 @@ const taskRows = (herald: Herald): TaskOwners => ({ ownerOf: (id) => herald.stor
  * is the route's to answer).
  */
 export function changeRefusal(herald: Herald, id: string, requester: Requester): Response | null {
-  const rows = taskRows(herald);
-  if (taskPermission(rows, id, requester) !== "not-yours") return null;
-  return apiError(taskRefusal(rows, id, requester)!, 403);
+  const permission = taskPermission(taskRows(herald), id, requester);
+  if (permission !== "not-yours") return null;
+  return apiError(taskRefusal(permission, id)!, 403);
 }
 
 /**

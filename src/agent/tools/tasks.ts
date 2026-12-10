@@ -1,6 +1,6 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { cancelTaskFor, ownerIdOf, taskRefusal } from "../../court/index.ts";
+import { cancelTaskFor, ownerIdOf, taskPermission, taskRefusal } from "../../court/index.ts";
 import { formatResult, type RunResult } from "../../runtime/sandbox.ts";
 import { errorMessage } from "../../util/errors.ts";
 import { ownerNote } from "../context.ts";
@@ -42,7 +42,7 @@ export const readTaskTool: ToolDef = {
         "Read an active task's current setup code, state and last error: before changing it with update_task, or to build on it (the events its code sends and what their payloads hold, the state it exposes). Anyone may read any task; a courtier may change only their own.",
       inputSchema: z.object({ id: z.string() }),
       run: async ({ id }) => {
-        const refused = taskRefusal(tasks, id, requester, "read");
+        const refused = taskRefusal(taskPermission(tasks, id, requester, "read"), id);
         if (refused) return refused;
         const row = store.getTask(id)!;
         return [
@@ -75,7 +75,7 @@ export const updateTaskTool: ToolDef = {
       }),
       run: async ({ id, code, description, state }) => {
         const { tasks, requester } = deps;
-        const refused = taskRefusal(tasks, id, requester);
+        const refused = taskRefusal(taskPermission(tasks, id, requester), id);
         if (refused) return refused;
         recordCode(deps.store, deps.commandId, { tool: "update_task", description: `${id}: ${description ?? "new code"}`, code });
         const change = { code, description, state, writtenByTask: deps.issuedBy };

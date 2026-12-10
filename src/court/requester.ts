@@ -52,13 +52,6 @@ export function ownerIdOf(requester: Requester): string | null {
 /** Whether a requester may touch something: the monarch may touch anything, a courtier only their own. */
 export type Permission = "ok" | "missing" | "not-yours";
 
-/** `owner` is the courtier's id, null for the monarch's, or undefined if there's no such thing. */
-function ownerPermission(owner: string | null | undefined, requester: Requester): Permission {
-  if (owner === undefined) return "missing";
-  if (isCourtier(requester) && owner !== requester.id) return "not-yours";
-  return "ok";
-}
-
 /** Anything that can say who owns a task: the courtier's id, null for the monarch's, undefined if none. */
 export interface TaskOwners {
   ownerOf(id: string): string | null | undefined;
@@ -68,18 +61,18 @@ export interface TaskOwners {
  * What a requester would do with a task: read it (its code and state), which anyone in the court may do to any task, or
  * change it (update or cancel it), which a courtier may do only to their own.
  */
-export type TaskAccess = "read" | "change";
+type TaskAccess = "read" | "change";
 
 /** Whether `requester` may read or change task `id`. */
 export function taskPermission(tasks: TaskOwners, id: string, requester: Requester, access: TaskAccess = "change"): Permission {
   const owner = tasks.ownerOf(id);
-  if (access === "read") return owner === undefined ? "missing" : "ok";
-  return ownerPermission(owner, requester);
+  if (owner === undefined) return "missing";
+  if (access === "change" && isCourtier(requester) && owner !== requester.id) return "not-yours";
+  return "ok";
 }
 
-/** Why `requester` may not read or change task `id` (there's no such active task, or it's someone else's), or null if they may. */
-export function taskRefusal(tasks: TaskOwners, id: string, requester: Requester, access: TaskAccess = "change"): string | null {
-  const permission = taskPermission(tasks, id, requester, access);
+/** Why task `id` may not be read or changed, given the `permission` taskPermission found, or null if it may. */
+export function taskRefusal(permission: Permission, id: string): string | null {
   if (permission === "missing") return `No active task with id ${id}.`;
   if (permission === "not-yours") return `Task ${id} belongs to someone else; a courtier may only touch their own tasks.`;
   return null;
@@ -90,7 +83,7 @@ export function taskRefusal(tasks: TaskOwners, id: string, requester: Requester,
  * or a courtier's who isn't its owner), or null once it's cancelled.
  */
 export function cancelTaskFor(tasks: TaskOwners & { cancel(id: string): boolean }, id: string, requester: Requester): string | null {
-  const refused = taskRefusal(tasks, id, requester);
+  const refused = taskRefusal(taskPermission(tasks, id, requester), id);
   if (refused) return refused;
   tasks.cancel(id);
   return null;
