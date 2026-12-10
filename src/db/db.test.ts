@@ -25,6 +25,8 @@ const BEFORE_ORDERS_WENT = 21;
 const BEFORE_STATUSES = 22;
 /** The version just before tasks could issue decrees. */
 const BEFORE_TASK_DECREES = 23;
+/** The version just before notes came. */
+const BEFORE_NOTES = 24;
 
 test("a database from before orders went loses its orders and order sessions, and an order cast reads as a decree", () => {
   const latest = versionOf(openDb(":memory:"));
@@ -419,9 +421,6 @@ test("a task's latest Studio session is the one touched last", () => {
   expect(store.latestStudioSession("t1")!.id).toBe(first.id);
   expect(store.latestStudioSession("t2")).toBeNull();
 });
-
-/** The version just before notes came. */
-const BEFORE_NOTES = 24;
 
 test("a database from before notes gains their table, empty, and its index; a fresh one has it too", () => {
   const latest = versionOf(openDb(":memory:"));
