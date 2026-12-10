@@ -62,6 +62,7 @@ test("an active task's line says whose it is, the task events it hears and sends
   expect(taskLine({ ...pet, emits: ["task:pet.died"], exposes: ["hunger", "name"] })).toBe(
     "- t1ab: Pet (emits task:pet.died; exposes hunger, name)",
   );
+  expect(taskLine({ ...pet, hears: ["task:pet.fed"], hearsHerald: true })).toBe("- t1ab: Pet (hears Herald's posts, task:pet.fed)");
   expect(taskLine(pet)).toBe("- t1ab: Pet"); // a dormant task, or one that shares nothing
 });
 

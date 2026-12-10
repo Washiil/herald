@@ -171,6 +171,7 @@ test("Claude looks up channels, roles, members, kv keys, tables, tasks and statu
       hears: ["task:pet.fed"],
       emits: ["task:pet.born"],
       exposes: ["hunger"],
+      hearsHerald: false,
     },
   ]);
   expect(found.list_statuses).toEqual([

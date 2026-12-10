@@ -86,9 +86,13 @@ export function ownerNote(ownerId: string | null): string {
 /** What a task shares with other tasks, in the order its line says it: the events it hears and sends, the state keys it exposes. */
 const SHARED = ["hears", "emits", "exposes"] as const satisfies readonly (keyof TaskSummary)[];
 
-/** " (hears task:pet.fed; emits task:pet.died; exposes hunger)" for a task that shares any of SHARED, "" for one that doesn't. */
+/**
+ * " (hears Herald's posts, task:pet.fed; emits task:pet.died; exposes hunger)" for a task that shares any of SHARED (or
+ * hears Herald's own posts), "" for one that doesn't.
+ */
 function sharedNote(t: TaskSummary): string {
-  const parts = SHARED.flatMap((key) => (t[key]?.length ? [`${key} ${t[key].join(", ")}`] : []));
+  const listed = { ...t, hears: [...(t.hearsHerald ? ["Herald's posts"] : []), ...(t.hears ?? [])] };
+  const parts = SHARED.flatMap((key) => (listed[key]?.length ? [`${key} ${listed[key].join(", ")}`] : []));
   return parts.length ? ` (${parts.join("; ")})` : "";
 }
 

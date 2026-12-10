@@ -19,6 +19,9 @@ test("a task's trigger says what it listens to and its timers", () => {
 	expect(trigger(null)).toBeNull();
 	expect(trigger(pulse())).toBeNull();
 	expect(trigger(pulse({ events: ["messageCreate"] }))).toBe("listener · messageCreate");
+	expect(trigger(pulse({ events: ["messageCreate", "guildMemberAdd"], hearsHerald: true }))).toBe(
+		"listener · messageCreate (Herald's too), guildMemberAdd",
+	);
 	expect(trigger(pulse({ every: [1_800_000], nextRunAt: 1 }))).toBe("timer · every 30 min");
 	expect(trigger(pulse({ nextRunAt: 1 }))).toBe("timer · once");
 	expect(trigger(pulse({ events: ["guildMemberAdd", "messageCreate"], every: [86_400_000] }))).toBe(

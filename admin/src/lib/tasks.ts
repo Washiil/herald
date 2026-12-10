@@ -24,13 +24,14 @@ export function every(ms: number): string {
 }
 
 /**
- * What sets a running task off, in a few words: "listener · messageCreate", "timer · every 30 min", both joined, or
- * "timer · once" for one-off timers alone. Null if it waits on nothing it says (or isn't running).
+ * What sets a running task off, in a few words: "listener · messageCreate" ("messageCreate (Herald's too)" if it hears
+ * Herald's own posts), "timer · every 30 min", both joined, or "timer · once" for one-off timers alone. Null if it waits on nothing it says (or isn't running).
  */
 export function trigger(pulse: TaskPulse | null): string | null {
 	if (!pulse) return null;
 	const parts: string[] = [];
-	if (pulse.events.length) parts.push(`listener · ${pulse.events.join(", ")}`);
+	const events = pulse.events.map((e) => (e === "messageCreate" && pulse.hearsHerald ? "messageCreate (Herald's too)" : e));
+	if (events.length) parts.push(`listener · ${events.join(", ")}`);
 	if (pulse.every.length) parts.push(`timer · ${pulse.every.map(every).join(", ")}`);
 	else if (pulse.nextRunAt !== null) parts.push("timer · once");
 	return parts.length ? parts.join(" · ") : null;
