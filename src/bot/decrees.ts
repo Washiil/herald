@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Guild, Message, TextBasedChannel } from "discord.js";
-import { describeContext, type IssuingTask, inert, runAgent } from "../agent/index.ts";
+import { describeContext, type IssuingTask, runAgent } from "../agent/index.ts";
 import { acting, type Requester } from "../court/index.ts";
 import type { CommandRow } from "../db/index.ts";
 import { collectAttachments } from "../discord/attachments.ts";
@@ -121,8 +121,7 @@ async function agentWork(
     monarch: { id: herald.monarchId, name: ctx.monarch ? `${ctx.monarch.displayName} (@${ctx.monarch.user.username})` : "the monarch" },
     repliedTo: extras?.repliedTo,
   });
-  // An attachment's line holds names people chose (the file's, the replied-to author's): inert, as the context's own are.
-  if (extras?.attachments.lines.length) context += `\nAttachments:\n${extras.attachments.lines.map(inert).join("\n")}`;
+  if (extras?.attachments.lines.length) context += `\nAttachments:\n${extras.attachments.lines.join("\n")}`;
   const guildId = ctx.guild?.id ?? null;
   const deps = { ctx, requester, store, tasks, commandId, guildId, issuedBy: scene.issuer?.id ?? null };
   return runAgent(herald.agent, command, context, deps, extras?.attachments.blocks);

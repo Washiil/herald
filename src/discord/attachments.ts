@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Attachment, Message } from "discord.js";
 import { errorMessage } from "../util/errors.ts";
-import { attr, fence } from "../util/fence.ts";
+import { attr, fence, inert } from "../util/fence.ts";
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 type ImageType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
@@ -29,7 +29,10 @@ const READERS: AttachmentReader[] = [
     matches: (type) => IMAGE_TYPES.has(type),
     maxBytes: 5 * MB,
     maxCount: 5,
-    read: async (a, type) => ({ type: "image", source: { type: "base64", media_type: type as ImageType, data: await download(a.url) } }),
+    read: async (a, type) => ({
+      type: "image",
+      source: { type: "base64", media_type: type as ImageType, data: (await download(a.url)).toString("base64") },
+    }),
   },
   {
     shown: "PDF shown to you",
@@ -38,7 +41,7 @@ const READERS: AttachmentReader[] = [
     maxCount: 2,
     read: async (a) => ({
       type: "document",
-      source: { type: "base64", media_type: "application/pdf", data: await download(a.url) },
+      source: { type: "base64", media_type: "application/pdf", data: (await download(a.url)).toString("base64") },
       title: a.name,
     }),
   },
@@ -47,7 +50,7 @@ const READERS: AttachmentReader[] = [
     matches: (type, name) => TEXT_TYPE.test(type) || TEXT_EXT.test(name),
     maxBytes: 100 * 1024,
     read: async (a) => {
-      const text = Buffer.from(await download(a.url), "base64").toString("utf8");
+      const text = (await download(a.url)).toString("utf8");
       // Fenced as Herald fences anything it quotes: a file can't end its fence early, nor its name the tag.
       return { type: "text", text: fence("attachment", text, attr("name", a.name)) };
     },
@@ -57,7 +60,10 @@ const READERS: AttachmentReader[] = [
 export interface CollectedAttachments {
   /** Content blocks for Claude: images, PDFs and small text files it can read directly. */
   blocks: Block[];
-  /** One line per attachment for the context block, with the URL generated code can use. */
+  /**
+   * One line per attachment for the context block, with the URL generated code can use. Each is inert (util/fence.ts), as
+   * the context's own values are: it holds names people chose (the file's, the replied-to author's).
+   */
   lines: string[];
 }
 
@@ -97,13 +103,13 @@ export async function collectAttachments(message: Message): Promise<CollectedAtt
         shown = `couldn't load: ${errorMessage(err)}`;
       }
     }
-    lines.push(`- ${a.name} (${type || "unknown type"}, ${Math.ceil(a.size / 1024)} KB, from ${from}; ${shown}) url: ${a.url}`);
+    lines.push(inert(`- ${a.name} (${type || "unknown type"}, ${Math.ceil(a.size / 1024)} KB, from ${from}; ${shown}) url: ${a.url}`));
   }
   return { blocks, lines };
 }
 
-async function download(url: string): Promise<string> {
+async function download(url: string): Promise<Buffer> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return Buffer.from(await res.arrayBuffer()).toString("base64");
+  return Buffer.from(await res.arrayBuffer());
 }
