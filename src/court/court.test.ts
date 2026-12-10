@@ -239,7 +239,7 @@ test("a courtier's raw client listener stays guarded when Discord fires it", asy
   client.destroy();
 });
 
-test("listeners registered by a courtier run as the courtier; others are left as they are", () => {
+test("listeners registered during someone's work run in it (a courtier's as the courtier); others are left as they are", () => {
   const e = new EventEmitter();
   const seen: string[] = [];
   const record = (who: string) => () => seen.push(`${who}:${actingNow()}`);
@@ -258,7 +258,7 @@ test("listeners registered by a courtier run as the courtier; others are left as
   expect(seen.sort()).toEqual(
     [
       "herald:nobody",
-      "monarch:nobody",
+      "monarch:monarch", // a decree's raw listener: the monarch's, still
       "on:courtier",
       "addListener:courtier",
       "prepend:courtier",
@@ -267,7 +267,7 @@ test("listeners registered by a courtier run as the courtier; others are left as
     ].sort(),
   );
   expect(e.rawListeners("x")).toContain(herald); // unwrapped
-  expect(e.rawListeners("x")).toContain(monarch);
+  expect(e.rawListeners("x")).not.toContain(monarch);
   expect(e.listenerCount("x")).toBe(5); // the once listeners removed themselves
 });
 

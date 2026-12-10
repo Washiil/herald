@@ -2,6 +2,7 @@
 
 export * from "./channel-guard.ts";
 export * from "./code-guard.ts";
+export * from "./context-guard.ts";
 export * from "./listener-guard.ts";
 export * from "./requester.ts";
 export * from "./rest-guard.ts";

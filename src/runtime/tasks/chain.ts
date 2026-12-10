@@ -70,3 +70,17 @@ export function firedByCode(): boolean {
 export function fromDiscord(): boolean {
   return acting.getStore() === undefined && !firedByCode();
 }
+
+/**
+ * Whether the code running now is someone's work (a decree's or a task's, or what it set off): anyone is acting, or
+ * there's a work scope, or a chain is under way. What it registers to be called later keeps this context (see
+ * court/listener-guard.ts and court/context-guard.ts); what Herald, discord.js or Bun register outside it is left alone.
+ */
+export function inWork(): boolean {
+  return !fromDiscord();
+}
+
+/** Runs `fn` outside all of it: no one acting, no work scope, no chain. What it registers is Herald's own. */
+export function outsideWork<T>(fn: () => T): T {
+  return acting.exit(() => workScope.exit(() => chain.exit(fn)));
+}

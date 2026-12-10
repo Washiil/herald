@@ -1,7 +1,7 @@
 import type { TaskRow } from "../../db/index.ts";
 import { formatError } from "../../util/errors.ts";
 import { droppedLine, heardName, onBus, payloadJson, sentName, TASK_EVENT, type TaskBus, type TaskEvent } from "./bus.ts";
-import { type Chain, currentChain } from "./chain.ts";
+import { type Chain, currentChain, outsideWork } from "./chain.ts";
 import { TaskConsole } from "./console.ts";
 import type { TaskPulse } from "./pulse.ts";
 import { scheduleAt } from "./schedule.ts";
@@ -128,7 +128,9 @@ export class TaskRun {
           : (...args: any[]) => {
               if (!hooks.ignore(args)) void guarded(currentChain(), ...args);
             };
-        run.client.on(event, fn);
+        // Herald's own listener, registered outside the code's work, so the listener guard leaves it be: each run takes its
+        // context from its event (the code that fired it, or none), as the chain needs.
+        outsideWork(() => run.client.on(event, fn));
         run.listeners.push({ event, herald, off: () => run.client.off(event, fn) });
       },
       emit(name, payload = {}) {
