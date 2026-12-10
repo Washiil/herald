@@ -46,15 +46,15 @@
 		if (chosen) appoint.mutate(chosen, { onSuccess: () => (open = false) });
 	}
 
-	// A fresh search each time it opens.
-	$effect(() => {
-		if (open) return;
+	/** A fresh search each time it opens: cleared once it has closed (however it was closed), so nothing blanks as it fades. */
+	function reset(isOpen: boolean) {
+		if (isOpen) return;
 		typed = query = name = "";
 		chosen = null;
-	});
+	}
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root bind:open onOpenChangeComplete={reset}>
 	<Dialog.Content class="sm:max-w-md">
 		<form class="grid gap-4" onsubmit={submit}>
 			<Dialog.Header>

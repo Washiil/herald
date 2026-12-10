@@ -32,16 +32,14 @@
 	const u = $derived(user.data);
 	nameDetail(() => u?.name);
 
-	/** Older stretches of their history, loaded on request, oldest last. */
-	let earlier = $state<UserHistory[]>([]);
-	let loadingOlder = $state(false);
-	/** Where the latest stretch ended when the older ones were loaded: if a refetch moves it, they'd leave a gap, so they go. */
-	let anchor: number | null | undefined;
-	$effect(() => {
-		const older = u?.older;
-		if (older !== anchor) earlier = [];
-		anchor = older;
+	/** Where the latest stretch ends: a value of its own, so a refetch that leaves it where it was changes nothing below. */
+	const latestEnd = $derived(u?.older);
+	/** Older stretches of their history, loaded on request, oldest last: if a refetch moves where the latest ends, they'd leave a gap, so they go. */
+	let earlier = $derived.by(() => {
+		void latestEnd;
+		return [] as UserHistory[];
 	});
+	let loadingOlder = $state(false);
 	const next = $derived(earlier.length ? earlier.at(-1)!.older : (u?.older ?? null));
 	const history = $derived(u ? joined([u, ...earlier].map((h) => ({ messages: h.messages, decrees: h.recentDecrees, dms: h.dms }))) : null);
 
@@ -49,7 +47,8 @@
 		if (next === null || loadingOlder) return;
 		loadingOlder = true;
 		try {
-			earlier.push(await api.get<UserHistory>(`/api/users/${page.params.id}/history?before=${next}`));
+			const stretch = await api.get<UserHistory>(`/api/users/${page.params.id}/history?before=${next}`);
+			earlier = [...earlier, stretch]; // a derived's value isn't deeply reactive: pushing wouldn't show
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Couldn't load older history.");
 		} finally {
