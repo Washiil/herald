@@ -179,7 +179,7 @@
 				</Tabs.Content>
 				<MonarchOnly>
 					<Tabs.Content value="copilot" class="pt-3">
-						<CopilotPanel kind="task" id={t.id} code={editing.draft} bind:instruction onuse={(code) => (editing.draft = code)} />
+						<CopilotPanel taskId={t.id} code={editing.draft} bind:instruction onuse={(code) => (editing.draft = code)} />
 					</Tabs.Content>
 					<Tabs.Content value="triage" class="pt-3">
 						<TriagePanel subject={{ taskId: t.id }} oninstruction={handToCopilot} />

@@ -11,16 +11,15 @@
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
 	/**
-	 * Claude proposes a change to the code in the editor (saved or not), or explains it. A proposal is only
+	 * Claude proposes a change to the task's code in the editor (saved or not), or explains it. A proposal is only
 	 * ever copied into the editor ("Use this"); saving it is the reader's call.
 	 */
 	let {
-		kind,
-		id,
+		taskId,
 		code,
 		instruction = $bindable(""),
 		onuse,
-	}: { kind: CopilotRequest["kind"]; id: string; code: string; instruction?: string; onuse: (code: string) => void } = $props();
+	}: { taskId: string; code: string; instruction?: string; onuse: (code: string) => void } = $props();
 
 	const request = new AiRequest<CopilotRequest, CopilotChange | CopilotExplanation>("/api/ai/code");
 	$effect(() => () => request.cancel()); // leaving stops the request, and Herald stops Claude
@@ -29,7 +28,7 @@
 
 	function ask(mode: CopilotRequest["mode"]) {
 		asked = code;
-		void request.run({ kind, id, mode, instruction: instruction.trim(), code });
+		void request.run({ taskId, mode, instruction: instruction.trim(), code });
 	}
 
 	const result = $derived(request.result);

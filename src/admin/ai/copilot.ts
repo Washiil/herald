@@ -1,4 +1,4 @@
-/** The code copilot: Claude proposes a change to a task's or order's code, or explains it. Nothing is applied here. */
+/** The code copilot: Claude proposes a change to a task's code, or explains it. Nothing is applied here. */
 import { fence, withMonarchPrompt } from "../../agent/index.ts";
 import { textOf } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
@@ -8,25 +8,25 @@ import { meter, UnusableReplyError } from "./shared.ts";
 
 const MAX_TOKENS = 16000;
 
-/** The code a request is about: the editor's (saved or not), else the stored code. Null if there's no such task or order. */
-export function codeFor(herald: Herald, { kind, id, code }: Pick<CopilotRequest, "kind" | "id" | "code">): string | null {
-  const stored = kind === "task" ? herald.store.getTask(id)?.code : herald.store.getOrder(id)?.code;
+/** The code a request is about: the editor's (saved or not), else the task's stored code. Null if there's no such task. */
+export function codeFor(herald: Herald, { taskId, code }: Pick<CopilotRequest, "taskId" | "code">): string | null {
+  const stored = herald.store.getTask(taskId)?.code;
   if (stored === undefined) return null;
   return code ?? stored;
 }
 
 /**
- * The copilot's instructions: how task or order code works, in the decree prompt's own words, then the
- * monarch's standing instructions (prompt.md), which hold for all code Herald's Claude writes, tasks and orders included.
+ * The copilot's instructions: how task code works, in the decree prompt's own words, then the monarch's standing
+ * instructions (prompt.md), which hold for all code Herald's Claude writes, tasks included.
  */
-function systemPrompt(herald: Herald, { kind, mode }: Pick<CopilotRequest, "kind" | "mode">): string {
+function systemPrompt(herald: Herald, mode: CopilotRequest["mode"]): string {
   const job =
     mode === "change"
       ? "Change the code as the monarch asks. Reply with a short markdown summary of what you changed, then the complete new code in one ```js block, and nothing after it."
       : "Explain what the code does, in markdown, briefly: what triggers it, what it does, what it keeps in state, and anything risky. Don't rewrite it.";
-  const base = `You are the code copilot in the admin panel of Herald, a Discord bot. You work on the JavaScript of one ${kind}: ${codeScope(kind)}. ${job}
+  const base = `You are the code copilot in the admin panel of Herald, a Discord bot. You work on the JavaScript of one task: ${codeScope("task")}. ${job}
 
-${codeDocs(kind)}`;
+${codeDocs("task")}`;
   return withMonarchPrompt(base, herald.agent.monarchPrompt ?? "");
 }
 
@@ -37,7 +37,7 @@ function userTurn(req: CopilotRequest, code: string): string {
       : req.instruction
         ? `Explain it, especially: ${req.instruction}`
         : "Explain it.";
-  return `${fence("data", code, ` ${req.kind}="${req.id}"`)}\n\n${ask}`;
+  return `${fence("data", code, ` task="${req.taskId}"`)}\n\n${ask}`;
 }
 
 /** Asks Claude to change or explain `code`. A proposed change is checked like any code before it's saved, but not applied. */
@@ -50,7 +50,7 @@ export async function copilot(
   const spend = meter(herald.store);
   const reply = textOf(
     await herald.agent.claude.create(
-      { max_tokens: MAX_TOKENS, system: systemPrompt(herald, req), messages: [{ role: "user", content: userTurn(req, code) }] },
+      { max_tokens: MAX_TOKENS, system: systemPrompt(herald, req.mode), messages: [{ role: "user", content: userTurn(req, code) }] },
       spend.onUsage,
       signal,
     ),

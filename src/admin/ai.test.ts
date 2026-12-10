@@ -231,12 +231,12 @@ test("asking that runs out of rounds says so, with the queries it ran", async ()
   expect(data.table).toEqual({ columns: ["n"], rows: [[data.queries.length]] });
 });
 
-test("the copilot proposes code with its problems flagged, explains code, and 404s an unknown target", async () => {
+test("the copilot proposes code with its problems flagged, explains code, and 404s an unknown task", async () => {
   store.insertTask({ id: "tcopi", description: "rings", code: "task.every(60_000, () => {});", commandId: null });
   script = () => ({ content: [text("Made it exit when done.\n\n```js\ntask.every(60_000, () => process.exit());\n```")] });
   const change = await call<CopilotChange>("/api/ai/code", {
     method: "POST",
-    body: { kind: "task", id: "tcopi", mode: "change", instruction: "exit when done", code: "task.every(1000, () => {}); // unsaved" },
+    body: { taskId: "tcopi", mode: "change", instruction: "exit when done", code: "task.every(1000, () => {}); // unsaved" },
   });
   expect(change.data).toMatchObject({ code: "task.every(60_000, () => process.exit());", summary: "Made it exit when done.", calls: 1 });
   expect(change.data.problems.map((p) => p.kind)).toEqual(["blocked"]);
@@ -249,7 +249,7 @@ test("the copilot proposes code with its problems flagged, explains code, and 40
   script = () => ({ content: [text("It rings every minute.")] });
   const explained = await call<CopilotExplanation>("/api/ai/code", {
     method: "POST",
-    body: { kind: "task", id: "tcopi", mode: "explain", instruction: "" },
+    body: { taskId: "tcopi", mode: "explain", instruction: "" },
   });
   expect(explained.data).toMatchObject({ explanation: "It rings every minute.", calls: 1 });
 
@@ -258,17 +258,13 @@ test("the copilot proposes code with its problems flagged, explains code, and 40
   script = () => ({ content: [text(`Posts a code block.\n\n\`\`\`js\n${posting}\n\`\`\`\n`)] });
   const fenced = await call<CopilotChange>("/api/ai/code", {
     method: "POST",
-    body: { kind: "task", id: "tcopi", mode: "change", instruction: "post" },
+    body: { taskId: "tcopi", mode: "change", instruction: "post" },
   });
   expect([fenced.data.code, fenced.data.summary]).toEqual([posting, "Posts a code block."]);
 
   script = () => ({ content: [text("No code here.")] });
-  expect(
-    (await call("/api/ai/code", { method: "POST", body: { kind: "task", id: "tcopi", mode: "change", instruction: "x" } })).status,
-  ).toBe(502);
-  expect(
-    (await call("/api/ai/code", { method: "POST", body: { kind: "order", id: "nope", mode: "explain", instruction: "" } })).status,
-  ).toBe(404);
+  expect((await call("/api/ai/code", { method: "POST", body: { taskId: "tcopi", mode: "change", instruction: "x" } })).status).toBe(502);
+  expect((await call("/api/ai/code", { method: "POST", body: { taskId: "nope", mode: "explain", instruction: "" } })).status).toBe(404);
 });
 
 test("triage shows Claude a failing task's evidence, fenced, and picks out the suggested instruction", async () => {

@@ -32,8 +32,7 @@ export const aiRoutes = [
     path: "/api/ai/code",
     timeout: AI_TIMEOUT_SECONDS,
     body: z.object({
-      kind: z.enum(["task", "order"]),
-      id: z.string().min(1),
+      taskId: z.string().min(1),
       instruction,
       mode: z.enum(["change", "explain"]),
       code: codeSchema.optional(),
@@ -41,7 +40,7 @@ export const aiRoutes = [
     run: ({ herald, body, req }) => {
       if (body.mode === "change" && !body.instruction) return apiError("Say what to change.", 400);
       const code = codeFor(herald, body);
-      if (code === null) return apiError(`No such ${body.kind}.`, 404);
+      if (code === null) return apiError("No such task.", 404);
       return answering(() => copilot(herald, body, code, req.signal));
     },
   }),

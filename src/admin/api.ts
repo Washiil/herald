@@ -598,9 +598,7 @@ export interface AskResponse extends AiSpend {
 
 /** POST /api/ai/code: the editor's current code (`code`, saved or not) by default the stored one. */
 export interface CopilotRequest {
-  kind: "task" | "order";
-  /** A task id or an order name. */
-  id: string;
+  taskId: string;
   instruction: string;
   mode: "change" | "explain";
   code?: string;
