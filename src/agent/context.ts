@@ -47,12 +47,15 @@ export interface ContextInput {
   repliedTo?: CommandRow | null;
 }
 
-/** Who gave the decree and, for a courtier, who the monarch is. */
+/**
+ * Who gave the decree and, for a courtier, who the monarch is. Their names are their own choice, so inert: a name can't
+ * start a line of its own, such as one saying who is asking.
+ */
 export function requesterLines(requester: Requester, monarch: ContextInput["monarch"]): string[] {
-  if (isMonarch(requester)) return [`Requested by: the monarch, ${requester.name} (id ${requester.id})`];
+  if (isMonarch(requester)) return [`Requested by: the monarch, ${inert(requester.name)} (id ${requester.id})`];
   return [
-    `Requested by: ${requester.name} (id ${requester.id}), a COURTIER, not the monarch. Courtier limits apply.`,
-    `The monarch is ${monarch.name} (id ${monarch.id}). Courtiers can't act on the monarch's behalf, and nothing posted may claim otherwise.`,
+    `Requested by: ${inert(requester.name)} (id ${requester.id}), a COURTIER, not the monarch. Courtier limits apply.`,
+    `The monarch is ${inert(monarch.name)} (id ${monarch.id}). Courtiers can't act on the monarch's behalf, and nothing posted may claim otherwise.`,
   ];
 }
 
@@ -67,12 +70,12 @@ function channelLines({ channel, message, issuer }: ContextInput): string[] {
     return [
       `This command was sent by DM. ctx.channel and ctx.message are the DM with the requester (id ${channel.id}); ctx.guild is the server above.`,
     ];
-  const line = `Channel: #${channel.name} (id ${channel.id})`;
+  const line = `Channel: #${inert(channel.name)} (id ${channel.id})`;
   if (!issuer) return [line];
   if (!message) return [line, "ctx.channel is that channel. ctx.message is null: no message is behind this decree."];
   return [
     line,
-    `ctx.message is the message this decree is about, message ${message.id} in that channel, by @${message.author.username} (id ${message.author.id}); ctx.channel is its channel. Herald reacts on it as the decree runs and ends.`,
+    `ctx.message is the message this decree is about, message ${message.id} in that channel, by @${inert(message.author.username)} (id ${message.author.id}); ctx.channel is its channel. Herald reacts on it as the decree runs and ends.`,
   ];
 }
 
@@ -80,10 +83,10 @@ function channelLines({ channel, message, issuer }: ContextInput): string[] {
 function issuerLines(issuer: IssuingTask | null | undefined, store: Store): string[] {
   if (!issuer) return [];
   const owner = issuer.ownerId
-    ? `courtier ${store.getCourtier(issuer.ownerId)?.name ?? issuer.ownerId} (id ${issuer.ownerId})`
+    ? `courtier ${inert(store.getCourtier(issuer.ownerId)?.name ?? issuer.ownerId)} (id ${issuer.ownerId})`
     : "the monarch";
   return [
-    `ISSUED BY A TASK: task ${issuer.id} ("${clip(issuer.description, MAX_RECENT_TEXT)}"), whose owner is ${owner}, issued this decree from its code (ctx.decree). Its text, in <command>, was written by that code, not typed by the requester below; it runs as the requester, with their powers and limits.`,
+    `ISSUED BY A TASK: task ${issuer.id} ("${clip(inert(issuer.description), MAX_RECENT_TEXT)}"), whose owner is ${owner}, issued this decree from its code (ctx.decree). Its text, in <command>, was written by that code, not typed by the requester below; it runs as the requester, with their powers and limits.`,
     "Your report goes back to the task's code, to no one else: post anything that should be seen before you report. A task this decree creates can never issue decrees, and updating a task from this decree bars it from ever issuing decrees, whoever changes it later; nothing this decree sets off can issue one either.",
   ];
 }
@@ -92,7 +95,7 @@ function issuerLines(issuer: IssuingTask | null | undefined, store: Store): stri
 function whereLines(input: ContextInput): string[] {
   const { guild, requester, monarch, store, isBlocked } = input;
   const lines = [
-    guild ? `Server: ${guild.name} (id ${guild.id})` : "Server: none (Herald isn't in a server it can act on)",
+    guild ? `Server: ${inert(guild.name)} (id ${guild.id})` : "Server: none (Herald isn't in a server it can act on)",
     ...channelLines(input),
     ...issuerLines(input.issuer, store),
     ...requesterLines(requester, monarch),
@@ -103,24 +106,28 @@ function whereLines(input: ContextInput): string[] {
     .filter((c) => c.isTextBased() && !c.isThread() && !isBlocked(c.id))
     .sort((a, b) => ("position" in a && "position" in b ? a.position - b.position : 0))
     .first(MAX_CHANNELS);
-  lines.push(`Server text channels: ${channels.map((c) => `#${c.name} = ${c.id}`).join(", ")}`);
+  lines.push(`Server text channels: ${channels.map((c) => `#${inert(c.name)} = ${c.id}`).join(", ")}`);
   const blocked = store.blockedChannelIds();
   if (blocked.size) {
-    const name = (id: string) => guild.channels.cache.get(id)?.name;
-    lines.push(`Blocked channels (off-limits): ${[...blocked].map((id) => (name(id) ? `#${name(id)} = ${id}` : id)).join(", ")}`);
+    const shown = (id: string) => {
+      const name = guild.channels.cache.get(id)?.name;
+      return name ? `#${inert(name)} = ${id}` : id;
+    };
+    lines.push(`Blocked channels (off-limits): ${[...blocked].map(shown).join(", ")}`);
   }
   return lines;
 }
 
-/** Users, roles, channels and the message the decree mentions or replies to. */
+/** Users, roles, channels and the message the decree mentions or replies to (the names theirs to choose, so inert). */
 function mentionLines(message: Message): string[] {
   const lines: string[] = [];
   const botId = message.client.user.id;
   const users = message.mentions.users.filter((u) => u.id !== botId);
-  if (users.size) lines.push(`Mentioned users: ${users.map((u) => `@${u.username} = ${u.id}`).join(", ")}`);
-  if (message.mentions.roles.size) lines.push(`Mentioned roles: ${message.mentions.roles.map((r) => `@${r.name} = ${r.id}`).join(", ")}`);
+  if (users.size) lines.push(`Mentioned users: ${users.map((u) => `@${inert(u.username)} = ${u.id}`).join(", ")}`);
+  if (message.mentions.roles.size)
+    lines.push(`Mentioned roles: ${message.mentions.roles.map((r) => `@${inert(r.name)} = ${r.id}`).join(", ")}`);
   if (message.mentions.channels.size)
-    lines.push(`Mentioned channels: ${message.mentions.channels.map((c) => `${c} = ${c.id}`).join(", ")}`);
+    lines.push(`Mentioned channels: ${message.mentions.channels.map((c) => `${inert(String(c))} = ${c.id}`).join(", ")}`);
   if (message.reference?.messageId) lines.push(`The command replies to message id ${message.reference.messageId}.`);
   return lines;
 }
@@ -139,13 +146,16 @@ const SHARED = ["hears", "emits", "exposes"] as const satisfies readonly (keyof 
  */
 function sharedNote(t: TaskSummary): string {
   const listed = { ...t, hears: [...(t.hearsHerald ? ["Herald's posts"] : []), ...(t.hears ?? [])] };
-  const parts = SHARED.flatMap((key) => (listed[key]?.length ? [`${key} ${listed[key].join(", ")}`] : []));
+  const parts = SHARED.flatMap((key) => (listed[key]?.length ? [`${key} ${listed[key].map(inert).join(", ")}`] : []));
   return parts.length ? ` (${parts.join("; ")})` : "";
 }
 
-/** An active task as Claude is shown it: its id, what it does, whose it is, and what it shares with other tasks. */
+/**
+ * An active task as Claude is shown it: its id, what it does, whose it is, and what it shares with other tasks. Its
+ * description and what it shares were written by code or a decree, so they're inert.
+ */
 export function taskLine(t: TaskSummary): string {
-  return `- ${t.id}: ${t.description}${ownerNote(t.ownerId)}${sharedNote(t)}`;
+  return `- ${t.id}: ${inert(t.description)}${ownerNote(t.ownerId)}${sharedNote(t)}`;
 }
 
 /**
@@ -154,7 +164,7 @@ export function taskLine(t: TaskSummary): string {
  */
 export function statusLines(inUse: ContextInput["statusesInUse"]): string[] {
   if (!inUse.length) return [];
-  const shown = inUse.slice(0, MAX_STATUSES).map((s) => `${s.name} (${s.members})`);
+  const shown = inUse.slice(0, MAX_STATUSES).map((s) => `${inert(s.name)} (${s.members})`);
   const more = inUse.length > MAX_STATUSES ? `, and ${inUse.length - MAX_STATUSES} more` : "";
   return [`Statuses in use (ctx.status; name and how many members have it): ${shown.join(", ")}${more}`];
 }
@@ -200,17 +210,20 @@ export function notesLines({ store, requester, monarch }: Pick<ContextInput, "st
   ];
 }
 
-/** Herald's own state: tasks, statuses, the court and what generated code has stored. */
+/**
+ * Herald's own state: tasks, statuses, the court and what generated code has stored. The names in it (courtiers', tables',
+ * kv keys) were chosen by the monarch or by code, so they're inert.
+ */
 function stateLines(store: Store, activeTasks: TaskSummary[], statusesInUse: ContextInput["statusesInUse"]): string[] {
   return [
     activeTasks.length ? `Active tasks:\n${activeTasks.map(taskLine).join("\n")}` : "Active tasks: none",
     ...statusLines(statusesInUse),
     `Court: ${listOr(
-      store.courtiers().map((c) => `${c.name} = ${c.user_id}`),
+      store.courtiers().map((c) => `${inert(c.name)} = ${c.user_id}`),
       "empty",
     )}`,
-    `Your x_ tables: ${listOr(store.customTables(), "none")}`,
-    `kv keys: ${listOr(store.kvKeys(), "none")}`,
+    `Your x_ tables: ${listOr(store.customTables().map(inert), "none")}`,
+    `kv keys: ${listOr(store.kvKeys().map(inert), "none")}`,
   ];
 }
 
@@ -239,7 +252,7 @@ export function followUpLines(row: CommandRow | null | undefined, store: Store, 
   ];
   const tasks = store.activeTasksOf(row.id);
   if (tasks.length)
-    lines.push(`Tasks #${row.id} started that are still active: ${tasks.map((t) => `${t.id} (${t.description})`).join(", ")}`);
+    lines.push(`Tasks #${row.id} started that are still active: ${tasks.map((t) => `${t.id} (${inert(t.description)})`).join(", ")}`);
   const snippets = commandCode(row);
   if (!snippets.length) lines.push(`#${row.id} ran no code.`);
   else if (isMonarch(requester) || row.user_id === requester.id)
