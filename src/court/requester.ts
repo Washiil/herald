@@ -55,14 +55,22 @@ export interface TaskOwners {
   ownerOf(id: string): string | null | undefined;
 }
 
-/** Whether `requester` may cancel, change or read task `id`. */
-export function taskPermission(tasks: TaskOwners, id: string, requester: Requester): Permission {
-  return ownerPermission(tasks.ownerOf(id), requester);
+/**
+ * What a requester would do with a task: read it (its code and state), which anyone in the court may do to any task, or
+ * change it (update or cancel it), which a courtier may do only to their own.
+ */
+export type TaskAccess = "read" | "change";
+
+/** Whether `requester` may read or change task `id`. */
+export function taskPermission(tasks: TaskOwners, id: string, requester: Requester, access: TaskAccess = "change"): Permission {
+  const owner = tasks.ownerOf(id);
+  if (access === "read") return owner === undefined ? "missing" : "ok";
+  return ownerPermission(owner, requester);
 }
 
-/** Why `requester` may not touch task `id` (there's no such active task, or it's someone else's), or null if they may. */
-export function taskRefusal(tasks: TaskOwners, id: string, requester: Requester): string | null {
-  const permission = taskPermission(tasks, id, requester);
+/** Why `requester` may not read or change task `id` (there's no such active task, or it's someone else's), or null if they may. */
+export function taskRefusal(tasks: TaskOwners, id: string, requester: Requester, access: TaskAccess = "change"): string | null {
+  const permission = taskPermission(tasks, id, requester, access);
   if (permission === "missing") return `No active task with id ${id}.`;
   if (permission === "not-yours") return `Task ${id} belongs to someone else; a courtier may only touch their own tasks.`;
   return null;

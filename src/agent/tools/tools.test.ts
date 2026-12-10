@@ -80,7 +80,7 @@ test("update_task swaps the code and says so; read_task shows the new code and k
   expect(await call(MONARCH, "update_task", { id: "tnone", code: "" })).toBe("No active task with id tnone.");
 });
 
-test("a courtier may read and update only their own tasks", async () => {
+test("a courtier may read anyone's task, but update or cancel only their own", async () => {
   const { store, tasks, call } = setup();
   const mine = await tasks.create({
     description: "mine",
@@ -97,7 +97,10 @@ test("a courtier may read and update only their own tasks", async () => {
   });
 
   const refusal = `Task ${theirs.id} belongs to someone else; a courtier may only touch their own tasks.`;
-  expect(await call(COLDEN, "read_task", { id: theirs.id })).toBe(refusal);
+  const read = await call(COLDEN, "read_task", { id: theirs.id });
+  expect(read).toStartWith(`Task ${theirs.id}: the monarch's\ntask.state: {}`);
+  expect(read).toContain(`Setup code:\ntask.on("messageCreate", () => {});`);
+  expect(await call(COLDEN, "read_task", { id: "tnone" })).toBe("No active task with id tnone.");
   expect(await call(COLDEN, "update_task", { id: theirs.id, code: "" })).toBe(refusal);
   expect(await call(COLDEN, "cancel_task", { id: theirs.id })).toBe(refusal);
   expect(store.getTask(theirs.id)!.code).toBe(`task.on("messageCreate", () => {});`);

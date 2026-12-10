@@ -38,10 +38,11 @@ export const readTaskTool: ToolDef = {
   create: ({ store, tasks, requester }) =>
     betaZodTool({
       name: "read_task",
-      description: "Read an active task's current setup code, state and last error, e.g. before changing it with update_task.",
+      description:
+        "Read an active task's current setup code, state and last error: before changing it with update_task, or to build on it (the events its code sends and what their payloads hold, the state it exposes). Anyone may read any task; a courtier may change only their own.",
       inputSchema: z.object({ id: z.string() }),
       run: async ({ id }) => {
-        const refused = taskRefusal(tasks, id, requester);
+        const refused = taskRefusal(tasks, id, requester, "read");
         if (refused) return refused;
         const row = store.getTask(id)!;
         return [
