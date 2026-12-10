@@ -8,7 +8,7 @@ import type { AskResponse, AskTurn, Chart } from "../api.ts";
 import { schemaOf, userFacts } from "../queries.ts";
 import type { AdminServices } from "../registry.ts";
 import { userSummary } from "../views.ts";
-import { meter } from "./shared.ts";
+import { meter, quotedName } from "./shared.ts";
 import { describeResult, type QueryResult } from "./sql.ts";
 
 /** Claude rounds (queries and the answer) per question. */
@@ -26,13 +26,13 @@ const CHART = z.object({
 const MAX_PEOPLE = 200;
 
 /**
- * Everyone Herald knows, one line each ("id: name (role)"), named as the rest of the panel names them. The database
- * holds ids, not the names people go by, so Claude needs this to name them.
+ * Everyone Herald knows, one line each ('id: "name" (role)'), named as the rest of the panel names them, each name quoted on
+ * its line (people chose them). The database holds ids, not the names people go by, so Claude needs this to name them.
  */
 function peopleOf(herald: Herald): string {
   return userFacts(herald.store.db, herald.monarchId, { limit: MAX_PEOPLE })
     .map((f) => userSummary(herald, f))
-    .map((u) => `- ${u.id}: ${u.name ?? "(no name known)"} (${u.role})`)
+    .map((u) => `- ${u.id}: ${u.name === null ? "(no name known)" : quotedName(u.name)} (${u.role})`)
     .join("\n");
 }
 

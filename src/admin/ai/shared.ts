@@ -9,6 +9,22 @@ import { apiError } from "../registry.ts";
 /** How long an AI request may sit idle before Bun drops it: Bun's maximum, as Claude can think a while and run several queries. */
 export const AI_TIMEOUT_SECONDS = 255;
 
+/** How much of a person's name a prompt quotes. */
+const NAME_CHARS = 100;
+
+/**
+ * A person's name as a prompt quotes it: on one line (whitespace and invisible characters collapsed to spaces), cut short,
+ * and in JSON's quotes, so nothing in it can end the quote or start a line of its own. Names are typed by people (the
+ * monarch names courtiers in the panel, with anything in them), so the prompts treat them as data.
+ */
+export function quotedName(name: string): string {
+  const flat = name
+    .replace(/[\s\p{Cc}\p{Cf}]+/gu, " ")
+    .trim()
+    .slice(0, NAME_CHARS);
+  return JSON.stringify(flat || "someone");
+}
+
 /** Records each call's usage (source "admin") and adds up what this one request spent. */
 export function meter(store: Store): { onUsage: UsageCallback; spent(): AiSpend } {
   let cost = 0;
