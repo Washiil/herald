@@ -36,19 +36,17 @@ test("the monarch's ctx has full kv, db and task access", async () => {
   const ctx = await pending;
   expect([ctx.message, ctx.monarch, await ctx.findMember("zed")]).toEqual([null, null, []]);
   ctx.kv.set("k", 1);
-  expect(store.kvGet("k")).toBe(1);
+  ctx.kv.set("c1:k", 2); // a key behind a courtier's id is just a key to the monarch
+  expect([store.kvGet("k"), store.kvGet("c1:k"), ctx.kv.get("c1:k")]).toEqual([1, 2, 2]);
+  ctx.kv.delete("c1:k");
   expect(ctx.db.query("SELECT COUNT(*) AS n FROM kv").get()).toEqual({ n: 1 });
   ctx.tasks.cancel("tc");
   expect(cancelled).toEqual(["tc"]);
 });
 
-test("a courtier's ctx: read-only kv, guarded db, only their own tasks, and personas as the monarch has them", async () => {
+test("a courtier's ctx: kv keys of their own, guarded db, only their own tasks, and personas as the monarch has them", async () => {
   const { store, cancelled, ctx: pending } = setup(COURTIER);
   const ctx = await pending;
-  store.kvSet("k", 1);
-  expect(ctx.kv.get("k")).toBe(1);
-  expect(() => ctx.kv.set("k", 2)).toThrow(CourtierForbiddenError);
-  expect(() => ctx.kv.delete("k")).toThrow(CourtierForbiddenError);
   expect(() => ctx.db.query("SELECT * FROM kv").all()).toThrow(CourtierForbiddenError);
   expect(() => ctx.tasks.cancel("tm")).toThrow(CourtierForbiddenError);
   expect(() => ctx.tasks.cancel("tx")).toThrow(CourtierForbiddenError);
@@ -56,9 +54,33 @@ test("a courtier's ctx: read-only kv, guarded db, only their own tasks, and pers
   expect(cancelled).toEqual(["tc"]);
   expect(ctx.tasks.list()).toHaveLength(2);
   expect([ctx.tasks.peek("tm"), ctx.tasks.peek("tx")]).toEqual([{ of: "tm" }, null]); // anyone's, as for the monarch
+  expect(store.kvKeys()).toEqual([]);
   // Posting as a persona works as for the monarch: in a channel without webhooks, a message headed with the name.
   const sent: unknown[] = [];
   const dm = { id: "d1", isThread: () => false, isSendable: () => true, send: async (o: unknown) => sent.push(o) };
   await ctx.persona({ name: "Viv" }).send(dm as never, "woof");
   expect(sent).toEqual([{ content: "**Viv**: woof" }]);
+});
+
+test("a courtier's kv keys sit behind their id: they set and delete only their own, and read theirs first, else anyone's by its full name", async () => {
+  const { store, ctx: pending } = setup(COURTIER);
+  const ctx = await pending;
+  store.kvSet("score", "the monarch's");
+  store.kvSet("c2:score", "Zed's");
+  expect(ctx.kv.get("score")).toBe("the monarch's"); // none of their own yet
+  ctx.kv.set("score", "Colden's");
+  expect([ctx.kv.get("score"), store.kvGet("c1:score"), store.kvGet("score")]).toEqual(["Colden's", "Colden's", "the monarch's"]);
+
+  // Another courtier's key, by its full name: read as it is, and written only under their own id.
+  expect(ctx.kv.get("c2:score")).toBe("Zed's");
+  ctx.kv.set("c2:score", "Colden was here");
+  expect([store.kvGet("c2:score"), store.kvGet("c1:c2:score")]).toEqual(["Zed's", "Colden was here"]);
+  ctx.kv.delete("c2:score");
+  expect([store.kvGet("c2:score"), store.kvGet("c1:c2:score")]).toEqual(["Zed's", undefined]);
+
+  ctx.kv.set("score", null); // a key they hold as null is still theirs
+  expect(ctx.kv.get("score")).toBeNull();
+  ctx.kv.delete("score");
+  expect(ctx.kv.get("score")).toBe("the monarch's");
+  expect(store.kvKeys()).toEqual(["c2:score", "score"]);
 });

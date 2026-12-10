@@ -95,7 +95,7 @@ const LOOKUPS = [
   lookup({
     name: "list_kv_keys",
     description:
-      "The keys in ctx.kv, with what kind of value each holds (and how many items, for a list or an object). Values themselves aren't shown.",
+      "The keys in ctx.kv, by their full names (a courtier's own start with their id and a colon), with what kind of value each holds (and how many items, for a list or an object). Values themselves aren't shown.",
     input: z.object({}),
     label: () => "kv keys",
     run: ({ herald: { store } }) =>

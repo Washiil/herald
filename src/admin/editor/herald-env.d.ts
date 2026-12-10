@@ -103,7 +103,10 @@ declare namespace Herald {
       exec(sql: string): void;
       run(sql: string, ...params: unknown[]): { changes: number; lastInsertRowid: number | bigint };
     };
-    /** A JSON key-value store that persists across restarts. */
+    /**
+     * A JSON key-value store that persists across restarts. A courtier's set and delete act on their own key,
+     * "<their id>:<key>", and their get reads that first, else the key as given (so anyone's reads by its full name).
+     */
     kv: {
       get<T = unknown>(key: string): T | undefined;
       set(key: string, value: unknown): void;

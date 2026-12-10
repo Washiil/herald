@@ -97,15 +97,33 @@ function inServer(tasks: TaskApi, guildId: string | undefined): TaskApi {
   };
 }
 
-/** A courtier's code gets a guarded database, a read-only kv store, and can cancel only its own tasks. */
-function restrictForCourtier(ctx: HeraldCtx, tasks: TaskApi, requester: Requester): HeraldCtx {
-  const denied = (what: string) => () => {
-    throw new CourtierForbiddenError(what);
+/** The key a courtier's `key` is stored under in the kv store: their own, behind their id. */
+function courtierKey(courtierId: string, key: string): string {
+  return `${courtierId}:${key}`;
+}
+
+/**
+ * A courtier's kv store: what they set or delete is their own key (courtierKey), so they never touch anyone else's; what
+ * they get is their own key if they have it, else the key as given, so anyone's can be read by its full name.
+ */
+function courtierKv(kv: HeraldCtx["kv"], courtierId: string): HeraldCtx["kv"] {
+  const own = (key: string) => courtierKey(courtierId, key);
+  return {
+    get: <T>(key: string) => {
+      const mine = kv.get<T>(own(key));
+      return mine !== undefined ? mine : kv.get<T>(key);
+    },
+    set: (key, value) => kv.set(own(key), value),
+    delete: (key) => kv.delete(own(key)),
   };
+}
+
+/** A courtier's code gets a guarded database, a kv store of its own keys (courtierKv), and can cancel only its own tasks. */
+function restrictForCourtier(ctx: HeraldCtx, tasks: TaskApi, requester: Requester): HeraldCtx {
   return {
     ...ctx,
     db: courtierDb(ctx.db),
-    kv: { get: ctx.kv.get, set: denied("writing to the kv store"), delete: denied("deleting from the kv store") },
+    kv: courtierKv(ctx.kv, requester.id),
     tasks: {
       list: () => tasks.list(),
       peek: (id) => tasks.peek(id),

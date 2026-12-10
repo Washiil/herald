@@ -196,9 +196,10 @@ test("a courtier's task changed from the panel still runs its setup as that cour
     Object.assign(await build(input), { seen: (role?: string) => seen.push(role), who: () => acting.getStore()?.role });
   try {
     const id = await newTask("1", COURTIER);
-    const { data } = await put(id, { code: "ctx.seen(ctx.who()); ctx.kv.set('x', 1);" });
+    const { data } = await put(id, { code: "ctx.seen(ctx.who()); ctx.kv.set('x', 1); ctx.db.query('SELECT * FROM kv').all();" });
     expect(seen).toEqual(["courtier"]);
-    expect(data).toMatchObject({ rolledBack: true, result: expect.stringContaining("kv store") }); // courtiers can't write kv
+    expect(store.kvGet(`${COURTIER}:x`)).toBe(1); // the courtier's own key
+    expect(data).toMatchObject({ rolledBack: true, result: expect.stringContaining("Courtiers may not") }); // nor Herald's tables
   } finally {
     herald.buildCtx = build;
   }
