@@ -240,6 +240,11 @@ export function tasksStartedBy(db: Database, commandId: number): TaskRow[] {
   return db.query("SELECT * FROM tasks WHERE command_id = ? ORDER BY created_at").all(commandId) as TaskRow[];
 }
 
+/** The latest `limit` decrees task `taskId` issued (ctx.decree), newest first. */
+export function decreesIssuedBy(db: Database, taskId: string, limit: number): CommandRow[] {
+  return db.query("SELECT * FROM commands WHERE task_id = ? ORDER BY id DESC LIMIT ?").all(taskId, limit) as CommandRow[];
+}
+
 /** The logged message that gave a decree, if it was logged. */
 export function messageOf(db: Database, commandId: number): InboundRow | null {
   return db.query("SELECT * FROM inbound_messages WHERE command_id = ?").get(commandId) as InboundRow | null;

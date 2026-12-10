@@ -5,6 +5,7 @@
 	import type { CommandStatus } from "$api";
 	import { decreeColumns } from "#lib/columns.ts";
 	import DataTable from "#lib/components/data-table.svelte";
+	import EntityLink from "#lib/components/entity-link.svelte";
 	import LoadMore from "#lib/components/load-more.svelte";
 	import NewRows from "#lib/components/new-rows.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
@@ -56,6 +57,7 @@
 					<StatusDot kind="decree" status={d.status} />
 					<span class="font-mono">#{d.id}</span>
 					<span>· {d.by.name ?? d.by.id}</span>
+					{#if d.task_id}<span>via task <EntityLink kind="task" id={d.task_id} /></span>{/if}
 					<span>· <RelativeTime at={d.at} precise /></span>
 					<span class="tabular-nums">· {usd(d.cost)}</span>
 				</span>

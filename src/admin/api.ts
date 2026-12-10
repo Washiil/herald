@@ -340,8 +340,8 @@ export interface DecreeDetail extends DecreeSummary {
  */
 export type TasksResponse = TaskSummary[];
 
-/** GET /api/tasks/:id */
-export type TaskDetail = Omit<TaskSummary, "code"> & Pick<TaskRow, "code"> & { state: unknown };
+/** GET /api/tasks/:id: its code and state, and the latest decrees it issued (ctx.decree), newest first. */
+export type TaskDetail = Omit<TaskSummary, "code"> & Pick<TaskRow, "code"> & { state: unknown; issued: DecreeSummary[] };
 
 /** A model the panel offers, with its price in USD per million tokens. */
 export interface ModelOption {

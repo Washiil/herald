@@ -1,10 +1,15 @@
 <script lang="ts">
 	import type { TaskDetail } from "$api";
 	import { TASK_STATE_HINT, taskState } from "#lib/badges.ts";
+	import EntityLink from "#lib/components/entity-link.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
+	import StatusDot from "#lib/components/status-dot.svelte";
 	import { stamp } from "#lib/format.ts";
 
-	/** How a task has been doing: its runs, whether it's failing, when it ran, started and ended, and its last error. */
+	/**
+	 * How a task has been doing: its runs, whether it's failing, when it ran, started and ended, its last error, and the
+	 * decrees it issued (ctx.decree), or why it may issue none.
+	 */
 	let { task }: { task: TaskDetail } = $props();
 	const stats = $derived([
 		{ label: "Runs", value: String(task.runs) },
@@ -32,6 +37,30 @@
 			<dd><RelativeTime at={task.ended_at} /></dd>
 		{/if}
 	</dl>
+	{#if task.written_by_task}
+		<div class="grid gap-1 rounded-lg border p-3 text-sm">
+			<span class="text-xs font-medium">Can't issue decrees</span>
+			<p>
+				A decree task <EntityLink kind="task" id={task.written_by_task} /> issued wrote its code, so its ctx.decree always throws, whoever
+				changes it later, and nothing it does can set off a decree elsewhere. Decrees can't set off decrees.
+			</p>
+		</div>
+	{/if}
+	{#if task.issued.length}
+		<div class="grid gap-1.5">
+			<span class="text-xs text-muted-foreground">Decrees it issued, latest first</span>
+			<ul class="grid gap-1 text-sm">
+				{#each task.issued as d (d.id)}
+					<li class="flex min-w-0 items-center gap-2">
+						<EntityLink kind="decree" id={d.id} />
+						<span class="min-w-0 flex-1 truncate" title={d.text}>{d.text}</span>
+						<span class="shrink-0 text-xs text-muted-foreground">as {d.by.name ?? d.by.id}</span>
+						<StatusDot kind="decree" status={d.status} />
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
 	{#if task.last_error}
 		<div class="grid gap-1 rounded-lg border border-destructive/25 bg-destructive/5 p-3">
 			<span class="text-xs font-medium text-destructive">Last error</span>

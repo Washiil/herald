@@ -233,7 +233,22 @@ test("the tasks list marks which tasks are running; a task's page has its code a
     ["tmona", false, null],
   ]);
   store.saveTaskState("tmona", { rung: 3 });
-  expect(await get<TaskDetail>("/api/tasks/tmona")).toMatchObject({ id: "tmona", code: "", state: { rung: 3 }, running: false });
+  expect(await get<TaskDetail>("/api/tasks/tmona")).toMatchObject({
+    id: "tmona",
+    code: "",
+    state: { rung: 3 },
+    running: false,
+    issued: [],
+  });
+  // The decrees a task issued (ctx.decree): on its page, newest first, and each names it.
+  const issued = [1, 2].map((n) => store.insertCommand({ channelId: "", text: `asked ${n}`, userId: COURTIER, taskId: "tmona" }));
+  const page = await get<TaskDetail>("/api/tasks/tmona");
+  expect(page.issued.map((d) => [d.id, d.task_id, d.by.id])).toEqual([
+    [issued[1], "tmona", COURTIER],
+    [issued[0], "tmona", COURTIER],
+  ]);
+  expect((await get<DecreeDetail>(`/api/decrees/${issued[0]}`)).task_id).toBe("tmona");
+  store.db.run("DELETE FROM commands WHERE task_id = 'tmona'");
   expect((await call("/api/tasks/tnope")).status).toBe(404);
 });
 

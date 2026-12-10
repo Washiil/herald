@@ -7,13 +7,16 @@ import type { TaskChange } from "../../runtime/tasks/index.ts";
 import { DAY_MS } from "../../util/time.ts";
 import type { TaskCreateResponse, TaskDetail, TaskEditResponse, TasksResponse } from "../api.ts";
 import { codeRefusal, codeSchema } from "../code.ts";
+import { decreesIssuedBy } from "../queries.ts";
 import { apiError, route } from "../registry.ts";
-import { taskSummaries } from "../views.ts";
+import { decreeSummaries, taskSummaries } from "../views.ts";
 
 /** Tasks that ended this recently (finished, errored or cancelled) are listed with the active ones. */
 const ENDED_WINDOW_MS = 7 * DAY_MS;
 const MAX_ENDED = 50;
 const ENDED: TaskStatus[] = ["done", "error", "cancelled"];
+/** How many of the decrees a task issued its page lists. */
+const ISSUED_DECREES = 10;
 
 /** Who the panel acts as. */
 const admin = (herald: Herald) => herald.monarch("admin UI");
@@ -87,7 +90,8 @@ export const taskRoutes = [
       const row = herald.store.getTask(params.id!);
       if (!row) return apiError("No such task.", 404);
       const [summary] = taskSummaries(herald, [row]);
-      return { ...summary!, code: row.code, state: JSON.parse(row.state) };
+      const issued = decreeSummaries(herald, decreesIssuedBy(herald.store.db, row.id, ISSUED_DECREES));
+      return { ...summary!, code: row.code, state: JSON.parse(row.state), issued };
     },
   }),
   route({

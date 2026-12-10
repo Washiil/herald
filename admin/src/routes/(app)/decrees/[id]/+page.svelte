@@ -9,6 +9,7 @@
 	import BrandMark from "#lib/components/brand-mark.svelte";
 	import CodeEditor from "#lib/components/code-editor.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
+	import EntityLink from "#lib/components/entity-link.svelte";
 	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
@@ -54,7 +55,9 @@
 					<div class="flex gap-3">
 						<UserAvatar user={{ name: d.by.name ?? "?", avatar: d.by.avatar }} class="size-8" />
 						<div class="grid min-w-0 gap-1">
-							<span class="text-xs text-muted-foreground">{d.by.name ?? d.by.id} asked</span>
+							<span class="text-xs text-muted-foreground">
+								{#if d.task_id}Task <EntityLink kind="task" id={d.task_id} /> asked, as {d.by.name ?? d.by.id}{:else}{d.by.name ?? d.by.id} asked{/if}
+							</span>
 							<p class="w-fit max-w-full rounded-lg bg-accent px-3 py-2 whitespace-pre-wrap wrap-anywhere">{d.text}</p>
 						</div>
 					</div>
@@ -127,9 +130,18 @@
 			<Card.Content>
 				<dl class="grid gap-4 text-sm">
 					<div class="grid gap-1">
-						<dt class="text-xs text-muted-foreground">Given by</dt>
+						<dt class="text-xs text-muted-foreground">{d.task_id ? "Ran as" : "Given by"}</dt>
 						<dd><UserCell {...d.by} /></dd>
 					</div>
+					{#if d.task_id}
+						<div class="grid gap-1">
+							<dt class="text-xs text-muted-foreground">Issued by</dt>
+							<dd>
+								Task <EntityLink kind="task" id={d.task_id} />
+								<span class="text-xs text-muted-foreground">· its code wrote the text; it ran with {d.by.name ?? d.by.id}'s powers</span>
+							</dd>
+						</div>
+					{/if}
 					<div class="grid gap-1">
 						<dt class="text-xs text-muted-foreground">When</dt>
 						<dd><RelativeTime at={d.at} /> <span class="text-xs text-muted-foreground">· {new Date(d.at).toLocaleString()}</span></dd>

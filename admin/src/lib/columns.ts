@@ -1,6 +1,7 @@
 /** Table columns more than one page shows, and the pieces columns are made of. */
 import type { HeaderContext } from "@tanstack/table-core";
 import type { DecreeSummary, TaskSummary } from "$api";
+import DecreeBy from "./components/decree-by.svelte";
 import EntityLink from "./components/entity-link.svelte";
 import RelativeTime from "./components/relative-time.svelte";
 import SortHeader from "./components/sort-header.svelte";
@@ -31,7 +32,7 @@ export const when = <T>(key: keyof T & string, title: string, precise = false): 
 export const decreeColumns: AnyColumn<DecreeSummary>[] = [
 	{ accessorKey: "id", header: sortable("Decree"), cell: ({ row }) => renderComponent(EntityLink, { kind: "decree", id: row.original.id }) },
 	{ ...when<DecreeSummary>("at", "When", true), meta: { minor: true } },
-	{ id: "by", accessorFn: (d) => d.by.name ?? d.by.id, header: sortable("Given by"), cell: ({ row }) => renderComponent(UserCell, row.original.by), meta: { minor: true } },
+	{ id: "by", accessorFn: (d) => d.by.name ?? d.by.id, header: sortable("Given by"), cell: ({ row }) => renderComponent(DecreeBy, { decree: row.original }), meta: { minor: true } },
 	{ accessorKey: "text", header: "Decree text", cell: ({ row }) => renderComponent(Truncated, { text: row.original.text, max: 90, expand: false }) },
 	{ accessorKey: "status", header: sortable("Status"), cell: ({ row }) => renderComponent(StatusDot, { kind: "decree", status: row.original.status }) },
 	{ accessorKey: "cost", header: sortable("Cost"), cell: ({ row }) => usd(row.original.cost), meta: { numeric: true, minor: true } },

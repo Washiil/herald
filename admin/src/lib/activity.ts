@@ -31,7 +31,10 @@ const DESCRIBE: { [K in AdminEvent["type"]]: Describe<K> } = {
 		text: `Herald DMed ${nameOf(d.userId) ?? d.userName ?? d.userId}: “${d.text.slice(0, 80)}”${d.files ? ` (${d.files} ${d.files === 1 ? "file" : "files"})` : ""}`,
 		href: `/users/${d.userId}`,
 	}),
-	"command.start": (c) => ({ text: `Decree #${c.id} started: “${c.text.slice(0, 80)}”`, href: `/decrees/${c.id}` }),
+	"command.start": (c) => ({
+		text: `Decree #${c.id} started${c.taskId ? ` (issued by task ${c.taskId})` : ""}: “${c.text.slice(0, 80)}”`,
+		href: `/decrees/${c.id}`,
+	}),
 	"command.end": (c) => ({
 		text: `Decree #${c.id} ${ENDED[c.status]} in ${(c.ms / 1000).toFixed(1)}s${c.status === "ok" ? "" : `: ${c.outcome.slice(0, 80)}`}`,
 		href: `/decrees/${c.id}`,
