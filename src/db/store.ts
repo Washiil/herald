@@ -13,6 +13,7 @@ import type {
   InboundRow,
   OutboundDmInput,
   OutboundDmRow,
+  StatusRow,
   StudioMessageInput,
   StudioMessageRow,
   StudioSessionChanges,
@@ -184,6 +185,110 @@ export class Store {
       guildId ?? null,
       limit,
     );
+  }
+
+  // --- statuses (ctx.status): one row per server, member and name; a row whose time is up counts as gone at once ---
+  /**
+   * Puts status `name` on a member, or, if they have it and its time isn't up, changes only when it ends and who set it
+   * last. True if it's new (they didn't have it, or its time was up: that row is replaced).
+   */
+  putStatus(s: {
+    guildId: string;
+    userId: string;
+    name: string;
+    at: number;
+    expiresAt: number | null;
+    byUser: string;
+    byTask: string | null;
+  }): boolean {
+    const kept = this.run(
+      `UPDATE herald_statuses SET expires_at = ?, by_user = ?, by_task = ?
+       WHERE guild_id = ? AND user_id = ? AND name = ? AND (expires_at IS NULL OR expires_at > ?)`,
+      s.expiresAt,
+      s.byUser,
+      s.byTask,
+      s.guildId,
+      s.userId,
+      s.name,
+      s.at,
+    );
+    if (kept.changes) return false;
+    this.run(
+      "INSERT OR REPLACE INTO herald_statuses (guild_id, user_id, name, set_at, expires_at, by_user, by_task) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      s.guildId,
+      s.userId,
+      s.name,
+      s.at,
+      s.expiresAt,
+      s.byUser,
+      s.byTask,
+    );
+    return true;
+  }
+  /** Takes a status off a member; whether they had it (and its time wasn't up). */
+  deleteStatus(guildId: string, userId: string, name: string, now = Date.now()): boolean {
+    const live = this.run(
+      "DELETE FROM herald_statuses WHERE guild_id = ? AND user_id = ? AND name = ? AND (expires_at IS NULL OR expires_at > ?)",
+      guildId,
+      userId,
+      name,
+      now,
+    );
+    return live.changes > 0;
+  }
+  /** Takes off a status whose time is up (a row from dueStatuses); whether it was still there. */
+  deleteExpiredStatus(row: Pick<StatusRow, "guild_id" | "user_id" | "name">, now = Date.now()): boolean {
+    const gone = this.run(
+      "DELETE FROM herald_statuses WHERE guild_id = ? AND user_id = ? AND name = ? AND expires_at <= ?",
+      row.guild_id,
+      row.user_id,
+      row.name,
+      now,
+    );
+    return gone.changes > 0;
+  }
+  /** A member's statuses in a server, the oldest first. */
+  statusesOf(guildId: string, userId: string, now = Date.now()): StatusRow[] {
+    return this.all<StatusRow>(
+      "SELECT * FROM herald_statuses WHERE guild_id = ? AND user_id = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY set_at, name",
+      guildId,
+      userId,
+      now,
+    );
+  }
+  /** A user's statuses in every server, the oldest first (for the admin panel). */
+  userStatuses(userId: string, now = Date.now()): StatusRow[] {
+    return this.all<StatusRow>(
+      "SELECT * FROM herald_statuses WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY set_at, guild_id, name",
+      userId,
+      now,
+    );
+  }
+  /** Who has status `name` in a server, longest held first. */
+  statusHolders(guildId: string, name: string, now = Date.now()): string[] {
+    return this.all<{ user_id: string }>(
+      "SELECT user_id FROM herald_statuses WHERE guild_id = ? AND name = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY set_at, user_id",
+      guildId,
+      name,
+      now,
+    ).map((r) => r.user_id);
+  }
+  /** The statuses in use in a server, each with how many members have it, the most worn first. */
+  statusesInUse(guildId: string, now = Date.now()): { name: string; members: number }[] {
+    return this.all<{ name: string; members: number }>(
+      `SELECT name, COUNT(*) AS members FROM herald_statuses WHERE guild_id = ? AND (expires_at IS NULL OR expires_at > ?)
+       GROUP BY name ORDER BY members DESC, name`,
+      guildId,
+      now,
+    );
+  }
+  /** Statuses whose time is up (not yet swept), the earliest first. */
+  dueStatuses(now = Date.now()): StatusRow[] {
+    return this.all<StatusRow>("SELECT * FROM herald_statuses WHERE expires_at <= ? ORDER BY expires_at, guild_id, user_id, name", now);
+  }
+  /** When the next status ends by itself, or null if none will. */
+  nextStatusExpiry(): number | null {
+    return this.one<{ at: number | null }>("SELECT MIN(expires_at) AS at FROM herald_statuses")?.at ?? null;
   }
 
   // --- commands ---

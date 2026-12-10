@@ -238,6 +238,21 @@ const MIGRATIONS: Migration[] = [
   ALTER TABLE studio_sessions DROP COLUMN order_name;
   UPDATE inbound_messages SET handled_as = 'decree' WHERE handled_as = 'order';
   `,
+  // Statuses code puts on members (ctx.status), one per server, member and name, until they're cleared or expire.
+  `
+  CREATE TABLE herald_statuses (
+    guild_id   TEXT NOT NULL,
+    user_id    TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    set_at     INTEGER NOT NULL,
+    expires_at INTEGER,
+    by_user    TEXT NOT NULL,
+    by_task    TEXT,
+    PRIMARY KEY (guild_id, user_id, name)
+  );
+  CREATE INDEX herald_statuses_expiry ON herald_statuses (expires_at) WHERE expires_at IS NOT NULL;
+  CREATE INDEX herald_statuses_name ON herald_statuses (guild_id, name);
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

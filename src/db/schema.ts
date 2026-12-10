@@ -20,6 +20,8 @@ export const CORE_TABLES = [
   "outbound_dms",
   "studio_sessions",
   "studio_messages",
+  // Named so, not "statuses", as the courtier SQL guard matches these as whole words: a courtier's query may say statuses.
+  "herald_statuses",
 ] as const;
 
 export interface TaskRow {
@@ -40,6 +42,22 @@ export interface TaskRow {
   last_run_at: number | null;
   /** When it finished, errored or was cancelled; null while active. */
   ended_at: number | null;
+}
+
+/** A status code put on a member in one server (ctx.status), until it's cleared or its time is up. */
+export interface StatusRow {
+  guild_id: string;
+  user_id: string;
+  /** Lowercase letters, digits, "-" and "_", 32 at most. */
+  name: string;
+  /** When it began (setting it again changes only when it ends). */
+  set_at: number;
+  /** When it ends by itself; null if only clearing it does. */
+  expires_at: number | null;
+  /** Whose code set it last. */
+  by_user: string;
+  /** The task whose code set it last, if a task's did. */
+  by_task: string | null;
 }
 
 export interface CommandRow {

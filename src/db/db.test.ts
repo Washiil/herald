@@ -93,6 +93,46 @@ test("a fresh database has Herald's tables but no orders, and Studio sessions wi
   expect(indexesOf(db, "studio_sessions")).toEqual(["studio_sessions_updated", "studio_sessions_task"]);
 });
 
+test("a database from before statuses gains their table, empty, and its indexes; a fresh one has it too", () => {
+  const latest = versionOf(openDb(":memory:"));
+  const db = new Database(":memory:");
+  migrate(db, NO_SEEDS, latest - 1);
+  expect(tablesOf(db)).not.toContain("herald_statuses");
+  db.run("INSERT INTO kv (key, value) VALUES ('kept', '1')");
+  migrate(db);
+  expect(versionOf(db)).toBe(latest);
+  expect(columnsOf(db, "herald_statuses")).toEqual(["guild_id", "user_id", "name", "set_at", "expires_at", "by_user", "by_task"]);
+  expect(indexesOf(db, "herald_statuses")).toEqual([
+    "sqlite_autoindex_herald_statuses_1",
+    "herald_statuses_expiry",
+    "herald_statuses_name",
+  ]);
+  expect(db.query("SELECT COUNT(*) AS n FROM herald_statuses").get()).toEqual({ n: 0 });
+  expect(new Store(db).kvGet("kept")).toBe(1);
+  expect(CORE_TABLES).toContain("herald_statuses");
+  expect(tablesOf(openDb(":memory:"))).toContain("herald_statuses");
+});
+
+test("a status is one row per server, member and name; setting it again keeps when it began; one whose time is up is gone at once", () => {
+  const store = new Store(openDb(":memory:"));
+  const put = (name: string, at: number, expiresAt: number | null, byUser = "m") =>
+    store.putStatus({ guildId: "g1", userId: "u1", name, at, expiresAt, byUser, byTask: null });
+  expect(put("cursed", 100, 1000)).toBe(true);
+  expect(put("cursed", 200, 5000, "c1")).toBe(false); // again, before its time is up
+  expect(store.statusesOf("g1", "u1", 300)).toEqual([
+    { guild_id: "g1", user_id: "u1", name: "cursed", set_at: 100, expires_at: 5000, by_user: "c1", by_task: null },
+  ]);
+  expect(store.statusesOf("g1", "u1", 5000)).toEqual([]); // its time is up
+  expect(store.dueStatuses(5000).map((s) => s.name)).toEqual(["cursed"]);
+  expect(put("cursed", 6000, null)).toBe(true); // a new one, in place of the one whose time was up
+  expect(store.statusesOf("g1", "u1", 7000)[0]).toMatchObject({ set_at: 6000, expires_at: null });
+  expect([
+    store.nextStatusExpiry(),
+    store.deleteStatus("g1", "u1", "cursed", 7000),
+    store.deleteStatus("g1", "u1", "cursed", 7000),
+  ]).toEqual([null, true, false]);
+});
+
 test("decrees whose outcome was read from Claude's words are relabelled: refusals by rule declined, misread successes ok", () => {
   // Each rule matches the outcome's start, but a courtier limit anywhere in it; every match is case-sensitive.
   const store = new Store(openDb(":memory:"));

@@ -327,6 +327,10 @@ test("courtierDb proxies the database with checks", () => {
   expect(db.query("SELECT n FROM x_t").get()).toEqual({ n: 3 });
   expect(() => db.query("SELECT * FROM kv").all()).toThrow(CourtierForbiddenError);
   expect(() => db.exec("DROP TABLE x_t")).toThrow(CourtierForbiddenError);
+  // Herald's statuses are its own; the word "statuses" in a courtier's own tables isn't.
+  expect(() => db.query("SELECT * FROM herald_statuses").all()).toThrow(CourtierForbiddenError);
+  db.exec("CREATE TABLE IF NOT EXISTS x_statuses (statuses TEXT)");
+  expect(db.query("SELECT statuses FROM x_statuses").all()).toEqual([]);
 });
 
 test("a courtier's database can't be changed, nor its prototype reached, and its SQL is checked as it runs", () => {
