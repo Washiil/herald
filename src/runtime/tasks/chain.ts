@@ -1,11 +1,15 @@
 /**
- * What set off the code running now, so tasks that set each other off stop. Setup code, and a run that Discord starts,
- * begin a chain (depth 0, no origin). A run that a task event starts is one hop further along than the run that sent
- * it, with the sending task as its origin (Herald's own events have none). A timer's runs are part of the chain of the
- * code that set it: depth 0 from setup code, the handler's own from a handler, so answering through task.at doesn't
- * start afresh. A Discord event fired by running code itself (a fake ctx.client.emit, or discord.js reporting what a
- * call did) is part of that code's chain. TaskManager's guard sets each run's chain explicitly. Anything that lets one
- * task's doings start another's run carries the chain on the same way: it starts the run at `nextHop`, or drops it there.
+ * What set off the code running now, so tasks that set each other off stop. A run that Discord starts begins a chain
+ * (depth 0, no origin). A run that a task event starts is one hop further along than the run that sent it, with the
+ * sending task as its origin (Herald's own events have none). A decree a task issues (ctx.decree) is a hop on from the
+ * handler that issued it, and its code counts as that task's. Setup code goes on the chain it's set up in: a fresh one,
+ * unless a decree a task issued sets it up. A timer's runs are part of the chain of the handler that set it, so answering
+ * through task.at doesn't start afresh; one that setup code set starts afresh (depth 0). A Discord event fired by running
+ * code itself (a fake ctx.client.emit, or discord.js reporting what a call did) is part of that code's chain.
+ * TaskManager's guard sets each run's chain explicitly. Anything that lets one task's doings start another's run carries
+ * the chain on the same way: it starts the run at `nextHop`, or drops it there. A chain that has passed through a decree a
+ * task issued is marked so (`decreed`) from there on, wherever it goes, and no ctx.decree along it works: decrees can't set
+ * off decrees, by any route.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { acting } from "../../court/requester.ts";
@@ -18,6 +22,11 @@ export interface Chain {
   origin: string | null;
   /** How many task events lie between this run and the Discord event or setup that began the chain. */
   depth: number;
+  /**
+   * Whether the chain has passed through a decree a task issued (or the doings of a task such a decree wrote): then no
+   * ctx.decree along it works. Carried on by every link, as depth is.
+   */
+  decreed?: boolean;
 }
 
 /** How many task events in a row tasks may set each other off with; a further one is dropped. */
@@ -40,7 +49,7 @@ export function beginChain<T>(fn: () => T): T {
 
 /** Runs `fn` (and everything it awaits or schedules) as task `task`'s code, part of `link`. */
 export function inChain<T>(link: Chain, task: string, fn: () => T): T {
-  return chain.run({ task, origin: link.origin, depth: link.depth }, fn);
+  return chain.run({ task, origin: link.origin, depth: link.depth, decreed: link.decreed }, fn);
 }
 
 /**
@@ -48,8 +57,13 @@ export function inChain<T>(link: Chain, task: string, fn: () => T): T {
  * Herald), or null if that run would go past MAX_HOPS and must be dropped.
  */
 export function nextHop(origin: string | null): Chain | null {
-  const depth = currentChain().depth + 1;
-  return depth > MAX_HOPS ? null : { task: null, origin, depth };
+  const { depth, decreed } = currentChain();
+  return depth + 1 > MAX_HOPS ? null : { task: null, origin, depth: depth + 1, decreed };
+}
+
+/** `link`, marked as having passed through a decree a task issued. */
+export function decreed(link: Chain): Chain {
+  return { ...link, decreed: true };
 }
 
 /**

@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { acting } from "../court/index.ts";
 import { buildCtx } from "../runtime/ctx.ts";
 import { TaskBus } from "../runtime/tasks/bus.ts";
+import { START } from "../runtime/tasks/chain.ts";
 import { TaskRun } from "../runtime/tasks/run.ts";
 import { bus, type HeraldEvents } from "../util/events.ts";
 import type { ApiError, CodeProblem, TaskEditResponse, ValidateResponse } from "./api.ts";
@@ -245,6 +246,7 @@ test("the editor's types need a session and declare every key of the real ctx an
         void (await fn(...a)),
     ignore: () => false,
     heraldPost: () => {},
+    timerChain: () => START,
     save() {},
     done() {},
   }).handle;

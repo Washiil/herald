@@ -75,7 +75,7 @@ export class PostOrigins {
    * `sent` as it is: the caller waits for nothing more.
    */
   watch(post: Post, chain: Chain, sent: Promise<unknown>): Promise<unknown> {
-    const by: Chain = Object.freeze({ task: chain.task, origin: chain.origin, depth: chain.depth });
+    const by: Chain = Object.freeze({ task: chain.task, origin: chain.origin, depth: chain.depth, decreed: chain.decreed });
     // A reply is known from the start; an interaction is answered once, so a later reply (which Discord refuses) keeps
     // the first one's note, and a failed one takes away only its own.
     const reply = post.kind === "reply" ? `reply:${post.interactionId}` : null;

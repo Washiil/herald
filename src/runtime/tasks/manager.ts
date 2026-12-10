@@ -6,7 +6,7 @@ import { bus } from "../../util/events.ts";
 import { logger, workLogger, workScope } from "../../util/log.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
 import { droppedLine, HERALD_EVENT, payloadJson, sentName, TaskBus } from "./bus.ts";
-import { type Chain, currentChain, firedByCode, inChain, MAX_HOPS, START } from "./chain.ts";
+import { type Chain, currentChain, decreed, firedByCode, inChain, MAX_HOPS, START } from "./chain.ts";
 import { fromOtherGuild, guildsInEvent, involvesBot, sharesServer } from "./events.ts";
 import type { TaskPulse } from "./pulse.ts";
 import { isPlainObject, TaskRun } from "./run.ts";
@@ -292,6 +292,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       guard: (fn) => this.guard(run, fn),
       ignore: (args) => involvesBot(args, this.deps.botId(), this.deps.ownsWebhook) || fromOtherGuild(args, row.guild_id),
       heraldPost: (args, deliver) => this.deliverPost(run, args, deliver),
+      timerChain: () => (this.handling.getStore()?.run === run ? currentChain() : START),
       save: () => {
         const unsaved = this.persistState(run);
         if (unsaved) throw new Error(unsaved);
@@ -299,10 +300,12 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       done: () => this.stop(run, "done"),
     });
     this.running.set(row.id, run);
-    // Setup code begins a chain: what it sends, and the timers it sets, are where the task's own chains start. It is never
-    // a handler run, whoever sets it up (handlerOf).
+    // Setup code goes on the chain it's set up in (START, unless a decree a task issued sets it up): what it sends and posts
+    // as it runs counts from there, so setting up a task is no way round the hop limit nor the decree rule. What it
+    // registers for later starts afresh: its listeners' runs as their events do, its timers' at START (timerChain). It is
+    // never a handler run, whoever sets it up (handlerOf).
     const result = await this.handling.exit(() =>
-      inChain(START, row.id, () =>
+      inChain(this.chainOf(row, currentChain()), row.id, () =>
         this.runAs(row, () => runCode(row.code, { ctx, task: run.handle, discord }, { onLog: run.output.write })),
       ),
     );
@@ -340,8 +343,17 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     };
     return (chain: Chain, ...args: A): Promise<void> => {
       const handler: HandlerRun = { run: r, live: true };
-      return inChain(chain, r.row.id, () => this.handling.run(handler, () => run(handler, ...args)));
+      return inChain(this.chainOf(r.row, chain), r.row.id, () => this.handling.run(handler, () => run(handler, ...args)));
     };
+  }
+
+  /**
+   * The chain a run of task `row`'s code goes on: `chain`, marked as past a task's decree (decreed) for a task whose code
+   * such a decree wrote, so nothing it does, ever, sets off a decree: a decree can't leave behind a task that issues them
+   * by way of others.
+   */
+  private chainOf(row: TaskRow, chain: Chain): Chain {
+    return row.written_by_task ? decreed(chain) : chain;
   }
 
   /**
@@ -387,7 +399,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     if (posted.task === r.row.id) return;
     const depth = posted.depth + 1;
     if (depth <= MAX_HOPS) {
-      deliver({ task: null, origin: posted.task, depth });
+      deliver({ task: null, origin: posted.task, depth, decreed: posted.decreed });
       return;
     }
     if (!this.deps.posts?.firstDrop(message)) return;

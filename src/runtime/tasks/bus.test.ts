@@ -5,7 +5,7 @@ import { openDb, Store } from "../../db/index.ts";
 import { bus } from "../../util/events.ts";
 import { workScope } from "../../util/log.ts";
 import { droppedLine } from "./bus.ts";
-import { beginChain, currentChain, firedByCode, fromDiscord, inChain, START } from "./chain.ts";
+import { beginChain, currentChain, firedByCode, fromDiscord, inChain, MAX_HOPS, START } from "./chain.ts";
 import { TaskManager, type TaskManagerDeps } from "./index.ts";
 import type { TaskRun } from "./run.ts";
 
@@ -245,18 +245,48 @@ test("a timer a handler set three events along keeps that count, so what it send
   expect(ctx.heard).toEqual([1]);
 });
 
-test("setup code begins a chain of its own, and so do its timers, even when it runs from inside one", async () => {
-  const ctx = { depths: [] as number[], depth: () => currentChain().depth, swap: async (_: string): Promise<unknown> => null };
+test("setup code set up from inside a chain goes on it, so what it sends counts from there; the timers it sets start afresh", async () => {
+  const ctx = {
+    depths: [] as unknown[],
+    depth: () => currentChain().depth,
+    swap: async (_: string): Promise<unknown> => null,
+    make: async (_: string): Promise<unknown> => null,
+  };
   const { manager, start, message } = setup(ctx);
   const swapped = await start(`task.on("task:never", () => {});`);
   ctx.swap = (code) => manager.update(swapped, { code });
+  ctx.make = (code) => start(code);
+  await start(`task.on("task:born", (_, e) => ctx.depths.push(["heard", e.taskId === "${swapped}" ? "swapped" : "made", ctx.depth()]));`);
   await start(`task.on("messageCreate", () => task.emit("swap"));`);
+  // Only a decree a task issued sets a task up from inside a chain (a hop on from its handler); this handler stands in for one.
+  const setupCode = (name: string) =>
+    `ctx.depths.push(["${name} setup", ctx.depth()]); task.emit("born"); task.at(Date.now(), () => ctx.depths.push(["${name} timer", ctx.depth()]));`;
   await start(
-    `task.on("task:swap", () => ctx.swap('ctx.depths.push(ctx.depth()); task.at(Date.now(), () => ctx.depths.push(ctx.depth()));'));`,
+    `task.on("task:swap", async () => { await ctx.swap(${JSON.stringify(setupCode("swapped"))}); await ctx.make(${JSON.stringify(setupCode("made"))}); });`,
   );
-  await message(); // the update runs one event along
+  await message(); // the update and the new task's setup run one event along
   await settle();
-  expect(ctx.depths).toEqual([0, 0]);
+  expect(new Set(ctx.depths)).toEqual(
+    new Set([
+      ["swapped setup", 1],
+      ["made setup", 1],
+      ["heard", "swapped", 2],
+      ["heard", "made", 2],
+      ["swapped timer", 0],
+      ["made timer", 0],
+    ]),
+  );
+
+  // Set up at the hop limit, its setup's event would be one too many: dropped, as any would be. Its timer starts afresh.
+  ctx.depths.length = 0;
+  await inChain({ task: null, origin: "tx", depth: MAX_HOPS }, "tx", () => start(setupCode("deep")));
+  await settle();
+  expect(new Set(ctx.depths)).toEqual(
+    new Set([
+      ["deep setup", MAX_HOPS],
+      ["deep timer", 0],
+    ]),
+  );
 });
 
 test("what setup code and timers send is heard one hop on, as each listener's owner, even from a task a courtier's decree made", async () => {

@@ -12,7 +12,7 @@ export interface RunHooks {
   /**
    * Wraps a callback the task registers: runs it as the owner, counts failures and saves state. Each call names the chain
    * the run is part of (see chain.ts): a Discord event's is that of the code that fired it (START for one from Discord
-   * itself), a timer's that of the code that set it, and a task event's one hop on from its sender's.
+   * itself), a timer's its timerChain, and a task event's one hop on from its sender's.
    */
   guard<A extends unknown[]>(fn: (...args: A) => unknown): (chain: Chain, ...args: A) => Promise<void>;
   /** Whether an event's arguments were caused by the bot itself (such events are skipped). */
@@ -23,6 +23,11 @@ export interface RunHooks {
    * post or past the hop limit (then it isn't delivered).
    */
   heraldPost(args: unknown[], deliver: (chain: Chain) => void): void;
+  /**
+   * The chain a timer set now carries on: that of the handler or timer that sets it (so answering through a timer doesn't
+   * start afresh), or START when the setup sets it, as what set the task up has no say over what it does later.
+   */
+  timerChain(): Chain;
   save(): void;
   done(): void;
 }
@@ -153,7 +158,7 @@ export class TaskRun {
         if (run.stopped) return;
         const period = Math.max(MIN_INTERVAL_MS, ms);
         const guarded = hooks.guard(fn);
-        const chain = currentChain(); // its runs carry on the chain of the code that set it
+        const chain = hooks.timerChain();
         run.repeats.push({ ms: period, since: Date.now() });
         run.intervals.add(setInterval(() => void guarded(chain), period));
       },
@@ -162,7 +167,7 @@ export class TaskRun {
         if (!isFiniteNumber(due)) throw new Error(`task.at takes a Date or a timestamp in ms: got ${argText(when)}.`);
         if (run.stopped) return;
         const guarded = hooks.guard(fn);
-        const chain = currentChain();
+        const chain = hooks.timerChain();
         run.due.add(due);
         scheduleAt(
           due,
