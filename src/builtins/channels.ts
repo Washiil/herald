@@ -9,7 +9,6 @@ const named = ({ id, name }: FoundChannel) => `<#${id}>${name ? ` (#${name})` : 
 /** A monarch-only `<verb> #channel` built-in: finds the channel, then `act`s on it. */
 function channelCommand(verb: string, about: string, act: (channel: FoundChannel, env: BuiltinEnv) => string): Builtin {
   return {
-    words: [verb],
     usage: `${verb} #channel`,
     about,
     pattern: new RegExp(`^${verb}\\s+${CHANNEL}$`, "i"),
@@ -23,7 +22,6 @@ function channelCommand(verb: string, about: string, act: (channel: FoundChannel
 
 export const channelBuiltins: Builtin[] = [
   {
-    words: ["blocked"],
     usage: "blocked",
     about: "list channels Herald ignores",
     pattern: /^blocked(\s+channels)?$/i,

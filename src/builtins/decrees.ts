@@ -32,7 +32,6 @@ function codeFor(ref: string | undefined, { store, guildId }: BuiltinEnv): Built
 
 export const decreeBuiltins: Builtin[] = [
   {
-    words: ["code"],
     usage: "code [decree # | task id]",
     about: "show the code behind it (default: the last decree)",
     // One word only, so "code a game that..." still goes to Claude.
@@ -41,7 +40,6 @@ export const decreeBuiltins: Builtin[] = [
     run: (m, env) => codeFor(m[1]?.toLowerCase(), env),
   },
   {
-    words: ["history"],
     usage: "history",
     about: "the last 10 decrees and their cost",
     pattern: /^history$/i,

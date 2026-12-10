@@ -31,7 +31,6 @@ function costReport(store: Store, now = new Date()): string {
 
 export const costBuiltins: Builtin[] = [
   {
-    words: ["cost", "costs", "spend"],
     usage: "cost",
     about: "estimated Claude spend",
     pattern: /^(cost|costs|spend)$/i,

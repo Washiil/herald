@@ -18,7 +18,6 @@ export function helpText(builtins: Builtin[]): string {
 /** The `help` built-in, listing every built-in `all()` returns (itself included). */
 export function helpBuiltin(all: () => Builtin[]): Builtin {
   return {
-    words: ["help", "commands"],
     usage: "help",
     about: "this message",
     pattern: /^(help|commands|\?)$/i,

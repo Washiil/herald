@@ -35,7 +35,6 @@ function endedLine(row: TaskRow): string {
 
 export const taskBuiltins: Builtin[] = [
   {
-    words: ["tasks"],
     usage: "tasks",
     about: "active tasks, and those ended in the last day",
     pattern: /^tasks$/i,
@@ -53,7 +52,6 @@ export const taskBuiltins: Builtin[] = [
     },
   },
   {
-    words: ["stop"],
     usage: "stop <task id>",
     about: "cancel a task",
     pattern: /^stop\s+(t[a-z0-9]{4})$/i,
@@ -63,7 +61,6 @@ export const taskBuiltins: Builtin[] = [
     },
   },
   {
-    words: ["stop"],
     usage: "stop all",
     about: "cancel every task here",
     pattern: /^stop\s+all$/i,

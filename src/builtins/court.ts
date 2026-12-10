@@ -34,7 +34,6 @@ export function dismissCourtier({ store, tasks }: Pick<BuiltinEnv, "store" | "ta
 
 export const courtBuiltins: Builtin[] = [
   {
-    words: ["court", "the"],
     usage: "court",
     about: "list the courtiers",
     pattern: /^(the\s+)?court$/i,
@@ -44,7 +43,6 @@ export const courtBuiltins: Builtin[] = [
     },
   },
   {
-    words: ["add"],
     usage: "add <name> to the court",
     about: "appoint a courtier",
     pattern: /^add\s+(.+?)\s+(?:to|into)\s+(?:the\s+)?court$/i,
@@ -61,7 +59,6 @@ export const courtBuiltins: Builtin[] = [
     },
   },
   {
-    words: ["remove"],
     usage: "remove <name> from the court",
     about: "dismiss a courtier",
     pattern: /^remove\s+(.+?)\s+from\s+(?:the\s+)?court$/i,

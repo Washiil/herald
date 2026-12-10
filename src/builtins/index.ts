@@ -10,9 +10,9 @@ import { type Builtin, type BuiltinEnv, type BuiltinReply, MONARCH_ONLY } from "
 export type { Builtin, BuiltinEnv, BuiltinReply } from "./types.ts";
 
 /**
- * Every built-in command, tried in order. To add one, write a Builtin (its words, usage line,
- * pattern and run) in the module for its topic, or a new module listed here. The help text and
- * the names orders may not take are derived from this list.
+ * Every built-in command, tried in order. To add one, write a Builtin (its usage line, pattern
+ * and run) in the module for its topic, or a new module listed here. The help text is derived
+ * from this list.
  */
 export const BUILTINS: Builtin[] = [
   helpBuiltin(() => BUILTINS),
@@ -22,9 +22,6 @@ export const BUILTINS: Builtin[] = [
   ...decreeBuiltins,
   ...costBuiltins,
 ];
-
-/** Words built-in commands start with; no order may be named after one. */
-export const BUILTIN_WORDS: ReadonlySet<string> = new Set(BUILTINS.flatMap((b) => b.words));
 
 /** Handles commands that bypass the AI. Returns null if `command` is a decree for the AI. */
 export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<BuiltinReply | null> {
