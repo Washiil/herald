@@ -133,33 +133,73 @@ test("each change to a task is its owner's or the monarch's: another courtier is
   }
 });
 
-test("two new codes for a running task at once: one goes in, the other is refused rather than saved over it", async () => {
-  const id = await taskOf("monarch");
+test("one change at a time to a running task: another sent while one's ctx or setup is under way is refused, and one a decree swapped out meanwhile too", async () => {
+  const [id, other, third] = [await taskOf("monarch"), await taskOf("monarch"), await taskOf("monarch")];
   const build = herald.buildCtx.bind(herald);
-  let waiting = 0;
-  let open!: () => void;
-  const gate = new Promise<void>((resolve) => (open = resolve));
-  herald.buildCtx = async (input) => {
-    waiting++;
-    await gate; // both swaps get this far before either goes on
-    return build(input);
+  const until = async (ready: () => boolean) => {
+    for (let i = 0; i < 200 && !ready(); i++) await Bun.sleep(5);
+    expect(ready()).toBe(true);
   };
+  /** A gate to hold something at, and to open. */
+  const gate = () => {
+    let open!: () => void;
+    const shut = new Promise<void>((resolve) => (open = resolve));
+    return { shut, open };
+  };
+  const code = (v: number, setup = "") => `${setup}task.state.v = ${v}; task.on('messageCreate', () => {});`;
+  const put = (task: string, v: number, setup = "") => callAs("monarch", `/api/tasks/${task}`, "PUT", { code: code(v, setup) });
+  const busy = (task: string) => ({
+    status: 409,
+    data: {
+      error: `A save or restart of task ${task} is still running its setup (which may take up to a minute); try again once it's done.`,
+    },
+  });
+  const saved = (task: string) => [store.getTask(task)!.code, JSON.parse(store.getTask(task)!.state).v];
   try {
-    const put = (v: number) =>
-      callAs("monarch", `/api/tasks/${id}`, "PUT", { code: `task.state.v = ${v}; task.on('messageCreate', () => {});` });
-    const both = Promise.all([put(1), put(2)]);
-    for (let i = 0; i < 200 && waiting < 2; i++) await Bun.sleep(5);
-    open();
-    const answers = await both;
-    const refused = answers.find((a) => a.status === 409)!;
-    expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
-    expect(refused.data).toEqual({ error: `Task ${id} was changed meanwhile; try again.` });
-    const won = answers.indexOf(answers.find((a) => a.status === 200)!) + 1;
-    expect([store.getTask(id)!.code.includes(`v = ${won}`), JSON.parse(store.getTask(id)!.state).v]).toEqual([true, won]);
-    expect(herald.tasks.has(id)).toBe(true);
+    // While the first change's ctx is being built.
+    const ctxGate = gate();
+    let built = 0;
+    herald.buildCtx = async (input) => {
+      built++;
+      await ctxGate.shut;
+      return build(input);
+    };
+    const first = put(id, 1);
+    await until(() => built === 1);
+    expect(await put(id, 2)).toEqual(busy(id));
+    expect(await callAs("monarch", `/api/tasks/${id}/restart`, "POST", {})).toEqual(busy(id));
+    ctxGate.open();
+    expect((await first).status).toBe(200);
+    expect(saved(id)).toEqual([code(1), 1]);
+
+    // While the first change's setup waits on something.
+    const setupGate = gate();
+    let entered = false;
+    herald.buildCtx = async (input) => Object.assign(await build(input), { slow: setupGate.shut, entered: () => (entered = true) });
+    const slow = "ctx.entered(); await ctx.slow; ";
+    const slowly = put(other, 1, slow);
+    await until(() => entered);
+    expect(await put(other, 2)).toEqual(busy(other));
+    setupGate.open();
+    expect((await slowly).status).toBe(200);
+    expect(saved(other)).toEqual([code(1, slow), 1]);
+
+    // A decree's update_task swaps the task while the panel's change waits for its ctx: the panel's is refused, not saved.
+    const decreeGate = gate();
+    let calls = 0;
+    herald.buildCtx = async (input) => {
+      if (++calls === 1) await decreeGate.shut;
+      return build(input);
+    };
+    const panel = put(third, 1);
+    await until(() => calls === 1);
+    await herald.tasks.update(third, { code: code(3) }); // as update_task does
+    decreeGate.open();
+    expect(await panel).toEqual({ status: 409, data: { error: `Task ${third} was changed meanwhile; try again.` } });
+    expect(saved(third)).toEqual([code(3), 3]);
   } finally {
     herald.buildCtx = build;
-    herald.tasks.cancel(id);
+    for (const task of [id, other, third]) herald.tasks.cancel(task);
   }
 });
 

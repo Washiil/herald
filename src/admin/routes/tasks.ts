@@ -31,15 +31,32 @@ function editable(herald: Herald, id: string, requester: Requester): TaskRow | R
 }
 
 /**
- * Swaps a running task's code (rolling back if the new setup fails), set up as its owner; null if it isn't running.
- * Neither this nor createTask runs anything as whoever is signed in: who a task's code runs as is its row's to say, as
- * TaskManager runs every piece of it (setup, handlers, what it hands Herald) as the owner the row names (its runAs), now and
- * after every restart. Herald's own steps around the setup are its own.
+ * Tasks whose code the panel is swapping now (a save or a restart): one at a time each, so a second can't swap out the first
+ * part way through its setup. It's refused rather than queued, as a setup may wait on anything.
  */
-async function applyLive(herald: Herald, id: string, change: TaskChange): Promise<TaskEditResponse | null> {
-  const update = await herald.tasks.update(id, change);
-  if (!update) return null;
-  return { applied: "live", rolledBack: update.rolledBack, result: formatResult(update.result), running: herald.tasks.has(id) };
+const swapping = new Set<string>();
+
+/**
+ * Swaps a running task's code (rolling back if the new setup fails), set up as its owner; null if it isn't running, and the
+ * 409 if the panel is swapping it already. Neither this nor createTask runs anything as whoever is signed in: who a task's
+ * code runs as is its row's to say, as TaskManager runs every piece of it (setup, handlers, what it hands Herald) as the
+ * owner the row names (its runAs), now and after every restart. Herald's own steps around the setup are its own.
+ */
+async function applyLive(herald: Herald, id: string, change: TaskChange): Promise<TaskEditResponse | Response | null> {
+  if (swapping.has(id)) {
+    return apiError(
+      `A save or restart of task ${id} is still running its setup (which may take up to a minute); try again once it's done.`,
+      409,
+    );
+  }
+  swapping.add(id);
+  try {
+    const update = await herald.tasks.update(id, change);
+    if (!update) return null;
+    return { applied: "live", rolledBack: update.rolledBack, result: formatResult(update.result), running: herald.tasks.has(id) };
+  } finally {
+    swapping.delete(id);
+  }
 }
 
 /** What a new task is made from. */
