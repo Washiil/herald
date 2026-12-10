@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { makeURLSearchParams, REST, Routes } from "discord.js";
-import { acting, installRestGuard, outsideActing } from "../../court/index.ts";
+import { acting, installListenerGuard, installRestGuard, outsideActing } from "../../court/index.ts";
 import { openDb, Store } from "../../db/index.ts";
 import { bus } from "../../util/events.ts";
 import { setLogLevel, workScope } from "../../util/log.ts";
@@ -92,8 +92,7 @@ function fakeDiscord(client: EventEmitter) {
  * startup), and a ctx whose helpers post as Herald does: in a channel, as a persona, as an interaction's reply or
  * follow-up. `seen` collects what tasks note.
  */
-function setup(maxWaitMs = 100) {
-  const client = new EventEmitter();
+function setup(maxWaitMs = 100, client = new EventEmitter()) {
   const store = new Store(openDb(":memory:"));
   const posts = new PostOrigins(maxWaitMs);
   const discord = fakeDiscord(client);
@@ -471,6 +470,30 @@ test("a Herald message faked by running code goes in the faker's chain and conte
   await settle();
   const faked = seen.filter((s) => (s as unknown[])[1] === "faked");
   expect(faked).toEqual([[hearing, "faked", relay, 1, "c1", `task ${hearing}`]]); // the faker's chain, run as the faker (phase 1)
+
+  // A decree's code faking one (in its work scope, at a chain's start) is a fake too: never taken for the post it names.
+  seen.length = 0;
+  workScope.run("cmd 9", () => ctx.fake({ id: ctx.fakeId, author: { id: "bot", bot: true }, content: "faked" }));
+  await settle();
+  expect(seen.filter((s) => (s as unknown[])[1] === "faked")).toEqual([[hearing, "faked", null, 0, null, `task ${hearing}`]]);
+});
+
+test("a courtier's task's listener, which Herald's listener guard runs as the courtier, still learns who posted what it hears", async () => {
+  class GuardedClient extends EventEmitter {}
+  installListenerGuard(GuardedClient.prototype);
+  const { start, seen, member, state, release } = setup(1000, new GuardedClient());
+  state.gateway = "before";
+  state.hold = true;
+  const poster = await start(`task.on("messageCreate", (m) => { if (m.content === "go") ctx.say("from Colden's task"); });`, "c1");
+  const zeds = await start(
+    `task.on("messageCreate", (m) => { if (m.content === "from Colden's task") ctx.seen.push([task.id, ctx.chain().origin, ctx.chain().depth, ...ctx.who()]); }, { herald: true });`,
+    "c2",
+  );
+  member({ content: "go" });
+  await settle();
+  release();
+  await settle();
+  expect(seen).toEqual([[zeds, poster, 1, "c2", `task ${zeds}`]]);
 });
 
 test("a second reply to an interaction, refused, leaves the first's note: its task still never hears its own reply", async () => {

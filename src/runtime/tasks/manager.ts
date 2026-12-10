@@ -5,7 +5,7 @@ import { bus } from "../../util/events.ts";
 import { logger, workLogger, workScope } from "../../util/log.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
 import { droppedLine, HERALD_EVENT, payloadJson, sentName, TaskBus } from "./bus.ts";
-import { type Chain, currentChain, inChain, MAX_HOPS, START } from "./chain.ts";
+import { type Chain, currentChain, firedByCode, inChain, MAX_HOPS, START } from "./chain.ts";
 import { fromOtherGuild, guildsInEvent, involvesBot, sharesServer } from "./events.ts";
 import type { TaskPulse } from "./pulse.ts";
 import { isPlainObject, TaskRun } from "./run.ts";
@@ -313,8 +313,9 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
    * (not a system message, nothing outside a server: Herald's DMs are private) and Herald knows which code posted it
    * (PostOrigins): then it goes one hop along that code's chain, never to that code's own task. If who posted it is still
    * being learned, it waits: the continuation runs in the context the event came in (none, from the gateway), never the
-   * poster's. Fired by running code instead (a faked event), it goes as any faked event does: in that code's chain and
-   * context, its origin never looked up, so a fake can't pass for another task's post nor keep one from hearing.
+   * poster's. Fired by running code instead (a faked event, a decree's code's too: firedByCode), it goes as any faked event
+   * does: in that code's chain and context, its origin never looked up, so a fake can't pass for another task's post nor
+   * keep one from hearing.
    */
   private deliverPost(r: TaskRun, args: unknown[], deliver: (chain: Chain) => void): void {
     if (fromOtherGuild(args, r.row.guild_id)) return;
@@ -324,9 +325,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     }
     const message = args[0];
     if (!guildsInEvent([message]).length || (message as { system?: unknown } | null)?.system === true) return;
-    const running = currentChain();
-    if (running !== START) {
-      deliver(running);
+    if (firedByCode()) {
+      deliver(currentChain());
       return;
     }
     const origin = this.deps.posts?.originOf(message) ?? null;
