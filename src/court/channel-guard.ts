@@ -3,6 +3,7 @@
  * (whoever is asking, the monarch included), and their events never reach any listener. Blocking a
  * category covers its channels, and blocking a channel covers its threads.
  */
+import { patchOnce } from "../util/patch.ts";
 
 /** Whether a channel id is blocked, counting its parents (a thread's channel, a channel's category). */
 export type IsBlocked = (channelId: string) => boolean;
@@ -58,7 +59,7 @@ const CHANNEL_FIELDS = ["channel_id", "parent_id"] as const;
  * The channels a Discord API request touches: the one in its route (or, for one of Herald's webhooks, the channel it
  * posts in), the thread its query names (a webhook post in a thread), and any its body points at.
  */
-export function channelsInRequest(request: GuardedRequest, webhooks?: HeraldWebhooks): string[] {
+function channelsInRequest(request: GuardedRequest, webhooks?: HeraldWebhooks): string[] {
   const ids: string[] = [];
   const routed = request.fullRoute.match(CHANNEL_ROUTE)?.[1];
   if (routed) ids.push(routed);
@@ -110,15 +111,17 @@ export function channelsInEvent(args: unknown[]): string[] {
 
 /**
  * Patches `client.emit` so events from blocked channels are dropped before any listener sees them:
- * Herald's own router, tasks, collectors and anything generated code registered.
+ * Herald's own router, tasks, collectors and anything generated code registered. The patch can't be replaced or
+ * deleted (`delete ctx.client.emit` would bring back the prototype's, unguarded).
  */
 export function installChannelBlockGuard(client: object, isBlocked: IsBlocked): void {
-  const target = client as { emit: (event: string | symbol, ...args: unknown[]) => boolean; __heraldChannelsGuarded?: boolean };
-  if (Object.hasOwn(target, "__heraldChannelsGuarded")) return;
-  const original = target.emit;
-  target.emit = function (this: unknown, event, ...args) {
-    if (channelsInEvent(args).some(isBlocked)) return false;
-    return original.call(this, event, ...args);
-  };
-  target.__heraldChannelsGuarded = true;
+  const target = client as { emit: (event: string | symbol, ...args: unknown[]) => boolean };
+  patchOnce(target, "__heraldChannelsGuarded", () => {
+    const original = target.emit;
+    const emit = function (this: unknown, event: string | symbol, ...args: unknown[]) {
+      if (channelsInEvent(args).some(isBlocked)) return false;
+      return original.call(this, event, ...args);
+    };
+    Object.defineProperty(target, "emit", { value: emit, writable: false, configurable: false, enumerable: false });
+  });
 }

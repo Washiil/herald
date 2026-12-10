@@ -1,3 +1,4 @@
+import { patchOnce, wrapMethod } from "../util/patch.ts";
 import { blockedChannelIn, ChannelBlockedError, type GuardedRequest, type HeraldWebhooks, type IsBlocked } from "./channel-guard.ts";
 import { acting, CourtierForbiddenError, isCourtier } from "./requester.ts";
 
@@ -68,7 +69,7 @@ export interface CourtierRequest extends GuardedRequest {
 }
 
 /** What a courtier's requests are checked against besides the allowlist. */
-export interface CourtierScope {
+interface CourtierScope {
   /** Herald's own user id: no courtier may edit Herald as a member, by this id or by `@me`. */
   heraldId?: string;
   /** Herald's own webhooks, which a courtier's code may post through (as a persona). */
@@ -96,13 +97,24 @@ function memberEditDenial(target: string, body: unknown, heraldId: string | unde
 /**
  * Why a courtier may not make this request on webhook `id` (`rest` is the route after its id), or null if they may.
  * On Herald's application webhook they may answer interactions; through Herald's persona webhooks they may post.
- * Every other webhook is closed, reading included.
+ * Every other webhook is closed, reading included. The refusal names the route only up to the id (see shownRoute).
  */
 function webhookDenial(method: string, id: string, rest: string, { webhooks, applicationId }: CourtierScope): string | null {
   const allows = (rules: [string, RegExp][]) => rules.some(([allowed, pattern]) => allowed === method && pattern.test(rest));
   if (id === applicationId && allows(INTERACTION_REPLIES)) return null;
   if (method === "POST" && POST_THROUGH.test(rest)) return webhooks?.owns(id) ? null : "posting through a webhook that isn't Herald's";
-  return method === "GET" ? "reading webhooks" : `${method} /webhooks/${id}${rest}`;
+  return method === "GET" ? "reading webhooks" : `${method} ${shownRoute(`/webhooks/${id}${rest}`)}`;
+}
+
+/** A webhook's or interaction's route, up to its id. */
+const TOKENED_ROUTE = new RegExp(`^/(webhooks|interactions)/${SNOWFLAKE}`);
+
+/**
+ * `route` as a refusal names it: a webhook's or interaction's cut after its id, as what follows is its token, and
+ * refusals reach Claude, the logs and failure DMs.
+ */
+function shownRoute(route: string): string {
+  return route.match(TOKENED_ROUTE)?.[0] ?? route;
 }
 
 /**
@@ -120,11 +132,7 @@ export function courtierDenial(request: CourtierRequest, scope: CourtierScope = 
 
   const member = method === "PATCH" ? route.match(MEMBER_EDIT) : null;
   if (member) return memberEditDenial(member[1]!, request.body, scope.heraldId);
-  return `${method} ${route}`;
-}
-
-export function courtierMayCall(method: string, route: string, body?: unknown, scope: CourtierScope = {}): boolean {
-  return courtierDenial({ method, fullRoute: route, body }, scope) === null;
+  return `${method} ${shownRoute(route)}`;
 }
 
 /** A percent-encoded character in a route, and the characters URLs never need encoded (RFC 3986's unreserved). */
@@ -174,24 +182,20 @@ export function installRestGuard(
     applicationId?: () => string | undefined;
   } = {},
 ): void {
-  const proto = Object.getPrototypeOf(rest) as {
-    queueRequest: (request: CourtierRequest) => Promise<unknown>;
-    __heraldGuarded?: boolean;
-  };
-  if (Object.hasOwn(proto, "__heraldGuarded")) return;
-  const original = proto.queueRequest;
-  proto.queueRequest = function (this: unknown, request) {
-    if (!routeAsWritten(request.fullRoute)) return Promise.reject(new RouteRefusedError(request.fullRoute));
-    const blocked = opts.isBlockedChannel ? blockedChannelIn(request, opts.isBlockedChannel, opts.webhooks) : null;
-    if (blocked) return Promise.reject(new ChannelBlockedError(blocked));
-    if (!isCourtier(acting.getStore())) return original.call(this, request);
-    const denial = courtierDenial(request, {
-      heraldId: opts.heraldId?.(),
-      webhooks: opts.webhooks,
-      applicationId: opts.applicationId?.(),
-    });
-    if (denial) return Promise.reject(new CourtierForbiddenError(denial));
-    return original.call(this, request);
-  };
-  proto.__heraldGuarded = true;
+  const proto = Object.getPrototypeOf(rest);
+  patchOnce(proto, "__heraldGuarded", () =>
+    wrapMethod(proto, "queueRequest", function (this: unknown, original: (request: CourtierRequest) => Promise<unknown>, request) {
+      if (!routeAsWritten(request.fullRoute)) return Promise.reject(new RouteRefusedError(request.fullRoute));
+      const blocked = opts.isBlockedChannel ? blockedChannelIn(request, opts.isBlockedChannel, opts.webhooks) : null;
+      if (blocked) return Promise.reject(new ChannelBlockedError(blocked));
+      if (!isCourtier(acting.getStore())) return original.call(this, request);
+      const denial = courtierDenial(request, {
+        heraldId: opts.heraldId?.(),
+        webhooks: opts.webhooks,
+        applicationId: opts.applicationId?.(),
+      });
+      if (denial) return Promise.reject(new CourtierForbiddenError(denial));
+      return original.call(this, request);
+    }),
+  );
 }

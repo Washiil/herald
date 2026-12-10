@@ -15,7 +15,6 @@ import {
   checkCourtierSql,
   courtierDb,
   courtierDenial,
-  courtierMayCall,
   disconnect,
   installChannelBlockGuard,
   installListenerGuard,
@@ -31,6 +30,10 @@ import {
 
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
+
+/** Whether a courtier may make this request (courtierDenial finds nothing against it). */
+const mayCall = (method: string, route: string, body?: unknown, scope: Parameters<typeof courtierDenial>[1] = {}) =>
+  courtierDenial({ method, fullRoute: route, body }, scope) === null;
 
 test("a route that wouldn't reach Discord as written is refused for everyone", async () => {
   // What discord.js really encodes: emoji, @me and @original, a custom emoji's colon, keycaps' # and *, a percent sign.
@@ -127,8 +130,8 @@ test("courtier allowlist: read, post, react; nothing destructive", () => {
     ["DELETE", Routes.userGuild("1")], // leave the server, as guild.leave() does
     ["DELETE", "/users/%40me/guilds/1"], // the same, @me encoded
   ];
-  for (const [m, r] of allowed) expect([m, r, courtierMayCall(m, r)]).toEqual([m, r, true]);
-  for (const [m, r] of denied) expect([m, r, courtierMayCall(m, r)]).toEqual([m, r, false]);
+  for (const [m, r] of allowed) expect([m, r, mayCall(m, r)]).toEqual([m, r, true]);
+  for (const [m, r] of denied) expect([m, r, mayCall(m, r)]).toEqual([m, r, false]);
 });
 
 test("courtiers may change anyone's nickname, timeout and voice state, the monarch's too, but not roles, nor Herald", () => {
@@ -153,29 +156,31 @@ test("courtiers may change anyone's nickname, timeout and voice state, the monar
   for (const who of ["@me", "%40me", "555"]) {
     for (const body of [...allowed, ...refused]) expect([who, body, edit(who, body)]).toEqual([who, body, "changing Herald"]);
   }
-  expect(courtierMayCall("PATCH", "/guilds/1/members/2", { nick: "ok" })).toBe(true);
+  expect(mayCall("PATCH", "/guilds/1/members/2", { nick: "ok" })).toBe(true);
 });
 
 test("courtiers may post through Herald's own webhooks (its personas), and no others", () => {
   const webhooks = { owns: (id: string) => id === "77" };
-  expect(courtierMayCall("POST", "/webhooks/77/tok", { content: "woof" }, { webhooks })).toBe(true);
+  expect(mayCall("POST", "/webhooks/77/tok", { content: "woof" }, { webhooks })).toBe(true);
   expect(courtierDenial({ method: "POST", fullRoute: "/webhooks/88/tok" }, { webhooks })).toBe(
     "posting through a webhook that isn't Herald's",
   );
-  expect(courtierMayCall("POST", "/webhooks/77/tok")).toBe(false); // no webhooks known: none is Herald's
-  expect(courtierMayCall("PATCH", "/webhooks/77/tok/messages/1", {}, { webhooks })).toBe(false);
-  expect(courtierMayCall("DELETE", "/webhooks/77/tok", undefined, { webhooks })).toBe(false);
-  expect(courtierMayCall("POST", "/channels/1/webhooks", { name: "Herald" }, { webhooks })).toBe(false); // making one
+  expect(mayCall("POST", "/webhooks/77/tok")).toBe(false); // no webhooks known: none is Herald's
+  // Refused, without the token in the refusal: refusals reach Claude, the logs and failure DMs.
+  expect(courtierDenial({ method: "PATCH", fullRoute: "/webhooks/77/tok/messages/1", body: {} }, { webhooks })).toBe("PATCH /webhooks/77");
+  expect(courtierDenial({ method: "PATCH", fullRoute: "/interactions/9/itok/callback" })).toBe("PATCH /interactions/9");
+  expect(mayCall("DELETE", "/webhooks/77/tok", undefined, { webhooks })).toBe(false);
+  expect(mayCall("POST", "/channels/1/webhooks", { name: "Herald" }, { webhooks })).toBe(false); // making one
   // Nor read any: a webhook's address carries its token, which a plain fetch could post with, past every check.
   for (const route of ["/channels/1/webhooks", "/guilds/1/webhooks", "/webhooks/77", "/webhooks/77/tok", "/webhooks/77/tok/messages/1"]) {
     expect([route, courtierDenial({ method: "GET", fullRoute: route }, { webhooks })]).toEqual([route, "reading webhooks"]);
   }
-  expect(courtierMayCall("GET", "/channels/1/messages")).toBe(true);
+  expect(mayCall("GET", "/channels/1/messages")).toBe(true);
 });
 
 test("courtiers may answer interactions through Herald's own application and end polls; nothing more", () => {
   const scope = { applicationId: "555" };
-  const may = (method: string, route: string, s: object = scope) => courtierMayCall(method, route, {}, s);
+  const may = (method: string, route: string, s: object = scope) => mayCall(method, route, {}, s);
   // reply, update, deferUpdate, deferReply, showModal: all the interaction's callback
   expect(may("POST", Routes.interactionCallback("9", "itok"))).toBe(true);
   expect(may("POST", Routes.webhook("555", "itok"))).toBe(true); // followUp
@@ -495,6 +500,7 @@ test("events from blocked channels never reach listeners, collectors or Herald i
   const client = new Client({ intents: [] });
   installChannelBlockGuard(client, isBlocked);
   installChannelBlockGuard(client, isBlocked); // idempotent
+  expect([Reflect.deleteProperty(client, "emit"), Reflect.set(client, "emit", () => true)]).toEqual([false, false]); // nor taken off
   const seen: string[] = [];
   client.on("messageCreate", (m: { id: string }) => seen.push(`listener:${m.id}`));
   const collector = new MessageCollector({ client, id: "20" } as never);
