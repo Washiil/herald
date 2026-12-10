@@ -296,8 +296,10 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     r.savedState = json;
   }
 
+  /** Logs a failed run and counts it; a run that has stopped meanwhile (finished, cancelled, swapped) keeps its row as it is. */
   private recordFailure(r: TaskRun, message: string): void {
     logger(`task ${r.row.id}`).error(message);
+    if (r.stopped) return;
     r.failures++;
     if (r.failures < MAX_CONSECUTIVE_FAILURES) {
       this.deps.store.setTaskStatus(r.row.id, "active", message);

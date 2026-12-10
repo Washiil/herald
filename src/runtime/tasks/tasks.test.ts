@@ -127,6 +127,26 @@ test("repeated handler failures shut the task off", async () => {
   expect(client.listenerCount("messageCreate")).toBe(0);
 });
 
+test("a handler that throws after its task finished or was cancelled leaves the task ended, so it isn't restored", async () => {
+  const { client, store, manager, failures } = setup();
+  let open!: () => void;
+  const ctx = { gate: new Promise<void>((r) => (open = r)) };
+  const create = async (code: string) => (await manager.create({ description: "d", code, commandId: null, ctx })).id;
+  const finished = await create(`task.on("messageCreate", () => { task.done(); throw new Error("after done"); });`);
+  const cancelled = await create(`task.on("messageCreate", async () => { await ctx.gate; throw new Error("after cancel"); });`);
+  client.emit("messageCreate", { author: { id: "z" } });
+  await tick();
+  manager.cancel(cancelled); // while its handler waits
+  open();
+  await tick();
+
+  const ended = (id: string) => [store.getTask(id)!.status, store.getTask(id)!.last_error];
+  expect(ended(finished)).toEqual(["done", null]);
+  expect(ended(cancelled)).toEqual(["cancelled", null]);
+  expect(store.activeTasks()).toEqual([]);
+  expect(failures).toEqual([]);
+});
+
 test("each handler run is timed and announced, and so is every change of status", async () => {
   const { client, manager } = setup();
   const runs: unknown[] = [];
