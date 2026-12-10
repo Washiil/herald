@@ -43,7 +43,7 @@ function setup() {
 test("courtiers are offered the task tools but not the monarch's", () => {
   const { deps } = setup();
   const names = (r: Requester) => buildTools(deps(r)).map((t) => t.name);
-  expect(names(COLDEN)).toEqual(["run_code", "create_task", "read_task", "update_task", "cancel_task", "report"]);
+  expect(names(COLDEN)).toEqual(["run_code", "create_task", "read_task", "update_task", "cancel_task", "remember", "forget", "report"]);
   expect(names(MONARCH)).toEqual(expect.arrayContaining(["read_task", "update_task", "manage_court", "read_decree_code", "report"]));
 });
 

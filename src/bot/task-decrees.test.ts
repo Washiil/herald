@@ -248,7 +248,16 @@ test("a decree run as a courtier has their powers alone: their tools, courtier l
   };
   await go({ to: monarchs, opts: { as: COLDEN } });
   expect(results[0]).toMatchObject({ status: "ok" });
-  expect(toolsOf(bodies[0])).toEqual(["run_code", "create_task", "read_task", "update_task", "cancel_task", "report"]);
+  expect(toolsOf(bodies[0])).toEqual([
+    "run_code",
+    "create_task",
+    "read_task",
+    "update_task",
+    "cancel_task",
+    "remember",
+    "forget",
+    "report",
+  ]);
   expect(toolResult(bodies[1])).toContain("CourtierForbiddenError: Courtiers may not do that (cancelling someone else's task)");
   expect(store.getTask(monarchs)!.status).toBe("active");
   expect([store.kvGet(`${COLDEN}:note`), store.kvGet("note")]).toEqual([1, undefined]);
