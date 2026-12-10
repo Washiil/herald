@@ -14,4 +14,6 @@ export interface TaskPulse {
   emits: string[];
   /** The task.state keys it lets other tasks read (task.expose). */
   exposes: string[];
+  /** Whether a messageCreate listener of its hears Herald's own posts too ({ herald: true }). */
+  hearsHerald: boolean;
 }

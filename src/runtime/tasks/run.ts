@@ -17,6 +17,12 @@ export interface RunHooks {
   guard<A extends unknown[]>(fn: (...args: A) => unknown): (chain: Chain, ...args: A) => Promise<void>;
   /** Whether an event's arguments were caused by the bot itself (such events are skipped). */
   ignore(args: unknown[]): boolean;
+  /**
+   * Delivers a messageCreate to a listener that hears Herald's own posts ({ herald: true }): as to any listener for a
+   * member's message; for Herald's own, `deliver` gets the chain one hop on from the post's, unless it's this task's own
+   * post or past the hop limit (then it isn't delivered).
+   */
+  heraldPost(args: unknown[], deliver: (chain: Chain) => void): void;
   save(): void;
   done(): void;
 }
@@ -40,6 +46,22 @@ function argText(value: unknown): string {
   if (typeof value === "number") return String(value);
   if (typeof value === "string") return JSON.stringify(value);
   return value instanceof Date ? "an invalid Date" : typeof value;
+}
+
+/**
+ * Whether a listener's options opt it in to Herald's own posts: `herald`, read once, true or false. Only messageCreate
+ * takes it: Herald's other doings (reactions, edits, member updates) can't be told apart by the task whose code did them,
+ * so a task couldn't be kept from hearing its own.
+ */
+function hearsHerald(event: string, options: unknown): boolean {
+  if (options === undefined || options === null) return false;
+  if (typeof options !== "object") throw new Error("task.on's options are an object: { herald: true }.");
+  const herald: unknown = (options as { herald?: unknown }).herald;
+  if (herald === undefined || herald === false) return false;
+  if (herald !== true) throw new Error("task.on's `herald` option is true or false.");
+  if (event !== "messageCreate")
+    throw new Error(`Only "messageCreate" can hear Herald's own posts ({ herald: true }), not ${JSON.stringify(event)}.`);
+  return true;
 }
 
 /** Whether parsed JSON is an object of keys (not null, a list or a plain value). */
@@ -68,7 +90,7 @@ export class TaskRun {
   /** Where its code's console output goes, besides the setup's result. */
   readonly output: TaskConsole;
   /** What it listens to, on the Discord client or the task bus, and how to stop listening. */
-  private readonly listeners: { event: string; off: () => void }[] = [];
+  private readonly listeners: { event: string; herald?: boolean; off: () => void }[] = [];
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly intervals = new Set<ReturnType<typeof setInterval>>();
   /** Its repeating timers' periods and when each was set, to work out when they fire next. */
@@ -94,17 +116,20 @@ export class TaskRun {
       id: row.id,
       description: row.description,
       state: JSON.parse(row.state) as Record<string, any>,
-      on(event, handler) {
+      on(event, handler, options) {
         // Only a name: anything else would be kept, and listed (pulses, task lists), with code of its own in it.
         if (typeof event !== "string") throw new Error(`task.on takes an event's name: got ${argText(event)}.`);
+        const herald = hearsHerald(event, options);
         if (onBus(event)) return run.hear(heardName(event), hooks.guard(handler));
         if (run.stopped) return;
         const guarded = hooks.guard(handler);
-        const fn = (...args: any[]) => {
-          if (!hooks.ignore(args)) void guarded(currentChain(), ...args);
-        };
+        const fn = herald
+          ? (...args: any[]) => hooks.heraldPost(args, (chain) => void guarded(chain, ...args))
+          : (...args: any[]) => {
+              if (!hooks.ignore(args)) void guarded(currentChain(), ...args);
+            };
         run.client.on(event, fn);
-        run.listeners.push({ event, off: () => run.client.off(event, fn) });
+        run.listeners.push({ event, herald, off: () => run.client.off(event, fn) });
       },
       emit(name, payload = {}) {
         const full = sentName(TASK_EVENT, name);
@@ -188,16 +213,17 @@ export class TaskRun {
       recentRuns: [...this.recent],
       emits: [...this.sent],
       exposes: [...this.exposed],
+      hearsHerald: this.listeners.some((l) => l.herald),
     };
   }
 
   /**
    * What other tasks can build on: the task and Herald events it listens to and the task events it has sent lately, by
-   * their full names (as task.on takes them), and the task.state keys it exposes.
+   * their full names (as task.on takes them), the task.state keys it exposes, and whether it hears Herald's own posts.
    */
-  shared(): { hears: string[]; emits: string[]; exposes: string[] } {
-    const { events, emits, exposes } = this.pulse();
-    return { hears: events.filter(onBus), emits, exposes };
+  shared(): { hears: string[]; emits: string[]; exposes: string[]; hearsHerald: boolean } {
+    const { events, emits, exposes, hearsHerald } = this.pulse();
+    return { hears: events.filter(onBus), emits, exposes, hearsHerald };
   }
 
   /**

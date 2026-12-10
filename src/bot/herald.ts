@@ -8,6 +8,7 @@ import { Personas } from "../discord/personas.ts";
 import { buildCtx, type CtxInput, forTask, type HeraldCtx } from "../runtime/ctx.ts";
 import { Statuses } from "../runtime/statuses.ts";
 import { TaskManager } from "../runtime/tasks/index.ts";
+import { PostOrigins } from "../runtime/tasks/posts.ts";
 import { tellUser } from "./notify.ts";
 
 /** What a ctx needs beyond Herald's own state. */
@@ -37,6 +38,11 @@ export class Herald {
   readonly personas: Personas;
   /** The statuses code puts on members, and when each ends (started at boot once tasks are restored). */
   readonly statuses: Statuses;
+  /**
+   * Which code posted each message Herald posts, so tasks that hear Herald's posts never hear their own and stop at the
+   * hop limit. Noted by a hook on the REST layer (installPostOrigins, at startup).
+   */
+  readonly posts = new PostOrigins();
   private readonly guildId: string | undefined;
 
   constructor({ client, store, monarchId, guildId, agent }: HeraldOptions) {
@@ -51,6 +57,7 @@ export class Herald {
       store,
       botId: () => client.user?.id,
       ownsWebhook: (id) => this.personas.owns(id),
+      posts: this.posts,
       taskCtx: async (row, from) => forTask(from ?? (await this.restoreCtx(row)), row.id, { claude: agent.claude, store }),
       runAs: (row, fn) => (row.owner_id ? acting.run(this.courtier(row.owner_id), fn) : fn()),
       outside: outsideActing,

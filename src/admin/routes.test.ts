@@ -264,6 +264,7 @@ test("a running task counts as failing only while its latest run failed, and its
     recentRuns: [false, true],
     emits: [],
     exposes: [],
+    hearsHerald: false,
   });
   herald.tasks.cancel(id);
 });

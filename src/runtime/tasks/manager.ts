@@ -5,8 +5,8 @@ import { bus } from "../../util/events.ts";
 import { logger, workLogger, workScope } from "../../util/log.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
 import { droppedLine, HERALD_EVENT, payloadJson, sentName, TaskBus } from "./bus.ts";
-import { type Chain, currentChain, inChain, START } from "./chain.ts";
-import { fromOtherGuild, involvesBot, sharesServer } from "./events.ts";
+import { type Chain, currentChain, inChain, MAX_HOPS, START } from "./chain.ts";
+import { fromOtherGuild, guildsInEvent, involvesBot, sharesServer } from "./events.ts";
 import type { TaskPulse } from "./pulse.ts";
 import { isPlainObject, TaskRun } from "./run.ts";
 import type { TaskApi, TaskChange, TaskManagerDeps, TaskSummary, TaskUpdate } from "./types.ts";
@@ -265,6 +265,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     const run: TaskRun = new TaskRun(row, this.deps.client, this.taskBus, {
       guard: (fn) => this.guard(run, fn),
       ignore: (args) => involvesBot(args, this.deps.botId(), this.deps.ownsWebhook) || fromOtherGuild(args, row.guild_id),
+      heraldPost: (args, deliver) => this.deliverPost(run, args, deliver),
       save: () => {
         const unsaved = this.persistState(run);
         if (unsaved) throw new Error(unsaved);
@@ -304,6 +305,51 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       if (error !== null) this.recordFailure(r, error);
     };
     return (chain: Chain, ...args: A): Promise<void> => inChain(chain, r.row.id, () => run(...args));
+  }
+
+  /**
+   * A messageCreate for a listener that hears Herald's own posts. Another server's is skipped, and a member's goes as to
+   * any listener. One of Herald's own (its, or a persona's) is heard only if it's a post in a server that says something
+   * (not a system message, nothing outside a server: Herald's DMs are private) and Herald knows which code posted it
+   * (PostOrigins): then it goes one hop along that code's chain, never to that code's own task. If who posted it is still
+   * being learned, it waits: the continuation runs in the context the event came in (none, from the gateway), never the
+   * poster's. Fired by running code instead (a faked event), it goes as any faked event does: in that code's chain and
+   * context, its origin never looked up, so a fake can't pass for another task's post nor keep one from hearing.
+   */
+  private deliverPost(r: TaskRun, args: unknown[], deliver: (chain: Chain) => void): void {
+    if (fromOtherGuild(args, r.row.guild_id)) return;
+    if (!involvesBot(args, this.deps.botId(), this.deps.ownsWebhook)) {
+      deliver(currentChain());
+      return;
+    }
+    const message = args[0];
+    if (!guildsInEvent([message]).length || (message as { system?: unknown } | null)?.system === true) return;
+    const running = currentChain();
+    if (running !== START) {
+      deliver(running);
+      return;
+    }
+    const origin = this.deps.posts?.originOf(message) ?? null;
+    if (origin instanceof Promise) void origin.then((posted) => this.hearPost(r, message, posted, deliver));
+    else this.hearPost(r, message, origin, deliver);
+  }
+
+  /**
+   * Delivers Herald's post, made as `posted`, one hop on: not to the task that posted it, nor past the hop limit, and not
+   * at all if who posted it is unknown (null).
+   */
+  private hearPost(r: TaskRun, message: unknown, posted: Chain | null, deliver: (chain: Chain) => void): void {
+    if (!posted || r.stopped || posted.task === r.row.id) return;
+    const depth = posted.depth + 1;
+    if (depth <= MAX_HOPS) {
+      deliver({ task: null, origin: posted.task, depth });
+      return;
+    }
+    if (!this.deps.posts?.firstDrop(message)) return;
+    const line = droppedLine(`A post (message ${String((message as { id?: unknown }).id)}) to tasks hearing Herald's`);
+    const poster = posted.task ? this.running.get(posted.task) : undefined;
+    if (poster) poster.output.write("warn", line);
+    else workLogger().warn(line);
   }
 
   private runAs<T>(row: TaskRow, fn: () => T): T {

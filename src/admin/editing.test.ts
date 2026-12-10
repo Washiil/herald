@@ -244,6 +244,7 @@ test("the editor's types need a session and declare every key of the real ctx an
       async (_chain, ...a) =>
         void (await fn(...a)),
     ignore: () => false,
+    heraldPost: () => {},
     save() {},
     done() {},
   }).handle;

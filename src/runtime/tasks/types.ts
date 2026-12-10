@@ -1,6 +1,7 @@
 import type { TaskOwners } from "../../court/index.ts";
 import type { Store, TaskRow } from "../../db/index.ts";
 import type { RunResult } from "../sandbox.ts";
+import type { PostOrigins } from "./posts.ts";
 
 /** What a task list shows. */
 export interface TaskSummary {
@@ -18,6 +19,8 @@ export interface TaskSummary {
   emits?: string[];
   /** The task.state keys other tasks may read with peek; running tasks only. */
   exposes?: string[];
+  /** Whether it hears Herald's own posts ({ herald: true }); running tasks only. */
+  hearsHerald?: boolean;
 }
 
 /** The task controls generated code gets as ctx.tasks. */
@@ -43,8 +46,11 @@ export interface TaskHandle {
   readonly id: string;
   readonly description: string;
   state: Record<string, any>;
-  /** Listens to a Discord client event, or on the task bus to a task's ("task:…") or Herald's ("herald:…"). */
-  on(event: string, handler: (...args: any[]) => unknown): void;
+  /**
+   * Listens to a Discord client event, or on the task bus to a task's ("task:…") or Herald's ("herald:…"). With
+   * { herald: true }, a messageCreate listener hears Herald's own posts too (never its own task's).
+   */
+  on(event: string, handler: (...args: any[]) => unknown, options?: { herald?: boolean }): void;
   /** Tells this server's other tasks that something happened: they hear it as "task:<name>" (see bus.ts). */
   emit(name: string, payload?: unknown): void;
   /** Names task.state keys other tasks may read (ctx.tasks.peek), as they're saved. Setup calls it on every start. */
@@ -81,6 +87,8 @@ export interface TaskManagerDeps<Ctx> {
    * rebuilt from the row (at boot, or when the task's code is swapped).
    */
   taskCtx(row: TaskRow, from?: Ctx): Promise<Ctx>;
+  /** Which code posted each message Herald posts (see posts.ts), so tasks hearing Herald's posts never hear their own. */
+  posts?: PostOrigins;
   /**
    * Runs a task's code (setup and every handler) on behalf of its owner, e.g. inside a courtier's guard. The monarch's
    * may run as they are: a handler keeps whoever was acting when its Discord event fired (a courtier's code faking one
