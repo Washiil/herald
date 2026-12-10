@@ -16,6 +16,7 @@
 	import StatCard from "#lib/components/stat-card.svelte";
 	import StatRow from "#lib/components/stat-row.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
+	import StatusList from "#lib/components/status-list.svelte";
 	import TaskRow from "#lib/components/task-row.svelte";
 	import TimelineList from "#lib/components/timeline-list.svelte";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
@@ -90,6 +91,7 @@
 		<Tabs.List>
 			<Tabs.Trigger value="timeline">Conversation</Tabs.Trigger>
 			<Tabs.Trigger value="tasks">Tasks <span class="text-muted-foreground tabular-nums">{u.tasks.length}</span></Tabs.Trigger>
+			<Tabs.Trigger value="statuses">Statuses <span class="text-muted-foreground tabular-nums">{u.statuses.length}</span></Tabs.Trigger>
 			<Tabs.Trigger value="spend">Spend</Tabs.Trigger>
 		</Tabs.List>
 		<Tabs.Content value="timeline" class="min-w-0 pt-4">{#if history}<TimelineList {history} counts={u.historyCounts} more={next !== null} loading={loadingOlder} onolder={loadOlder} />{/if}</Tabs.Content>
@@ -98,6 +100,7 @@
 				{#snippet card(task)}<TaskRow {task} owner={false} />{/snippet}
 			</DataTable>
 		</Tabs.Content>
+		<Tabs.Content value="statuses" class="pt-4"><StatusList userId={u.id} statuses={u.statuses} /></Tabs.Content>
 		<Tabs.Content value="spend" class="pt-4">
 			<Panel title="Spend per day" meta="30 days: their decrees and their tasks' ctx.ai calls">
 				<div class="p-4"><SpendChart days={u.spendByDay} range={lastDays(30)} /></div>

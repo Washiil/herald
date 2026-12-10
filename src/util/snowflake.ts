@@ -1,6 +1,9 @@
 /** A bare Discord id. */
 const SNOWFLAKE = /^\d{15,}$/;
 
+/** Whether `text` is a bare Discord id. */
+export const isSnowflake = (text: string) => SNOWFLAKE.test(text);
+
 /** The id in `query` if it's `mention` (whose first group is the id) or a bare snowflake, else null. */
 function idFrom(query: string, mention: RegExp): string | null {
   return query.match(mention)?.[1] ?? (SNOWFLAKE.test(query) ? query : null);

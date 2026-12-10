@@ -384,3 +384,46 @@ test("the monarch switches the model live, it's remembered, and going back to he
   expect((await call<ModelSettings>("/api/settings/model", { method: "DELETE" })).data.current).toEqual(settings.defaults);
   expect([claude.model, store.modelChoice()]).toEqual(["claude-opus-5-5", null]);
 });
+
+test("a user's page lists their statuses, readable by the court; only the monarch may clear one, and that's announced", async () => {
+  const f = await startFixture();
+  const FIEF = "400000000000000004";
+  f.client.guilds.cache.set(FIEF, { id: FIEF, name: "Fief" });
+  try {
+    f.herald.statuses.set(FIEF, COURTIER, "cursed", null, COURTIER);
+    f.herald.statuses.set(FIEF, COURTIER, "jester", 60_000, MONARCH);
+    const asCourtier = (path: string, method = "GET") =>
+      fetch(f.admin.url + path, { method, headers: { cookie: f.cookieFor(COURTIER), "content-type": "application/json" } });
+    const read = (await (await asCourtier(`/api/users/${COURTIER}`)).json()) as UserDetail;
+    const by = (id: string) => expect.objectContaining({ id });
+    const status = (name: string, until: number | null, setBy: string) => ({
+      guildId: FIEF,
+      guild: "Fief",
+      name,
+      since: expect.any(Number),
+      until,
+      by: by(setBy),
+      byTask: null,
+    });
+    expect(read.statuses).toEqual([status("cursed", null, COURTIER), status("jester", expect.any(Number), MONARCH)]); // the oldest first
+    expect(read.statuses[1]!.until! - read.statuses[1]!.since).toBe(60_000);
+
+    const path = `/api/users/${COURTIER}/statuses/${FIEF}/jester`;
+    expect((await asCourtier(path, "DELETE")).status).toBe(403);
+    expect(f.herald.statuses.has(FIEF, COURTIER, "jester")).toBe(true);
+    const announced: unknown[] = [];
+    const emit = f.herald.tasks.emitHerald.bind(f.herald.tasks);
+    f.herald.tasks.emitHerald = (name, payload, guildId) => {
+      announced.push([name, payload, guildId]);
+      emit(name, payload, guildId);
+    };
+    expect(await f.call(path, { method: "DELETE" })).toEqual({ status: 200, data: { cleared: true } });
+    expect(announced).toEqual([["status.end", { userId: COURTIER, status: "jester", reason: "cleared" }, FIEF]]);
+    expect((await f.call(path, { method: "DELETE" })).status).toBe(404);
+    expect((await f.call(`/api/users/${COURTIER}/statuses/${FIEF}/Not%20One`, { method: "DELETE" })).status).toBe(400);
+    expect((await f.call(`/api/users/${COURTIER}/statuses/g1/cursed`, { method: "DELETE" })).status).toBe(400); // not a server id
+    expect((await f.get<UserDetail>(`/api/users/${COURTIER}`)).statuses.map((s) => s.name)).toEqual(["cursed"]);
+  } finally {
+    await f.stop();
+  }
+});

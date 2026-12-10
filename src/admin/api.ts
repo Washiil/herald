@@ -259,6 +259,8 @@ export interface HistoryCounts {
 export interface UserDetail extends UserSummary, UserHistory {
   historyCounts: HistoryCounts;
   tasks: TaskSummary[];
+  /** The statuses on them (ctx.status), in every server, the oldest first. */
+  statuses: UserStatus[];
   /** The last 30 days. */
   spendByDay: DaySpend[];
 }
@@ -278,6 +280,24 @@ export interface MemberMatch {
 /** POST /api/users/:id/court */
 export interface AppointRequest {
   name: string;
+}
+
+/** A status on a user (ctx.status) in one server: since when, until when (null: until cleared), and whose code set it last. */
+export interface UserStatus {
+  guildId: string;
+  /** The server's name, if Herald can see it. */
+  guild: string | null;
+  name: string;
+  since: number;
+  until: number | null;
+  by: Person;
+  /** The task whose code set it, if a task's did. */
+  byTask: string | null;
+}
+
+/** DELETE /api/users/:id/statuses/:guild/:name: whether they had it (it's announced to the server's tasks as cleared). */
+export interface StatusCleared {
+  cleared: boolean;
 }
 
 /** POST and DELETE /api/users/:id/court */

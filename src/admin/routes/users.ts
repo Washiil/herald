@@ -2,12 +2,13 @@ import { z } from "zod";
 import type { Herald } from "../../bot/herald.ts";
 import { appointCourtier, dismissCourtier } from "../../builtins/court.ts";
 import { findMember } from "../../discord/members.ts";
-import { userIdFrom } from "../../util/snowflake.ts";
-import type { CourtChange, MemberMatch, UserDetail, UserHistory } from "../api.ts";
+import { isStatusName } from "../../runtime/statuses.ts";
+import { isSnowflake, userIdFrom } from "../../util/snowflake.ts";
+import type { CourtChange, MemberMatch, StatusCleared, UserDetail, UserHistory, UserStatus } from "../api.ts";
 import { evenPage } from "../history.ts";
 import { decreesOf, dmsOf, historyCounts, lastDays, messagesOf, spendByDay, tasksOf, userFacts } from "../queries.ts";
 import { apiError, param, route } from "../registry.ts";
-import { decreeSummaries, roleOf, taskSummaries, userSummary } from "../views.ts";
+import { decreeSummaries, people, roleOf, taskSummaries, userSummary } from "../views.ts";
 
 const MAX_USERS = 1000;
 /** How many people a member search answers with. */
@@ -51,6 +52,20 @@ async function searchMembers(herald: Herald, query: string): Promise<MemberMatch
   const heardFrom = known.map((u) => ({ id: u.id, name: u.name ?? u.id, username: null, avatar: u.avatar, role: u.role, bot: false }));
   return [...found, ...heardFrom].slice(0, MAX_MATCHES);
 }
+/** The statuses on a user in every server, with the server's name and who set each. */
+function statusesOf(herald: Herald, userId: string): UserStatus[] {
+  const person = people(herald);
+  return herald.statuses.ofUser(userId).map((s) => ({
+    guildId: s.guild_id,
+    guild: herald.client.guilds.cache.get(s.guild_id)?.name ?? null,
+    name: s.name,
+    since: s.set_at,
+    until: s.expires_at,
+    by: person(s.by_user),
+    byTask: s.by_task,
+  }));
+}
+
 /** How much of each list of a user's history a page of it reads. */
 const RECENT = 50;
 const CHART_DAYS = 30;
@@ -81,6 +96,7 @@ export const userRoutes = [
         ...historyOf(herald, id),
         historyCounts: historyCounts(store.db, monarchId, id),
         tasks: taskSummaries(herald, tasksOf(store.db, monarchId, id, RECENT)),
+        statuses: statusesOf(herald, id),
         spendByDay: spendByDay(store.db, monarchId, lastDays(CHART_DAYS), id),
       };
     },
@@ -101,6 +117,18 @@ export const userRoutes = [
       const appointed = appointCourtier(herald.store, herald.monarchId, { id, name: body.name, bot });
       if (typeof appointed === "string") return apiError(appointed, 400);
       return { inCourt: true, changed: appointed.changed };
+    },
+  }),
+  route({
+    method: "DELETE",
+    path: "/api/users/:id/statuses/:guild/:name",
+    // A change, so the monarch's alone (the registry's default for anything but a read).
+    run: ({ herald, params: { id, guild, name } }): StatusCleared | Response => {
+      if (userIdFrom(id) !== id) return apiError("That isn't a Discord user id.", 400);
+      if (!isSnowflake(guild!)) return apiError("That isn't a Discord server id.", 400);
+      if (!isStatusName(name)) return apiError("That isn't a status's name.", 400);
+      if (!herald.statuses.clear(guild!, id, name)) return apiError("They don't have that status there.", 404);
+      return { cleared: true };
     },
   }),
   route({
