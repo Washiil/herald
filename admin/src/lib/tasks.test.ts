@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { TaskPulse, TaskSummary } from "$api";
-import { every, liveCounts, liveOrder, trigger } from "./tasks.ts";
+import { doings, every, liveCounts, liveOrder, sends, trigger } from "./tasks.ts";
 
 const pulse = (p: Partial<TaskPulse> = {}): TaskPulse => ({ events: [], every: [], nextRunAt: null, recentRuns: [], emits: [], ...p });
 
@@ -24,6 +24,15 @@ test("a task's trigger says what it listens to and its timers", () => {
 	expect(trigger(pulse({ events: ["guildMemberAdd", "messageCreate"], every: [86_400_000] }))).toBe(
 		"listener · guildMemberAdd, messageCreate · timer · every day",
 	);
+});
+
+test("a task's card says what sets it off and the task events it sends", () => {
+	expect(sends(null)).toBeNull();
+	expect(sends(pulse())).toBeNull();
+	expect(sends(pulse({ emits: ["task:pet.died", "task:pet.born"] }))).toBe("emits · task:pet.died, task:pet.born");
+	expect(doings(pulse())).toBeNull();
+	expect(doings(pulse({ events: ["task:pet.fed"], emits: ["task:pet.died"] }))).toBe("listener · task:pet.fed · emits · task:pet.died");
+	expect(doings(pulse({ emits: ["task:pet.died"] }))).toBe("emits · task:pet.died");
 });
 
 const task = (id: string, t: Partial<TaskSummary>) => ({ id, status: "active", running: true, failures: 0, last_run_at: null, ...t }) as TaskSummary;

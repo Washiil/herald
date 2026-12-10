@@ -36,6 +36,16 @@ export function trigger(pulse: TaskPulse | null): string | null {
 	return parts.length ? parts.join(" · ") : null;
 }
 
+/** The task events a running task has sent lately, in a few words: "emits · task:pet.died, task:pet.born". Null if none. */
+export function sends(pulse: TaskPulse | null): string | null {
+	return pulse?.emits.length ? `emits · ${pulse.emits.join(", ")}` : null;
+}
+
+/** What a running task's card says it does: what sets it off and what it sends, joined. Null if neither. */
+export function doings(pulse: TaskPulse | null): string | null {
+	return [trigger(pulse), sends(pulse)].filter(Boolean).join(" · ") || null;
+}
+
 /** Live tasks in the order their cards show: failing first, then dormant, then running; the latest to run first within each. */
 export function liveOrder(tasks: TaskSummary[]): TaskSummary[] {
 	const rank = (t: TaskSummary) => LIVE_STATES.indexOf(taskState(t) as LiveState);

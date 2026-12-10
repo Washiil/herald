@@ -4,21 +4,22 @@
 	import { lookOf, TASK_STATE_HINT, taskState } from "#lib/badges.ts";
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import { ago, count } from "#lib/format.ts";
-	import { trigger } from "#lib/tasks.ts";
+	import { doings } from "#lib/tasks.ts";
 	import { time } from "#lib/time.svelte.ts";
 	import { TONE_DOT, TONE_TEXT } from "#lib/tones.ts";
 
 	/**
-	 * An active task as a card, opening its page: its state as a dot and a word, what it does and what sets it off; then
-	 * its failures in a row and last error if it's failing, else when it runs next and how often it has; and a strip
-	 * of its latest runs (a red mark for each that failed). `actions` (restart, cancel) sit in its corner, above the link.
+	 * An active task as a card, opening its page: its state as a dot and a word, what it does, what sets it off and the task
+	 * events it sends; then its failures in a row and last error if it's failing, else when it runs next and how often it
+	 * has; and a strip of its latest runs (a red mark for each that failed). `actions` (restart, cancel) sit in its corner,
+	 * above the link.
 	 * A failing task's whole error is in the link's tooltip, as the line on the card is cut short.
 	 */
 	let { task, actions }: { task: TaskSummary; actions?: Snippet } = $props();
 	const state = $derived(taskState(task));
 	const look = $derived(lookOf({ kind: "taskState", status: state }));
 	const failing = $derived(state === "failing");
-	const how = $derived(trigger(task.pulse));
+	const how = $derived(doings(task.pulse));
 	const runs = $derived(`ran ${count(task.runs)} time${task.runs === 1 ? "" : "s"}`);
 	/** When a timer fires next, until it's due (a run it starts refreshes the card soon after). */
 	const next = $derived(task.pulse?.nextRunAt && task.pulse.nextRunAt > time.now ? task.pulse.nextRunAt : null);
