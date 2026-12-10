@@ -1,7 +1,29 @@
-/** Tags Herald fences text in. Text inside a fence has them escaped, so it can't pass itself off as Herald's own. */
-const FENCE_TAG = /<(\/?\s*(?:context|command|data|notes)\b[^>]*)>/gi;
+/**
+ * A tag Herald fences text in, opening or closing, with or without its `>` (an unclosed one would take the next `>` it
+ * meets, even one of Herald's own). Text inside a fence, or quoted into the context, has them escaped, so it can't pass
+ * itself off as Herald's own.
+ */
+const FENCE_TAG = /<(\s*\/?\s*(?:context|command|data|notes)\b[^>]*)(>?)/gi;
+
+/** `text` with any fence tags in it escaped, so it can't close a fence, open one, or pass for one of Herald's own. */
+export function escapeFenceTags(text: string): string {
+  return text.replace(FENCE_TAG, (_tag, inside: string, close: string) => `&lt;${inside}${close ? "&gt;" : ""}`);
+}
 
 /** `text` inside a `<tag attrs>` fence, with any fence tags inside it escaped so it can't close the fence or open another. */
 export function fence(tag: string, text: string, attrs = ""): string {
-  return `<${tag}${attrs}>\n${text.replace(FENCE_TAG, "&lt;$1&gt;")}\n</${tag}>`;
+  return `<${tag}${attrs}>\n${escapeFenceTags(text)}\n</${tag}>`;
+}
+
+/** Each line break and its look-alikes (vertical tab, form feed, next line, line and paragraph separators), with the spaces around. */
+const LINE_BREAKS = /\s*[\r\n\v\f\u0085\u2028\u2029]+\s*/g;
+
+/**
+ * A value someone or some code chose (a name, a task's description, a kv key, an earlier decree's words), as the context
+ * shows it: on one line, with any fence tags escaped, so it can't start a line of Herald's own ("Requested by: …") or
+ * show a block (<notes>) in anyone's context. A value with neither reads exactly as it is.
+ */
+export function inert(text: string): string {
+  // (String: a name a partial structure lacks reads as it always did, "null", rather than break the context.)
+  return escapeFenceTags(String(text).replace(LINE_BREAKS, " "));
 }

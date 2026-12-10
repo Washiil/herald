@@ -6,7 +6,7 @@ import { NOTE_MAX_LENGTH, NOTES_IN_CONTEXT } from "../runtime/memory.ts";
 import type { TaskSummary } from "../runtime/tasks/index.ts";
 import { isDeclined } from "../util/outcome.ts";
 import { clip, listOr, truncate } from "../util/text.ts";
-import { fence } from "./fence.ts";
+import { fence, inert } from "./fence.ts";
 
 const MAX_CHANNELS = 50;
 const RECENT_COMMANDS = 5;
@@ -220,7 +220,8 @@ function stateLines(store: Store, activeTasks: TaskSummary[], statusesInUse: Con
  */
 function quoted(row: Pick<CommandRow, "text" | "outcome">, max?: number): string {
   if (isDeclined(row.outcome)) return "(text left out: it was declined)";
-  return `"${max ? clip(row.text, max) : row.text}"`;
+  const text = inert(row.text);
+  return `"${max ? clip(text, max) : text}"`;
 }
 
 /**
@@ -234,7 +235,7 @@ export function followUpLines(row: CommandRow | null | undefined, store: Store, 
   // (Only a message made to look like a failure report leads here to a task's decree: its message isn't recorded.)
   const given = row.task_id ? `written by task ${row.task_id}'s code and run ${by}` : `given ${by}`;
   const lines = [
-    `FOLLOW-UP: this command replies to decree #${row.id}, ${quoted(row)}, ${given}. It ended ${row.status}${row.outcome ? `: ${row.outcome}` : "."}`,
+    `FOLLOW-UP: this command replies to decree #${row.id}, ${quoted(row)}, ${given}. It ended ${row.status}${row.outcome ? `: ${inert(row.outcome)}` : "."}`,
   ];
   const tasks = store.activeTasksOf(row.id);
   if (tasks.length)
@@ -263,7 +264,7 @@ export function recentLines(store: Store, guild: Pick<Guild, "id"> | null): stri
     .reverse(); // skip the current command
   if (!recent.length) return [];
   const line = (c: (typeof recent)[number]) =>
-    `- #${c.id}${issuedNote(c)} ${quoted(c, MAX_RECENT_TEXT)} -> ${c.status}${c.outcome ? `: ${c.outcome.slice(0, MAX_RECENT_TEXT)}` : ""}`;
+    `- #${c.id}${issuedNote(c)} ${quoted(c, MAX_RECENT_TEXT)} -> ${c.status}${c.outcome ? `: ${inert(c.outcome).slice(0, MAX_RECENT_TEXT)}` : ""}`;
   return [`Recent commands (oldest first):\n${recent.map(line).join("\n")}`];
 }
 
