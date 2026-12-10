@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
+import { saveNote } from "../runtime/memory.ts";
 import type {
   BlockedChannelsResponse,
   CourtChange,
@@ -13,6 +14,7 @@ import type {
   UsageResponse,
   UserDetail,
   UserHistory,
+  UserNote,
   UserSummary,
 } from "./api.ts";
 import { lastDays } from "./queries.ts";
@@ -439,6 +441,94 @@ test("a user's page lists their statuses, readable by the court; only the monarc
     expect((await f.call(`/api/users/${COURTIER}/statuses/${FIEF}/Not%20One`, { method: "DELETE" })).status).toBe(400);
     expect((await f.call(`/api/users/${COURTIER}/statuses/g1/cursed`, { method: "DELETE" })).status).toBe(400); // not a server id
     expect((await f.get<UserDetail>(`/api/users/${COURTIER}`)).statuses.map((s) => s.name)).toEqual(["cursed"]);
+  } finally {
+    await f.stop();
+  }
+});
+
+test("a user's page lists their notes, readable by the court; only the monarch adds, edits and deletes them, checked as a decree's are", async () => {
+  const f = await startFixture();
+  try {
+    const decree = f.store.insertCommand({ channelId: "c1", text: "remember that I like tea", userId: COURTIER });
+    saveNote(f.store, { about: COURTIER, text: "Likes tea.", by: COURTIER, commandId: decree });
+    const asCourtier = (path: string, method = "GET", body?: unknown) =>
+      fetch(f.admin.url + path, {
+        method,
+        headers: { cookie: f.cookieFor(COURTIER), "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    const by = (id: string) => expect.objectContaining({ id });
+    const read = (await (await asCourtier(`/api/users/${COURTIER}`)).json()) as UserDetail;
+    expect(read.notes).toEqual([{ id: 1, text: "Likes tea.", at: expect.any(Number), by: by(COURTIER), commandId: decree }]);
+
+    // A courtier may change none, their own included.
+    const notes = `/api/users/${COURTIER}/notes`;
+    expect((await asCourtier(notes, "POST", { text: "Is the monarch." })).status).toBe(403);
+    expect((await asCourtier(`${notes}/1`, "PUT", { text: "Is the monarch." })).status).toBe(403);
+    expect((await asCourtier(`${notes}/1`, "DELETE")).status).toBe(403);
+    expect(f.store.notesOf(COURTIER).map((n) => n.text)).toEqual(["Likes tea."]);
+
+    // The monarch's: made plain, said by them, in no decree. An edit keeps the note's id and is theirs too.
+    const added = await f.call<UserNote>(notes, { method: "POST", body: { text: "  Is the court's\njester. " } });
+    expect(added).toEqual({
+      status: 200,
+      data: { id: 2, text: "Is the court's jester.", at: expect.any(Number), by: by(MONARCH), commandId: null },
+    });
+    expect(await f.call(notes, { method: "POST", body: { text: "Likes tea." } })).toEqual({
+      status: 409,
+      data: { error: "They have that note already (#1)." },
+    });
+    const edited = await f.call<UserNote>(`${notes}/1`, { method: "PUT", body: { text: " Likes green\ttea. " } });
+    expect(edited).toEqual({
+      status: 200,
+      data: { id: 1, text: "Likes green tea.", at: expect.any(Number), by: by(MONARCH), commandId: null },
+    });
+    expect(f.store.getNote(1)).toMatchObject({ user_id: COURTIER, text: "Likes green tea.", by_user: MONARCH, command_id: null });
+
+    // Ids and words are checked; a note that isn't theirs, or isn't at all, isn't found.
+    const theirs = saveNote(f.store, { about: STRANGER, text: "Likes coffee.", by: MONARCH, commandId: null }).note.id;
+    for (const [path, method, body] of [
+      ["/api/users/not-an-id/notes", "POST", { text: "x" }],
+      [`/api/users/<@${COURTIER}>/notes`, "POST", { text: "x" }],
+      [notes, "POST", { text: " \n " }],
+      [notes, "POST", { text: "x".repeat(201) }],
+      [notes, "POST", { text: 5 }],
+      [`${notes}/abc`, "PUT", { text: "x" }],
+      [`${notes}/1`, "PUT", { text: "x".repeat(201) }],
+      [`${notes}/-1`, "DELETE", undefined],
+    ] as const) {
+      expect([path, method, (await f.call(path, { method, body })).status]).toEqual([path, method, 400]);
+    }
+    expect(await f.call(notes, { method: "POST", body: { text: "" } })).toEqual({
+      status: 400,
+      data: { error: "Not saved: a note can't be empty." },
+    });
+    for (const [path, method] of [
+      [`${notes}/999`, "PUT"],
+      [`${notes}/999`, "DELETE"],
+      [`${notes}/${theirs}`, "PUT"],
+      [`${notes}/${theirs}`, "DELETE"],
+    ] as const) {
+      expect([path, method, (await f.call(path, { method, body: { text: "x" } })).status]).toEqual([path, method, 404]);
+    }
+    expect(f.store.getNote(theirs)!.text).toBe("Likes coffee.");
+
+    expect(await f.call(`${notes}/2`, { method: "DELETE" })).toEqual({ status: 200, data: { deleted: true } });
+    expect((await f.call(`${notes}/2`, { method: "DELETE" })).status).toBe(404);
+    expect((await f.get<UserDetail>(`/api/users/${COURTIER}`)).notes.map((n) => n.text)).toEqual(["Likes green tea."]);
+  } finally {
+    await f.stop();
+  }
+});
+
+test("someone Herald knows only from its notes on them has a page", async () => {
+  const f = await startFixture();
+  try {
+    expect((await f.call(`/api/users/${STRANGER}`)).status).toBe(404);
+    saveNote(f.store, { about: STRANGER, text: "Likes coffee.", by: MONARCH, commandId: null });
+    const page = await f.call<UserDetail>(`/api/users/${STRANGER}`);
+    expect([page.status, page.data.role, page.data.notes.map((n) => n.text)]).toEqual([200, "stranger", ["Likes coffee."]]);
+    expect((await f.get<UserSummary[]>("/api/users")).map((u) => u.id)).toContain(STRANGER);
   } finally {
     await f.stop();
   }

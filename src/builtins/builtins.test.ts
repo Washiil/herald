@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
+import { saveNote } from "../runtime/memory.ts";
 import { Statuses } from "../runtime/statuses.ts";
 import { TaskManager } from "../runtime/tasks/index.ts";
+import { dismissCourtier } from "./court.ts";
 import { BUILTINS, type BuiltinEnv, handleBuiltin } from "./index.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
@@ -253,4 +255,56 @@ test("status shows your statuses in this server, or someone's; only a bare statu
   for (const decree of ["status report on the server please", "status of the bells", "statuses", "status @zed", `status ${zed} please`]) {
     expect(await handleBuiltin(decree, here)).toBeNull();
   }
+});
+
+test("memory shows what Herald remembers about you, or, for the monarch, anyone; forget drops a note; anything more is a decree", async () => {
+  const { env, store } = setup(COURTIER);
+  const say = async (command: string, as?: Requester) => (await handleBuiltin(command, as ? { ...env, requester: as } : env))?.text;
+  const note = (about: string, text: string, by = about) => saveNote(store, { about, text, by, commandId: null }).note.id;
+  expect(await say("memory")).toBe("I don't remember anything about you.");
+  const zed = "123456789012345678";
+  const tea = note("c1", "Likes tea.");
+  const jester = note("c1", "Is the court's jester.", "m");
+  const zeds = note(zed, "Likes coffee.");
+  // The most recent first, each with its id and age, and who said it when it wasn't them.
+  expect(await say("MEMORY")).toMatch(
+    /^\*\*What I remember about you\*\*\n`#2` Is the court's jester\. · <t:\d+:R> · from <@m>\n`#1` Likes tea\. · <t:\d+:R>\nDrop one with `forget <note id>`\.$/,
+  );
+
+  // Someone else's are the monarch's alone to look up.
+  for (const asked of [`memory <@${zed}>`, `memory <@!${zed}>`, `memory ${zed}`]) {
+    expect(await say(asked)).toBe("Only the monarch may do that.");
+    expect(await say(asked, MONARCH)).toStartWith(`**What I remember about <@${zed}>**\n\`#3\` Likes coffee. · <t:`);
+  }
+  expect(await say("memory 223456789012345678", MONARCH)).toBe("I don't remember anything about <@223456789012345678>.");
+
+  // A courtier forgets only notes about them (whoever saved them); the monarch anyone's.
+  expect(await say(`forget #${zeds}`)).toBe("Note #3 isn't about you: only the monarch may forget someone else's notes.");
+  expect(store.getNote(zeds)).not.toBeNull();
+  expect(await say(`forget ${jester}`)).toBe("Forgot note #2.");
+  expect(await say(`FORGET note #${tea}`)).toBe("Forgot note #1.");
+  expect(await say("forget 1")).toBe("No note #1.");
+  expect(await say(`forget ${zeds}`, MONARCH)).toBe("Forgot note #3.");
+
+  for (const decree of [
+    "forget that",
+    "forget what I said about tea",
+    "forget everything about me",
+    "forget 12 and 13",
+    "memory game please",
+    "memories",
+    "memory @zed",
+    `memory ${zed} please`,
+    "remember that I like tea",
+  ]) {
+    expect(await handleBuiltin(decree, env)).toBeNull();
+  }
+});
+
+test("dismissing a courtier keeps what Herald remembers about them, for the monarch to delete or for when they're back", async () => {
+  const { env, store } = setup();
+  store.addCourtier("c1", "Colden");
+  saveNote(store, { about: "c1", text: "Likes tea.", by: "c1", commandId: null });
+  expect(dismissCourtier(env, "c1")).toBe(0);
+  expect(store.notesOf("c1").map((n) => n.text)).toEqual(["Likes tea."]);
 });
