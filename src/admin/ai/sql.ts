@@ -33,19 +33,16 @@ const MAX_RESULT_CHARS = 20_000;
  */
 export const COURTIER_HIDDEN_TABLES = ["studio_sessions", "studio_messages"] as const;
 /**
- * What lists every table's schema, theirs included, without naming them: closed to a courtier's questions too, which get
- * the schema (all but those tables) in their prompt instead.
+ * What reads the schema, theirs included, even without naming them (a name can be built from pieces): closed to a courtier's
+ * questions too, which get the schema (all but those tables) in their prompt instead. The pragma_ table functions
+ * (pragma_table_info, pragma_table_list, pragma_index_list...) are closed as a family.
  */
-export const SCHEMA_READERS = [
-  "sqlite_master",
-  "sqlite_schema",
-  "sqlite_temp_master",
-  "sqlite_temp_schema",
-  "pragma_table_list",
-  "dbstat",
-] as const;
+export const SCHEMA_READERS = ["sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema", "dbstat", "pragma_*"] as const;
 /** Any of them named as a whole word, quoted or not, as the courtier SQL guard finds Herald's own tables. */
-const HIDDEN = new RegExp(`\\b(${[...COURTIER_HIDDEN_TABLES, ...SCHEMA_READERS].join("|")})\\b`, "i");
+const HIDDEN = new RegExp(
+  `\\b(${[...COURTIER_HIDDEN_TABLES, ...SCHEMA_READERS].map((name) => name.replace("*", "\\w+")).join("|")})\\b`,
+  "i",
+);
 
 /** Whose question a query answers: a courtier's may read less (COURTIER_HIDDEN_TABLES, SCHEMA_READERS). */
 export interface SqlAsker {
@@ -63,7 +60,7 @@ export function refuseSql(sql: string, { courtier = false }: SqlAsker = {}): str
   if (statement.includes(";")) return "Only one statement may be run at a time.";
   if (/\b(attach|detach|pragma)\b/i.test(statement)) return "ATTACH, DETACH and PRAGMA aren't allowed.";
   if (courtier && HIDDEN.test(statement))
-    return `A courtier's question can't read the Studio's sessions and chats (${COURTIER_HIDDEN_TABLES.join(", ")}), nor list the schema (${SCHEMA_READERS.join(", ")}): use the schema given.`;
+    return `A courtier's question can't read the Studio's sessions and chats (${COURTIER_HIDDEN_TABLES.join(", ")}), nor read the schema (${SCHEMA_READERS.join(", ")}): use the schema given.`;
   return null;
 }
 

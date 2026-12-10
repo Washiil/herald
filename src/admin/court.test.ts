@@ -684,7 +684,7 @@ test("a courtier's Ask can't read the Studio's sessions and chats, and is told s
   expect(courtier.result).not.toContain("Secret plans");
   expect(courtier.system).toContain('questions from "Colden" (id 200000000000000002), a courtier');
   expect(courtier.system).toContain(
-    "closed to courtiers: they're left out of the schema above, and a query that names them, or lists the schema itself",
+    "closed to courtiers: they're left out of the schema above, and a query that names them, or reads the schema itself",
   );
   expect(courtier.system).not.toMatch(/^studio_(sessions|messages):/m); // their schema is left out
   expect(courtier.system).toMatch(/^tasks: /m);
@@ -695,7 +695,7 @@ test("a courtier's Ask can't read the Studio's sessions and chats, and is told s
   expect((await callAs("nobody", "/api/ai/ask", "POST", { question: "?" })).status).toBe(401);
 });
 
-test("the Studio's tables, and listing the schema, are refused to a courtier's SQL however they're named, and nothing else is", () => {
+test("the Studio's tables, and reading the schema, are refused to a courtier's SQL however they're named, and nothing else is", () => {
   for (const sql of [
     "SELECT * FROM studio_sessions",
     'SELECT text FROM "studio_messages"',
@@ -708,6 +708,9 @@ test("the Studio's tables, and listing the schema, are refused to a courtier's S
     "SELECT sql FROM SQLITE_SCHEMA",
     "SELECT name FROM pragma_table_list",
     "SELECT name, payload FROM dbstat",
+    "SELECT name FROM pragma_table_info('studio_' || 'sessions')",
+    "SELECT * FROM PRAGMA_TABLE_XINFO('tasks')",
+    "SELECT * FROM pragma_index_list('tasks')",
   ]) {
     expect([sql, refuseSql(sql, { courtier: true })]).toEqual([sql, expect.stringContaining("can't read the Studio's")]);
     expect([sql, refuseSql(sql)]).toEqual([sql, null]);
@@ -716,7 +719,7 @@ test("the Studio's tables, and listing the schema, are refused to a courtier's S
     "SELECT * FROM usage",
     "SELECT * FROM x_my_studio_sessions",
     "SELECT 'studio' AS s",
-    "SELECT name FROM pragma_table_info('tasks')",
+    "SELECT my_pragma_list FROM x_settings",
   ]) {
     expect([sql, refuseSql(sql, { courtier: true })]).toEqual([sql, null]);
   }

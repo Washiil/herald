@@ -51,7 +51,7 @@ function askerNotes(asker: Requester): { asks: string; studio: string } {
   }
   return {
     asks: `questions from ${quotedName(asker.name)} (id ${asker.id}), a courtier, about Herald, the monarch's Discord bot,`,
-    studio: `The panel's Studio sessions and chats (${COURTIER_HIDDEN_TABLES.join(" and ")}) are each person's own and closed to courtiers: they're left out of the schema above, and a query that names them, or lists the schema itself (${SCHEMA_READERS.join(", ")}), is refused, so don't try. If the question needs them, say only the monarch can see them.`,
+    studio: `The panel's Studio sessions and chats (${COURTIER_HIDDEN_TABLES.join(" and ")}) are each person's own and closed to courtiers: they're left out of the schema above, and a query that names them, or reads the schema itself (${SCHEMA_READERS.join(", ")}), is refused, so don't try. If the question needs them, say only the monarch can see them.`,
   };
 }
 
