@@ -15,6 +15,8 @@ const MAX_TOKENS = 16000;
 const MAX_ITERATIONS = 8;
 /** What Claude is told, once, when it ends its turn without reporting (with thinking on, it can't be forced to call report). */
 const NUDGE = "Call report to say how this decree ended.";
+/** What a decree that ran out of rounds before reporting says. */
+const RAN_OUT = "I ran out of attempts before finishing.";
 /** How a decree ends for each status Claude reports. */
 const ENDS: Record<Report["status"], EndStatus> = { done: "ok", failed: "error", declined: "declined" };
 
@@ -34,19 +36,27 @@ function userContent(command: string, context: string, deps: AgentDeps, attachme
 }
 
 /**
- * How a decree ended, from Claude's messages: a refusal declines it; otherwise the last report says, even one made next
- * to other tool calls in the last round. With no report, running out of rounds fails it, and anything else counts as
- * done (with a warning, as Claude should always report), noted with what Claude said when it first ended its turn
- * (before any reminder, which it may have answered with an apology).
+ * RAN_OUT as whoever gave decree `commandId` is told it: the monarch, whose `code` built-in shows a decree's code, is
+ * pointed at this one's; a courtier can't see it, so isn't.
  */
-export function outcomeOf(messages: Message[]): Outcome {
+function ranOutText({ requester, commandId }: Pick<AgentDeps, "requester" | "commandId">): string {
+  return isMonarch(requester) ? `${RAN_OUT} \`code ${commandId}\` shows what ran.` : RAN_OUT;
+}
+
+/**
+ * How a decree ended, from Claude's messages: a refusal declines it; otherwise the last report says, even one made next
+ * to other tool calls in the last round. With no report, running out of rounds fails it (saying `ranOut`), and anything
+ * else counts as done (with a warning, as Claude should always report), noted with what Claude said when it first ended
+ * its turn (before any reminder, which it may have answered with an apology).
+ */
+export function outcomeOf(messages: Message[], ranOut = RAN_OUT): Outcome {
   const final = messages.at(-1);
   if (!final) return { status: "error", text: "Claude returned nothing." };
   if (final.stop_reason === "refusal") return { status: "declined", text: declinedText(final.stop_details?.category) };
   const report = messages.map(reportIn).findLast((r) => r !== undefined);
   if (report) return { status: ENDS[report.status], text: report.note };
   if (final.stop_reason === "tool_use") {
-    return { status: "error", text: "I ran out of attempts before finishing. Check `@herald code` for what ran." };
+    return { status: "error", text: ranOut };
   }
   workLogger().warn("Claude ended the decree without reporting how it went; counting it as done.");
   const firstEnd = messages.find((m) => m.stop_reason === "end_turn") ?? final;
@@ -105,10 +115,10 @@ export async function runAgent(
       },
       { onUsage: usageRecorder(deps.store, "decree", { commandId: deps.commandId }), after: watchReports(messages) },
     );
-    return outcomeOf(messages);
+    return outcomeOf(messages, ranOutText(deps));
   } catch (err) {
     // A failed round after Claude had finished doesn't undo the decree.
-    if (finished(messages)) return outcomeOf(messages);
+    if (finished(messages)) return outcomeOf(messages, ranOutText(deps));
     return { status: "error", text: describeApiError(err) };
   }
 }
