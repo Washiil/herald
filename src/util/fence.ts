@@ -6,15 +6,22 @@
 /** The tags Herald fences text in. */
 const TAG_NAMES = "context|command|data|notes|attachment";
 
+/** The start of a fence tag, after its `<`: spaces and a slash allowed before its name. */
+const TAG_START = `\\s*\\/?\\s*(?:${TAG_NAMES})\\b`;
+
 /**
  * A tag Herald fences text in, opening or closing, with or without its `>` (an unclosed one would take the next `>` it
- * meets, even one of Herald's own). Text inside a fence, or quoted into the context, has them escaped, so it can't pass
- * itself off as Herald's own.
+ * meets, even one of Herald's own). What follows its name stops at the next `<`, so a tag in it (`<data </data`) is a tag
+ * of its own, escaped too, nested any depth. Text inside a fence, or quoted into the context, has them escaped, so it
+ * can't pass itself off as Herald's own.
  */
-const FENCE_TAG = new RegExp(`<(\\s*\\/?\\s*(?:${TAG_NAMES})\\b[^>]*)(>?)`, "gi");
+const FENCE_TAG = new RegExp(`<(${TAG_START}[^<>]*)(>?)`, "gi");
 
-/** A fence tag as escapeFenceTags leaves it: `&lt;`, what followed it (up to its `&gt;`), and that `&gt;` if it had its `>`. */
-const ESCAPED_FENCE_TAG = new RegExp(`&lt;(\\s*\\/?\\s*(?:${TAG_NAMES})\\b(?:(?!&gt;)[^>])*)(&gt;)?`, "gi");
+/**
+ * A fence tag as escapeFenceTags leaves it: `&lt;`, what followed it (up to its `&gt;`, or to the next escaped fence tag,
+ * where escaping stopped at that tag's `<`), and that `&gt;` if it had its `>`.
+ */
+const ESCAPED_FENCE_TAG = new RegExp(`&lt;(${TAG_START}(?:(?!&gt;|&lt;${TAG_START})[^<>])*)(&gt;)?`, "gi");
 
 /** `text` with any fence tags in it escaped, so it can't close a fence, open one, or pass for one of Herald's own. */
 export function escapeFenceTags(text: string): string {
