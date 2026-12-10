@@ -49,7 +49,7 @@ export const PAGES: Page[] = [
 	{ href: "/logs", title: "Logs", description: "Herald's log, live.", icon: Activity, group: "Monitor" },
 	{ href: "/users", title: "Users", description: "Everyone who has written to Herald, and the court.", icon: Users, group: "People" },
 	{ href: "/inbox", title: "Inbox", description: "Every DM and mention Herald got, and what it made of each.", icon: Inbox, group: "People" },
-	{ href: "/decrees", title: "Decrees", description: "Every command Herald carried out, newest first.", icon: Gavel, group: "Automation" },
+	{ href: "/decrees", title: "Decrees", description: "Every decree given to Herald, newest first.", icon: Gavel, group: "Automation" },
 	{
 		href: "/tasks",
 		title: "Tasks",

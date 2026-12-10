@@ -8,6 +8,7 @@
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { mode, toggleMode } from "mode-watcher";
 	import { goto } from "$app/navigation";
+	import { BADGES } from "#lib/badges.ts";
 	import * as Command from "#lib/components/ui/command/index.js";
 	import UserAvatar from "#lib/components/user-avatar.svelte";
 	import { PAGE_GROUPS } from "#lib/nav.ts";
@@ -72,7 +73,7 @@
 					<Command.Item value={`person ${user.name ?? ""} ${user.id}`} onSelect={run(() => goto(`/users/${user.id}`))}>
 						<UserAvatar user={{ name: user.name ?? "?", avatar: user.avatar }} class="size-5 text-[9px]" />
 						<span>{user.name ?? user.id}</span>
-						<span class="ml-auto text-xs text-muted-foreground">{user.role}</span>
+						<span class="ml-auto text-xs text-muted-foreground">{BADGES.role[user.role].label}</span>
 					</Command.Item>
 				{/each}
 			</Command.Group>
@@ -116,7 +117,7 @@
 			</Command.Item>
 			<Command.Item value="log out sign out" onSelect={run(() => logout(client))}>
 				<LogOut />
-				<span>Log out</span>
+				<span>Sign out</span>
 			</Command.Item>
 		</Command.Group>
 	</Command.List>

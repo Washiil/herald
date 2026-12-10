@@ -14,7 +14,7 @@
 	import { logout, session } from "#lib/session.ts";
 	import { THEMES, type Theme } from "#lib/themes.ts";
 
-	/** Who's signed in, as the sidebar's last row: opens their settings, the theme and logging out. */
+	/** Who's signed in, as the sidebar's last row: opens their settings, the theme and signing out. */
 	const client = useQueryClient();
 	const sidebar = Sidebar.useSidebar();
 
@@ -57,7 +57,7 @@
 					{/each}
 				</DropdownMenu.RadioGroup>
 				<DropdownMenu.Separator />
-				<DropdownMenu.Item variant="destructive" onSelect={() => logout(client)}><LogOut /> Log out</DropdownMenu.Item>
+				<DropdownMenu.Item variant="destructive" onSelect={() => logout(client)}><LogOut /> Sign out</DropdownMenu.Item>
 				<p class="px-2 pt-1 pb-0.5 font-mono text-[10px] text-faint">build {version}</p>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>

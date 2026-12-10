@@ -53,7 +53,7 @@
 		<Card.Header>
 			<Card.Title class="text-base">Sign in to the panel</Card.Title>
 			<Card.Description>
-				{discord ? "Sign in with Discord, or with the monarch's token." : "Enter the admin token (HERALD_ADMIN_TOKEN in Herald's .env)."}
+				{discord ? "Sign in with Discord, or with a token." : "Enter a token from Herald's .env: HERALD_ADMIN_TOKEN, or HERALD_ADMIN_COURTIER_TOKEN for a courtier's panel."}
 			</Card.Description>
 		</Card.Header>
 		<Card.Content class="grid gap-4">
@@ -76,13 +76,14 @@
 			{/if}
 			<form class="grid gap-4" onsubmit={submit}>
 				<div class="grid gap-2">
-					<Label for="token">Monarch token</Label>
+					<!-- Either token: the monarch's, or the courtier login's. -->
+					<Label for="token">Token</Label>
 					<Input id="token" type="password" autocomplete="current-password" required bind:value={token} />
 				</div>
 				{#if error}
 					<Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
 				{/if}
-				<Button type="submit" disabled={busy || !token}>{busy ? "Logging in…" : "Log in"}</Button>
+				<Button type="submit" disabled={busy || !token}>{busy ? "Signing in…" : "Sign in"}</Button>
 			</form>
 		</Card.Content>
 	</Card.Root>

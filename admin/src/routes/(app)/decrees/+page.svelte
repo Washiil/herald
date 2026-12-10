@@ -3,6 +3,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { CommandStatus } from "$api";
+	import { BADGES } from "#lib/badges.ts";
 	import { decreeColumns } from "#lib/columns.ts";
 	import DataTable from "#lib/components/data-table.svelte";
 	import EntityLink from "#lib/components/entity-link.svelte";
@@ -16,12 +17,9 @@
 	import { queries } from "#lib/queries.ts";
 
 	const STATUSES = [
-		{ value: "all", label: "All" },
-		{ value: "ok", label: "Succeeded" },
-		{ value: "error", label: "Failed" },
-		{ value: "declined", label: "Declined" },
-		{ value: "running", label: "Running" },
-	] as const;
+		{ value: "all" as const, label: "All" },
+		...(["ok", "error", "declined", "running"] as const).map((value) => ({ value, label: BADGES.decree[value].label })),
+	];
 	type Shown = (typeof STATUSES)[number]["value"];
 
 	/** The status shown is in the address (?status=error), so the overview can link to the failures. */

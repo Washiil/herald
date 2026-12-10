@@ -29,7 +29,7 @@
 
 <SettingsGroup title="Members" meta={users.data ? String(court.length) : undefined}>
 	{#snippet actions()}
-		<MonarchOnly><Button variant="outline" size="sm" onclick={() => (appointing = true)}><UserPlus /> Add courtier</Button></MonarchOnly>
+		<MonarchOnly><Button variant="outline" size="sm" onclick={() => (appointing = true)}><UserPlus /> Appoint a courtier</Button></MonarchOnly>
 	{/snippet}
 	{#if users.isError}
 		<div class="p-3"><LoadError what="the court" error={users.error} retry={users.refetch} /></div>

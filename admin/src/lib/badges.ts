@@ -28,7 +28,7 @@ export const BADGES = {
 	} satisfies Record<TaskState, Look>,
 	decree: {
 		running: { tone: "neutral", label: "Running" },
-		ok: { tone: "success", label: "OK" },
+		ok: { tone: "success", label: "Succeeded" },
 		error: { tone: "danger", label: "Failed" },
 		declined: { tone: "neutral", label: "Declined" },
 	} satisfies Record<CommandStatus, Look>,

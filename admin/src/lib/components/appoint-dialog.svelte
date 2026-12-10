@@ -58,7 +58,7 @@
 	<Dialog.Content class="sm:max-w-md">
 		<form class="grid gap-4" onsubmit={submit}>
 			<Dialog.Header>
-				<Dialog.Title>Add a courtier</Dialog.Title>
+				<Dialog.Title>Appoint a courtier</Dialog.Title>
 				<Dialog.Description>Courtiers can give mild decrees; Herald enforces the limits.</Dialog.Description>
 			</Dialog.Header>
 			<div class="relative">

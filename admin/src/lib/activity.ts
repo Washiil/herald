@@ -1,5 +1,8 @@
-/** How the live feed reads each kind of event: a line of text and, where there's an id, a page to open. */
-import type { AdminEvent, EndStatus } from "$api";
+/**
+ * How the live feed reads each kind of event: a line of text and, where there's an id, a page to open. Statuses are
+ * worded as their badges are (BADGES), so the feed and the pages agree.
+ */
+import type { AdminEvent } from "$api";
 import { BADGES } from "./badges.ts";
 import { modelName, usd } from "./format.ts";
 import { isSource, SOURCES } from "./sources.ts";
@@ -17,14 +20,11 @@ export interface FeedLine {
 /** A user's name as the panel calls them, if it knows them. */
 export type NameOf = (userId: string) => string | null | undefined;
 
-/** How the feed says a decree ended. */
-const ENDED: Record<EndStatus, string> = { ok: "succeeded", error: "failed", declined: "was declined" };
-
 type Describe<K extends AdminEvent["type"]> = (data: Extract<AdminEvent, { type: K }>["data"], nameOf: NameOf) => FeedLine;
 
 const DESCRIBE: { [K in AdminEvent["type"]]: Describe<K> } = {
 	message: (m, nameOf) => ({
-		text: `${nameOf(m.userId) ?? m.userName} ${m.isDm ? "DMed" : "mentioned"} Herald: “${m.text.slice(0, 80)}” (${m.handledAs})`,
+		text: `${nameOf(m.userId) ?? m.userName} ${m.isDm ? "DMed" : "mentioned"} Herald: “${m.text.slice(0, 80)}” (${BADGES.handled[m.handledAs].label.toLowerCase()})`,
 		href: m.commandId ? `/decrees/${m.commandId}` : `/users/${m.userId}`,
 	}),
 	dm: (d, nameOf) => ({
@@ -36,7 +36,7 @@ const DESCRIBE: { [K in AdminEvent["type"]]: Describe<K> } = {
 		href: `/decrees/${c.id}`,
 	}),
 	"command.end": (c) => ({
-		text: `Decree #${c.id} ${ENDED[c.status]} in ${(c.ms / 1000).toFixed(1)}s${c.status === "ok" ? "" : `: ${c.outcome.slice(0, 80)}`}`,
+		text: `Decree #${c.id} ${BADGES.decree[c.status].label.toLowerCase()} in ${(c.ms / 1000).toFixed(1)}s${c.status === "ok" ? "" : `: ${c.outcome.slice(0, 80)}`}`,
 		href: `/decrees/${c.id}`,
 		tone: BADGES.decree[c.status].tone,
 	}),
@@ -51,7 +51,7 @@ const DESCRIBE: { [K in AdminEvent["type"]]: Describe<K> } = {
 		tone: r.ok ? undefined : "danger",
 	}),
 	"task.status": (s) => ({
-		text: `Task ${s.id} is ${s.status}${s.error ? `: ${s.error.slice(0, 80)}` : ""}`,
+		text: `Task ${s.id}: ${BADGES.task[s.status].label}${s.error ? ` (${s.error.slice(0, 80)})` : ""}`,
 		href: `/tasks/${s.id}`,
 		tone: BADGES.task[s.status].tone,
 	}),

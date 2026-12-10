@@ -44,7 +44,7 @@
 
 <MonarchOnly>
 	{#if user.role === "stranger"}
-		<Button size={compact ? "sm" : "default"} onclick={openNaming}><UserPlus /> Add to the court</Button>
+		<Button size={compact ? "sm" : "default"} onclick={openNaming}><UserPlus /> Appoint to the court</Button>
 	{:else if user.role === "courtier"}
 		{#if compact}
 			<Button size="icon-sm" variant="ghost" onclick={openNaming} aria-label={`Rename ${who}`} title="Rename"><Pencil /></Button>
@@ -67,7 +67,7 @@
 		<Dialog.Content>
 			<form class="grid gap-4" onsubmit={submit}>
 				<Dialog.Header>
-					<Dialog.Title>{user.role === "courtier" ? `Rename ${who}` : `Add ${who} to the court`}</Dialog.Title>
+					<Dialog.Title>{user.role === "courtier" ? `Rename ${who}` : `Appoint ${who} to the court`}</Dialog.Title>
 					<Dialog.Description>The name Herald calls them by in the court list.</Dialog.Description>
 				</Dialog.Header>
 				<div class="grid gap-2">
