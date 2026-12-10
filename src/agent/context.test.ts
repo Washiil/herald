@@ -50,7 +50,7 @@ test("a courtier's context names the monarch; the monarch's doesn't repeat itsel
   expect(requesterLines(MONARCH, monarch)).toEqual(["Requested by: the monarch, Queen (id m)"]);
 });
 
-test("an active task's line says whose it is and the task events it hears and sends, so new tasks can build on them", () => {
+test("an active task's line says whose it is, the task events it hears and sends and the state it exposes, so new tasks can build on them", () => {
   const pet = { id: "t1ab", description: "Pet", ownerId: null, guildId: "g" };
   expect(taskLine({ ...pet, hears: ["task:pet.fed"], emits: ["task:pet.died"] })).toBe(
     "- t1ab: Pet (hears task:pet.fed; emits task:pet.died)",
@@ -59,7 +59,10 @@ test("an active task's line says whose it is and the task events it hears and se
     "- t1ab: Pet (courtier c1's) (emits task:pet.died, task:pet.born)",
   );
   expect(taskLine({ ...pet, hears: ["task:pet.fed", "herald:status"] })).toBe("- t1ab: Pet (hears task:pet.fed, herald:status)");
-  expect(taskLine(pet)).toBe("- t1ab: Pet"); // a dormant task, or one with no task events
+  expect(taskLine({ ...pet, emits: ["task:pet.died"], exposes: ["hunger", "name"] })).toBe(
+    "- t1ab: Pet (emits task:pet.died; exposes hunger, name)",
+  );
+  expect(taskLine(pet)).toBe("- t1ab: Pet"); // a dormant task, or one that shares nothing
 });
 
 /** Adds a finished decree and returns its row. */

@@ -13,6 +13,7 @@ function setup(requester: Requester) {
   const owners: Record<string, string | null> = { tm: null, tc: "c1" };
   const tasks = {
     list: () => Object.keys(owners).map((id) => ({ id, description: id, ownerId: owners[id] ?? null, guildId: null })),
+    peek: (id: string) => (id in owners ? { of: id } : null),
     ownerOf: (id: string) => (id in owners ? owners[id] : undefined),
     cancel: (id: string) => cancelled.push(id) > 0,
   };
@@ -54,6 +55,7 @@ test("a courtier's ctx: read-only kv, guarded db, only their own tasks, and pers
   ctx.tasks.cancel("tc");
   expect(cancelled).toEqual(["tc"]);
   expect(ctx.tasks.list()).toHaveLength(2);
+  expect([ctx.tasks.peek("tm"), ctx.tasks.peek("tx")]).toEqual([{ of: "tm" }, null]); // anyone's, as for the monarch
   // Posting as a persona works as for the monarch: in a channel without webhooks, a message headed with the name.
   const sent: unknown[] = [];
   const dm = { id: "d1", isThread: () => false, isSendable: () => true, send: async (o: unknown) => sent.push(o) };

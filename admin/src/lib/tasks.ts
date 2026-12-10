@@ -36,14 +36,19 @@ export function trigger(pulse: TaskPulse | null): string | null {
 	return parts.length ? parts.join(" · ") : null;
 }
 
-/** The task events a running task has sent lately, in a few words: "emits · task:pet.died, task:pet.born". Null if none. */
-export function sends(pulse: TaskPulse | null): string | null {
-	return pulse?.emits.length ? `emits · ${pulse.emits.join(", ")}` : null;
+/**
+ * What a running task shares with other tasks, in a few words: the task events it has sent lately and the state keys it
+ * exposes ("emits · task:pet.died · exposes · hunger, name"). Null if neither.
+ */
+export function shares(pulse: TaskPulse | null): string | null {
+	if (!pulse) return null;
+	const parts = [pulse.emits.length && `emits · ${pulse.emits.join(", ")}`, pulse.exposes.length && `exposes · ${pulse.exposes.join(", ")}`];
+	return parts.filter(Boolean).join(" · ") || null;
 }
 
-/** What a running task's card says it does: what sets it off and what it sends, joined. Null if neither. */
+/** What a running task's card says it does: what sets it off and what it shares, joined. Null if neither. */
 export function doings(pulse: TaskPulse | null): string | null {
-	return [trigger(pulse), sends(pulse)].filter(Boolean).join(" · ") || null;
+	return [trigger(pulse), shares(pulse)].filter(Boolean).join(" · ") || null;
 }
 
 /** Live tasks in the order their cards show: failing first, then dormant, then running; the latest to run first within each. */

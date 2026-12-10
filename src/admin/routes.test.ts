@@ -257,7 +257,14 @@ test("a running task counts as failing only while its latest run failed, and its
   expect(store.getTask(id)!.last_error).toContain("flake");
   expect(await failing()).toEqual([]);
   // Its card shows what it listens to and how its runs went.
-  expect(await pulse()).toEqual({ events: ["messageCreate"], every: [], nextRunAt: null, recentRuns: [false, true], emits: [] });
+  expect(await pulse()).toEqual({
+    events: ["messageCreate"],
+    every: [],
+    nextRunAt: null,
+    recentRuns: [false, true],
+    emits: [],
+    exposes: [],
+  });
   herald.tasks.cancel(id);
 });
 

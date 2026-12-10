@@ -87,9 +87,14 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
   return isCourtier(input.requester) ? restrictForCourtier(ctx, ctx.tasks, input.requester) : ctx;
 }
 
-/** Task controls whose list shows only the tasks of server `guildId`. */
+/** Task controls whose list, and what they can peek at, are only the tasks of server `guildId`. */
 function inServer(tasks: TaskApi, guildId: string | undefined): TaskApi {
-  return { list: () => tasks.list(guildId), ownerOf: (id) => tasks.ownerOf(id), cancel: (id) => tasks.cancel(id) };
+  return {
+    list: () => tasks.list(guildId),
+    peek: (id) => tasks.peek(id, guildId),
+    ownerOf: (id) => tasks.ownerOf(id),
+    cancel: (id) => tasks.cancel(id),
+  };
 }
 
 /** A courtier's code gets a guarded database, a read-only kv store, and can cancel only its own tasks. */
@@ -103,6 +108,7 @@ function restrictForCourtier(ctx: HeraldCtx, tasks: TaskApi, requester: Requeste
     kv: { get: ctx.kv.get, set: denied("writing to the kv store"), delete: denied("deleting from the kv store") },
     tasks: {
       list: () => tasks.list(),
+      peek: (id) => tasks.peek(id),
       ownerOf: (id) => tasks.ownerOf(id),
       cancel: (id) => {
         if (taskPermission(tasks, id, requester) !== "ok") throw new CourtierForbiddenError("cancelling someone else's task");

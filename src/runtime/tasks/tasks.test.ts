@@ -368,7 +368,7 @@ test("update swaps a task's code and keeps its id, progress and listeners tidy",
   expect([row.status, row.description, row.last_error]).toEqual(["active", "count z and colden", null]);
   expect(row.code).toContain("colden");
   expect(manager.list()).toEqual([
-    { id, description: "count z and colden", ownerId: null, guildId: null, failures: 0, hears: [], emits: [] },
+    { id, description: "count z and colden", ownerId: null, guildId: null, failures: 0, hears: [], emits: [], exposes: [] },
   ]);
 });
 

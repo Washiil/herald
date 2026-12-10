@@ -26,6 +26,9 @@ const MIN_INTERVAL_MS = 1000;
 const RECENT_RUNS = 12;
 /** How many of the event names it has sent a task keeps (the latest), for its pulse and the task lists. */
 const SENT_NAMES = 16;
+/** How many task.state keys a task may expose, and how long each may be. */
+const MAX_EXPOSED = 32;
+const MAX_KEY_LENGTH = 64;
 
 /** Whether `value` is a number that's neither NaN nor infinite. */
 function isFiniteNumber(value: unknown): value is number {
@@ -42,6 +45,13 @@ function argText(value: unknown): string {
 /** Whether parsed JSON is an object of keys (not null, a list or a plain value). */
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Checks the keys task.expose was given: throws unless each is a string of 1 to MAX_KEY_LENGTH characters. */
+function checkKeys(keys: unknown[]): asserts keys is string[] {
+  for (const key of keys)
+    if (typeof key !== "string" || !key.length || key.length > MAX_KEY_LENGTH)
+      throw new Error(`task.expose takes task.state keys of 1 to ${MAX_KEY_LENGTH} characters: got ${JSON.stringify(key) ?? String(key)}.`);
 }
 
 /**
@@ -68,6 +78,8 @@ export class TaskRun {
   private readonly recent: boolean[] = [];
   /** The task events it has sent since it started, by their full names ("task:pet.died"), the latest last. */
   private readonly sent = new Set<string>();
+  /** The task.state keys other tasks may read (ctx.tasks.peek), as its code named them since it started. */
+  private readonly exposed = new Set<string>();
 
   constructor(
     readonly row: TaskRow,
@@ -101,6 +113,13 @@ export class TaskRun {
         run.noteSent(full);
         const event = { name: full, taskId: row.id, ownerId: row.owner_id, guildId: row.guild_id, at: Date.now() };
         if (run.bus.send(event, json) === "dropped") run.output.write("warn", droppedLine(full));
+      },
+      expose(...keys) {
+        checkKeys(keys);
+        if (run.stopped) return;
+        const all = new Set([...run.exposed, ...keys]);
+        if (all.size > MAX_EXPOSED) throw new Error(`A task exposes at most ${MAX_EXPOSED} task.state keys; this would make ${all.size}.`);
+        for (const key of keys) run.exposed.add(key);
       },
       every(ms, fn) {
         if (!isFiniteNumber(ms)) throw new Error(`task.every takes a period in ms, a finite number: got ${argText(ms)}.`);
@@ -168,16 +187,29 @@ export class TaskRun {
       nextRunAt: next.length ? Math.min(...next) : null,
       recentRuns: [...this.recent],
       emits: [...this.sent],
+      exposes: [...this.exposed],
     };
   }
 
   /**
-   * The task and Herald events it listens to, and the task events it has sent lately, all by their full names (as
-   * task.on takes them): what other tasks can build on.
+   * What other tasks can build on: the task and Herald events it listens to and the task events it has sent lately, by
+   * their full names (as task.on takes them), and the task.state keys it exposes.
    */
-  talk(): { hears: string[]; emits: string[] } {
-    const { events, emits } = this.pulse();
-    return { hears: events.filter(onBus), emits };
+  shared(): { hears: string[]; emits: string[]; exposes: string[] } {
+    const { events, emits, exposes } = this.pulse();
+    return { hears: events.filter(onBus), emits, exposes };
+  }
+
+  /**
+   * A copy of the task.state keys it exposes, as last saved (after its latest run, or its latest task.save()), leaving out
+   * those it hasn't set; null if it exposes none. It's parsed from the saved JSON, so none of its code runs (no getter or
+   * toJSON of its live state) and nothing it holds is shared with the reader.
+   */
+  peek(): Record<string, unknown> | null {
+    if (!this.exposed.size) return null;
+    const saved: unknown = JSON.parse(this.savedState);
+    if (!isPlainObject(saved)) return null; // a state saved as null, a list or a string has no keys to expose
+    return Object.fromEntries([...this.exposed].filter((key) => Object.hasOwn(saved, key)).map((key) => [key, saved[key]]));
   }
 
   /**

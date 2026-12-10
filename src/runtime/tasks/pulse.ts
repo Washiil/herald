@@ -12,4 +12,6 @@ export interface TaskPulse {
   recentRuns: boolean[];
   /** The task events it has sent since it last started (the latest few), by the names task.on takes ("task:pet.died"). */
   emits: string[];
+  /** The task.state keys it lets other tasks read (task.expose). */
+  exposes: string[];
 }

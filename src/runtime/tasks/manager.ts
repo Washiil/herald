@@ -27,7 +27,18 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   constructor(private deps: TaskManagerDeps<Ctx>) {}
 
   list(guildId?: string | null): TaskSummary[] {
-    return [...this.running.values()].map((r) => ({ ...summarize(r.row), failures: r.failures, ...r.talk() })).filter(inGuild(guildId));
+    return [...this.running.values()].map((r) => ({ ...summarize(r.row), failures: r.failures, ...r.shared() })).filter(inGuild(guildId));
+  }
+
+  /**
+   * A copy of the task.state keys running task `id` exposes (see TaskRun.peek), if it runs in a server that meets
+   * `guildId`'s (sharesServer); null if there's no such task, or it exposes nothing. Left out, `guildId` means any
+   * server: for Herald's own use, as generated code's ctx.tasks always passes its server.
+   */
+  peek(id: string, guildId?: string | null): Record<string, unknown> | null {
+    const run = this.running.get(id);
+    if (!run || !sharesServer(guildId, run.row.guild_id)) return null;
+    return run.peek();
   }
 
   /**

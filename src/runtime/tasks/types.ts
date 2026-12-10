@@ -16,12 +16,19 @@ export interface TaskSummary {
   hears?: string[];
   /** The task events it has sent since it started, the latest few ("task:pet.died"); running tasks only. */
   emits?: string[];
+  /** The task.state keys other tasks may read with peek; running tasks only. */
+  exposes?: string[];
 }
 
 /** The task controls generated code gets as ctx.tasks. */
 export interface TaskApi extends TaskOwners {
   /** Running tasks: those of one server if `guildId` is given, else all. */
   list(guildId?: string | null): TaskSummary[];
+  /**
+   * A copy of what a running task (of server `guildId`, if given) exposes of its state; null if none. Generated code
+   * always gets one scoped to its own server (ctx.ts).
+   */
+  peek(id: string, guildId?: string | null): Record<string, unknown> | null;
   cancel(id: string): boolean;
 }
 
@@ -40,6 +47,8 @@ export interface TaskHandle {
   on(event: string, handler: (...args: any[]) => unknown): void;
   /** Tells this server's other tasks that something happened: they hear it as "task:<name>" (see bus.ts). */
   emit(name: string, payload?: unknown): void;
+  /** Names task.state keys other tasks may read (ctx.tasks.peek), as they're saved. Setup calls it on every start. */
+  expose(...keys: string[]): void;
   every(ms: number, fn: () => unknown): void;
   at(when: Date | number, fn: () => unknown): void;
   save(): void;

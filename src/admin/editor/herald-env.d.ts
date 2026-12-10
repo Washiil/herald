@@ -35,6 +35,8 @@ declare namespace Herald {
     hears?: string[];
     /** The task events it has sent since it last started, the latest 16 ("task:pet.died"). */
     emits?: string[];
+    /** The task.state keys it lets other tasks read with ctx.tasks.peek. */
+    exposes?: string[];
   }
 
   /** What a handler of a task's event (task.on("task:…")) gets besides the payload. */
@@ -116,6 +118,11 @@ declare namespace Herald {
     /** This server's active tasks. */
     tasks: {
       list(): TaskSummary[];
+      /**
+       * A copy of the task.state keys a running task of this server exposes (task.expose), as saved after its latest run;
+       * keys it hasn't set are left out. Null if there's no such task or it exposes nothing.
+       */
+      peek(id: string): Record<string, any> | null;
       /** The courtier who owns a task (null for the monarch's), or undefined if there's no such active task. */
       ownerOf(id: string): string | null | undefined;
       cancel(id: string): boolean;
@@ -147,6 +154,11 @@ declare namespace Herald {
      * JSON of at most 16 KB (ids and plain values, never discord.js objects), {} if left out. Returns before anyone hears it.
      */
     emit(name: string, payload?: unknown): void;
+    /**
+     * Lets this server's tasks read these task.state keys with ctx.tasks.peek(task.id), as they're saved after each run
+     * (or by task.save()). Call it at the top level of the setup, which runs on every start; calling it again adds keys.
+     */
+    expose(...keys: string[]): void;
     /** Repeats `fn` every `ms` (minimum 1000ms). */
     every(ms: number, fn: () => unknown): void;
     /** Runs `fn` once at a time; if the bot was down then, as soon as it's back. Keep the time in task.state. */

@@ -128,7 +128,7 @@ const LOOKUPS = [
   lookup({
     name: "list_tasks",
     description:
-      "The server's running tasks: id, description, whose each is, and the task events each hears and has sent since it last started (the latest 16), by the names task.on takes (\"task:pet.died\"), so a new task can build on them. A task's code shows every event it can send.",
+      "The server's running tasks: id, description, whose each is, the task events each hears and has sent since it last started (the latest 16), by the names task.on takes (\"task:pet.died\"), and the task.state keys each exposes to ctx.tasks.peek, so a new task can build on them. A task's code shows every event it can send.",
     input: z.object({}),
     label: () => "tasks",
     run: ({ herald, guild }) => {
@@ -142,6 +142,7 @@ const LOOKUPS = [
           owner: t.ownerId ? `courtier ${herald.courtier(t.ownerId).name} (${t.ownerId})` : "the monarch",
           hears: t.hears ?? [],
           emits: t.emits ?? [],
+          exposes: t.exposes ?? [],
         }));
     },
   }),

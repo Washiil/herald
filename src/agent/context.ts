@@ -79,15 +79,18 @@ export function ownerNote(ownerId: string | null): string {
   return ownerId ? ` (courtier ${ownerId}'s)` : "";
 }
 
-/** " (hears task:pet.fed; emits task:pet.died)" for a task that listens for or sends task events, "" for one that does neither. */
-function talkNote({ hears = [], emits = [] }: Pick<TaskSummary, "hears" | "emits">): string {
-  const parts = [...(hears.length ? [`hears ${hears.join(", ")}`] : []), ...(emits.length ? [`emits ${emits.join(", ")}`] : [])];
+/** What a task shares with other tasks, in the order its line says it: the events it hears and sends, the state keys it exposes. */
+const SHARED = ["hears", "emits", "exposes"] as const satisfies readonly (keyof TaskSummary)[];
+
+/** " (hears task:pet.fed; emits task:pet.died; exposes hunger)" for a task that shares any of SHARED, "" for one that doesn't. */
+function sharedNote(t: TaskSummary): string {
+  const parts = SHARED.flatMap((key) => (t[key]?.length ? [`${key} ${t[key].join(", ")}`] : []));
   return parts.length ? ` (${parts.join("; ")})` : "";
 }
 
-/** An active task as Claude is shown it: its id, what it does, whose it is, and the task events it hears and sends. */
+/** An active task as Claude is shown it: its id, what it does, whose it is, and what it shares with other tasks. */
 export function taskLine(t: TaskSummary): string {
-  return `- ${t.id}: ${t.description}${ownerNote(t.ownerId)}${talkNote(t)}`;
+  return `- ${t.id}: ${t.description}${ownerNote(t.ownerId)}${sharedNote(t)}`;
 }
 
 /** Herald's own state: tasks, the court and what generated code has stored. */

@@ -9,10 +9,10 @@
 	import { TONE_DOT, TONE_TEXT } from "#lib/tones.ts";
 
 	/**
-	 * An active task as a card, opening its page: its state as a dot and a word, what it does, what sets it off and the task
-	 * events it sends; then its failures in a row and last error if it's failing, else when it runs next and how often it
-	 * has; and a strip of its latest runs (a red mark for each that failed). `actions` (restart, cancel) sit in its corner,
-	 * above the link.
+	 * An active task as a card, opening its page: its state as a dot and a word, what it does, what sets it off and what it
+	 * shares with other tasks; then its failures in a row and last error if it's failing, else when it runs next and how
+	 * often it has; and a strip of its latest runs (a red mark for each that failed). `actions` (restart, cancel) sit in
+	 * its corner, above the link.
 	 * A failing task's whole error is in the link's tooltip, as the line on the card is cut short.
 	 */
 	let { task, actions }: { task: TaskSummary; actions?: Snippet } = $props();

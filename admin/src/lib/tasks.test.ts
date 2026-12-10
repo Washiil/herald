@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { TaskPulse, TaskSummary } from "$api";
-import { doings, every, liveCounts, liveOrder, sends, trigger } from "./tasks.ts";
+import { doings, every, liveCounts, liveOrder, shares, trigger } from "./tasks.ts";
 
-const pulse = (p: Partial<TaskPulse> = {}): TaskPulse => ({ events: [], every: [], nextRunAt: null, recentRuns: [], emits: [], ...p });
+const pulse = (p: Partial<TaskPulse> = {}): TaskPulse => ({ events: [], every: [], nextRunAt: null, recentRuns: [], emits: [], exposes: [], ...p });
 
 test("a timer's period reads in the largest unit it's a whole number of", () => {
 	expect(every(86_400_000)).toBe("every day");
@@ -26,10 +26,12 @@ test("a task's trigger says what it listens to and its timers", () => {
 	);
 });
 
-test("a task's card says what sets it off and the task events it sends", () => {
-	expect(sends(null)).toBeNull();
-	expect(sends(pulse())).toBeNull();
-	expect(sends(pulse({ emits: ["task:pet.died", "task:pet.born"] }))).toBe("emits · task:pet.died, task:pet.born");
+test("a task's card says what sets it off, the task events it sends and the state it exposes", () => {
+	expect(shares(null)).toBeNull();
+	expect(shares(pulse())).toBeNull();
+	expect(shares(pulse({ emits: ["task:pet.died", "task:pet.born"] }))).toBe("emits · task:pet.died, task:pet.born");
+	expect(shares(pulse({ emits: ["task:pet.died"], exposes: ["hunger", "name"] }))).toBe("emits · task:pet.died · exposes · hunger, name");
+	expect(doings(pulse({ events: ["messageCreate"], exposes: ["hunger"] }))).toBe("listener · messageCreate · exposes · hunger");
 	expect(doings(pulse())).toBeNull();
 	expect(doings(pulse({ events: ["task:pet.fed"], emits: ["task:pet.died"] }))).toBe("listener · task:pet.fed · emits · task:pet.died");
 	expect(doings(pulse({ emits: ["task:pet.died"] }))).toBe("emits · task:pet.died");

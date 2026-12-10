@@ -48,7 +48,11 @@ store.db.exec("CREATE TABLE x_rings (user_id TEXT, at INTEGER)");
 // Running tasks: a courtier's pet in the home server, and one in another server, which isn't listed.
 const runTask = async (code: string, guildId: string, ownerId?: string) =>
   (await herald.tasks.create({ description: `pet in ${guildId}`, code, commandId: null, ctx: {} as any, guildId, ownerId })).id;
-const pet = await runTask(`task.on("task:pet.fed", () => {}); task.on("messageCreate", () => {}); task.emit("pet.born");`, "g1", COURTIER);
+const pet = await runTask(
+  `task.state.hunger = 3; task.expose("hunger"); task.on("task:pet.fed", () => {}); task.on("messageCreate", () => {}); task.emit("pet.born");`,
+  "g1",
+  COURTIER,
+);
 await runTask(`task.on("task:pet.fed", () => {});`, "g2");
 
 const CODE = "task.on('messageCreate', () => {});";
@@ -153,7 +157,14 @@ test("Claude looks up channels, roles, members, kv keys, tables and tasks before
   ]);
   expect(found.list_tables).toEqual([{ table: "x_rings", columns: ["user_id TEXT", "at INTEGER"] }]);
   expect(found.list_tasks).toEqual([
-    { id: pet, description: "pet in g1", owner: `courtier Colden (${COURTIER})`, hears: ["task:pet.fed"], emits: ["task:pet.born"] },
+    {
+      id: pet,
+      description: "pet in g1",
+      owner: `courtier Colden (${COURTIER})`,
+      hears: ["task:pet.fed"],
+      emits: ["task:pet.born"],
+      exposes: ["hunger"],
+    },
   ]);
 
   // Every round streamed, apart; every call metered; the reply keeps what it looked up.
