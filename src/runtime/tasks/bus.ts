@@ -100,13 +100,12 @@ export class TaskBus {
 
   /**
    * Sends `event` with payload `json` to the tasks listening for it now that share its server (see sharesServer), never
-   * to the one that sent it. Each gets its own copy, once the running code carries on, outside its context (`leave`), as
-   * a run one hop further along the running code's chain. If that hop is past MAX_HOPS, no one gets it.
+   * to `from`, the task whose doing it is (its sender's, by default). Each gets its own copy, once the running code
+   * carries on, outside its context (`leave`), as a run one hop further along the running code's chain. If that hop is
+   * past MAX_HOPS, no one gets it.
    */
-  send(event: TaskEvent, json: string): Sent {
-    const hearers = [...(this.hearers.get(event.name) ?? [])].filter(
-      (h) => h.taskId !== event.taskId && sharesServer(h.guildId, event.guildId),
-    );
+  send(event: TaskEvent, json: string, from: string | null = event.taskId): Sent {
+    const hearers = [...(this.hearers.get(event.name) ?? [])].filter((h) => h.taskId !== from && sharesServer(h.guildId, event.guildId));
     if (!hearers.length) return "unheard";
     const chain = nextHop(event.taskId);
     if (!chain) return "dropped";
