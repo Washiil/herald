@@ -127,8 +127,8 @@ declare namespace Herald {
     };
     /**
      * A character Herald posts as, under its own name and avatar, through a webhook Herald keeps in the channel. In a DM, or
-     * where Herald lacks Manage Webhooks, it's a message from Herald headed with the name. Its posts count as Herald's own,
-     * so tasks don't see them.
+     * where Herald lacks Manage Webhooks, it's a message from Herald headed with the name. Its posts count as Herald's own:
+     * tasks hear them only with task.on("messageCreate", fn, { herald: true }), and never in the task whose code posted them.
      */
     persona(face: PersonaFace): Persona;
     /**
@@ -176,9 +176,17 @@ declare namespace Herald {
      */
     on(event: `task:${string}` | `herald:${string}`, handler: (payload: any, event: TaskEvent) => unknown): void;
     /**
+     * Listens to messages; with { herald: true }, Herald's own posts and its personas' too (what decrees and other tasks
+     * post), never this task's own. A member's message has !m.author.bot, Herald's own m.author.id === ctx.client.user.id,
+     * and a persona's m.webhookId (its name is m.author.username). Answering each other counts toward the 3-in-a-row limit.
+     * Only posts in a server that Herald can trace to the code that made them are heard: not its system messages, its
+     * DMs, its posts from before a restart, nor one Discord took over 2 seconds to answer.
+     */
+    on(event: "messageCreate", handler: (message: Discord) => unknown, options?: { herald?: boolean }): void;
+    /**
      * Listens to a discord.js client event such as "messageCreate", "interactionCreate" (button clicks, select menus:
      * answer within 3 seconds) or "messagePollVoteAdd". Events caused by the bot itself (its personas' posts too) are
-     * filtered out.
+     * filtered out (only messageCreate can ask for Herald's own posts: see above).
      */
     on(event: string, handler: (...args: any[]) => unknown): void;
     /**

@@ -3,7 +3,8 @@ import { withMonarchPrompt } from "./monarch-prompt.ts";
 /** How task code works: the setup script, `task`, and changing a task. Also shown to the admin panel's code copilot. */
 export const TASK_DOCS = `# Tasks
 A task's code is a setup script. It runs once when created and again every time the bot restarts, so it must never act directly at the top level (no sending, deleting or kicking there). It only registers behavior, and only through \`task\`: never use ctx.client.on, setTimeout or setInterval, or the task can't be stopped cleanly.
-- task.on(eventName, handler): listen to a discord.js client event such as "messageCreate", "messageReactionAdd", "guildMemberAdd", "voiceStateUpdate", "presenceUpdate", "interactionCreate", "messagePollVoteAdd". Events caused by the bot itself (its personas' posts too) are filtered out.
+- task.on(eventName, handler): listen to a discord.js client event such as "messageCreate", "messageReactionAdd", "guildMemberAdd", "voiceStateUpdate", "presenceUpdate", "interactionCreate", "messagePollVoteAdd". Events caused by the bot itself (its personas' posts too) are filtered out, unless a messageCreate listener asks for Herald's own posts (below).
+- task.on("messageCreate", handler, { herald: true }): that listener hears the messages Herald and its personas post too (what decrees and other tasks post), besides members'. Only messageCreate takes it. It never hears its own task's posts (in a channel, as a persona, or answering an interaction). Answering each other counts toward the 3-in-a-row limit like task events, so characters talking to each other stop after a few lines by themselves. In the handler, a member's message has !m.author.bot; Herald's own has m.author.id === ctx.client.user.id; a persona's has m.webhookId, and the persona's name is m.author.username. Only posts Herald can trace to the code that made them are heard: not its system messages (pins, thread notices), its DMs, its posts from before a restart, a webhook post made through raw REST without wait=true (personas always wait), nor one Discord took over 2 seconds to answer. A post that had to wait for Discord's answer can arrive after a later one.
 - task.every(ms, fn): repeat every ms milliseconds, given as a number (minimum 1000); anything else ("5000", a Date) throws.
 - task.at(dateOrTimestamp, fn): run once at a time; if the bot was down at that time, it runs as soon as the bot is back. Store the target time in task.state so it survives restarts: task.state.when ??= Date.now() + 20 * 60_000.
 - task.state: a JSON object kept in the database. Keep counters and progress here, never in local variables, because local variables reset on restart. State is saved automatically after each handler runs; call task.save() to save mid-handler. It must stay JSON (no BigInt, functions or class instances): a setup that leaves state that can't be saved fails, and a handler that does counts as a failed run.
@@ -30,7 +31,7 @@ task.on("messageCreate", async (m) => {
   if (--task.state.left <= 0) task.done();
 });
 
-Example: "have Viv the dog bark back whenever someone says woof" (a persona: her posts aren't seen by the task, so she never barks at herself):
+Example: "have Viv the dog bark back whenever someone says woof" (a persona: her task doesn't hear her posts, nor Herald's, so she never barks at herself):
 const viv = ctx.persona({ name: "Viv" }); // add avatar: an image URL, if the command gives one
 task.on("messageCreate", async (m) => {
   if (m.author.bot || !/woof/i.test(m.content)) return;
@@ -64,6 +65,13 @@ task.on("herald:status.end", async ({ userId, status, reason }) => {
   await ctx.guild.channels.cache.get("234567890123456789").send(\`<@\${userId}> is no longer infected.\`);
 });
 
+Example: "have Rex the cat hiss back whenever Viv the dog barks" (a second character, hearing Viv's posts: { herald: true }; she, in her own task, hears members only, so the exchange ends with Rex; were both to hear Herald's posts, the hop limit would end it after a few lines):
+const rex = ctx.persona({ name: "Rex" });
+task.on("messageCreate", async (m) => {
+  if (!m.webhookId || m.author.username !== "Viv") return;
+  await rex.send(m.channel, "Hsss! 🐈");
+}, { herald: true });
+
 Example: "post the pet's hunger in #pets every hour", when the active tasks list the pet task tq3x9 exposing hunger and name (its setup calls task.expose("hunger", "name")):
 task.every(3_600_000, async () => {
   const pet = ctx.tasks.peek("tq3x9"); // null once the pet is gone
@@ -82,7 +90,7 @@ export const CODE_DOCS = `# What the code can use
 - await ctx.sleep(ms).
 - Buttons and select menus: components: [new discord.ActionRowBuilder().addComponents(new discord.ButtonBuilder().setCustomId("x").setLabel("Go").setStyle(discord.ButtonStyle.Primary))]. How to answer clicks is under Tasks.
 - Polls: await channel.send({ poll: { question: { text }, answers: [{ text, emoji? }], duration: hours (1 to 768), allowMultiselect: false } }). End one early with message.poll.end(). Tally from message.poll.answers (each has text and voteCount; fetch the message again for fresh counts). Live votes arrive as messagePollVoteAdd / messagePollVoteRemove (answer, userId), with the message at answer.poll.message; after a restart it may be a partial (answer.text is null), so await answer.poll.message.fetch() first, and fetch again for fresh counts.
-- ctx.persona({ name, avatar? }).send(channel, textOrOptions): posts as a character with its own name and avatar (an image URL; leave it out for a plain one), for recurring characters, narrators and game hosts ("make Viv the dog say hi"). It goes through a webhook Herald keeps in the channel (a thread uses its channel's), so Discord marks the post as an app's; in a DM it's a message from Herald headed with the name. Returns the message. Any name and avatar may be used, but Discord refuses names containing "discord" or "clyde". It needs Herald to have Manage Webhooks in the channel; without it, it posts as Herald with the name in bold.
+- ctx.persona({ name, avatar? }).send(channel, textOrOptions): posts as a character with its own name and avatar (an image URL; leave it out for a plain one), for recurring characters, narrators and game hosts ("make Viv the dog say hi"). It goes through a webhook Herald keeps in the channel (a thread uses its channel's), so Discord marks the post as an app's; in a DM it's a message from Herald headed with the name. Returns the message. Its posts count as Herald's own: tasks hear them only with { herald: true } (see Tasks), and never in the task whose code posted them. Any name and avatar may be used, but Discord refuses names containing "discord" or "clyde". It needs Herald to have Manage Webhooks in the channel; without it, it posts as Herald with the name in bold.
 - ctx.status: named statuses on this server's members. A status does nothing itself: code gives it meaning (an "infected" tag game, a "muted-by-the-jester" gag, a cooldown), and tasks hear each one begin and end (see Tasks). ctx.status.set(member, name, { for: ms }) puts it on them (member: a GuildMember, a User or a user id; name: 1 to 32 lowercase letters, digits, "-" or "_"; for: ms, at least 1000; left out, it lasts until cleared; setting it again changes only when it ends). ctx.status.clear(member, name) takes it off (whether they had it); .has(member, name); .list(member) gives [{ name, since, until }] (until null if it lasts until cleared); .who(name) gives the user ids that have it. A status whose time is up is gone at once. Anyone's code may set or clear anyone's. The statuses in use in this server are listed in the context.
 - ctx.tasks.list() / ctx.tasks.cancel(id): this server's active tasks (a running one says which task events it hears and emits, and which task.state keys it exposes). ctx.tasks.peek(id): a copy of what a running task exposes (see Tasks).
 - ctx.requester: { id, role: "monarch" | "courtier", name } of whoever gave the command.
