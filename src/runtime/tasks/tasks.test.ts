@@ -553,15 +553,16 @@ test("a setup that leaves a state that can't be saved has failed: a new task err
   expect(store.getTask(made.id)!.status).toBe("error");
   expect(store.getTask(made.id)!.last_error).toStartWith("setup failed: Error: task.state couldn't be saved");
 
-  // An update: rolled back to the old code and the old state, in the database too.
+  // An update: rolled back to the old code and the old state, which the database and a peek both hold.
   const ctx = { heard: [] as string[] };
-  const v1 = `task.state.a ??= 1; task.on("messageCreate", () => ctx.heard.push("v1"));`;
+  const v1 = `task.state.a ??= 1; task.expose("a"); task.on("messageCreate", () => ctx.heard.push("v1"));`;
   const { id } = await manager.create({ description: "pet", code: v1, commandId: null, ctx });
   (manager as any).deps.taskCtx = async (_row: unknown, from?: unknown) => from ?? ctx;
-  const update = await manager.update(id, { code: `task.state.a = 2; ${unsaveable}`, state: { a: 3 } });
+  const update = await manager.update(id, { code: `task.expose("a"); task.state.a = 2; ${unsaveable}`, state: { a: 3 } });
   expect(update?.rolledBack).toBe(true);
   expect(update!.result.error!.message).toStartWith("task.state couldn't be saved");
   expect([store.getTask(id)!.code, store.getTask(id)!.status, JSON.parse(store.getTask(id)!.state)]).toEqual([v1, "active", { a: 1 }]);
+  expect(manager.peek(id)).toEqual({ a: 1 });
   first.client.emit("messageCreate", { author: { id: "z" } });
   await tick();
   expect(ctx.heard).toEqual(["v1"]);

@@ -6,16 +6,21 @@ import { bus } from "../../util/events.ts";
 import { workScope } from "../../util/log.ts";
 import { droppedLine } from "./bus.ts";
 import { currentChain } from "./chain.ts";
-import { TaskManager } from "./index.ts";
+import { TaskManager, type TaskManagerDeps } from "./index.ts";
+import type { TaskRun } from "./run.ts";
 
 const courtier = (id: string): Requester => ({ id, role: "courtier", name: id });
 
 /**
  * A manager whose tasks run as their owners the way Herald's do (a courtier's inside acting.run, the monarch's as they
  * are, every task event delivered outside whoever is acting), every task with `ctx`, and `start` to add one: in server
- * g1 unless told otherwise, the monarch's unless owned. `store` restarts over an earlier one's database.
+ * g1 unless told otherwise, the monarch's unless owned. `store` restarts over an earlier one's database; `onFailure`
+ * hears a task switched off.
  */
-function setup(ctx: object, store = new Store(openDb(":memory:"))) {
+function setup(
+  ctx: object,
+  { store = new Store(openDb(":memory:")), onFailure }: Pick<TaskManagerDeps<object>, "onFailure"> & { store?: Store } = {},
+) {
   const client = new EventEmitter();
   const manager = new TaskManager({
     client,
@@ -24,6 +29,7 @@ function setup(ctx: object, store = new Store(openDb(":memory:"))) {
     taskCtx: async () => ctx,
     runAs: (row, fn) => (row.owner_id ? acting.run(courtier(row.owner_id), fn) : fn()),
     outside: outsideActing,
+    onFailure,
   });
   const start = async (code: string, { guildId = "g1", ownerId }: { guildId?: string | null; ownerId?: string } = {}) =>
     (await manager.create({ description: "d", code, commandId: null, ctx, guildId, ownerId })).id;
@@ -96,6 +102,16 @@ test("a listener's failure is its own: the sender never sees it, and it counts t
   expect(Object.fromEntries(manager.list().map((t) => [t.id, t.failures]))).toEqual({ [listener]: 1, [sender]: 0 });
   expect(store.getTask(listener)!.last_error).toContain("listener broke");
   expect(store.getTask(sender)!.last_error).toBeNull();
+});
+
+test("a listener switched off by failing is reported as Herald's own work, outside its sender's acting and log scope", async () => {
+  const reported: unknown[] = [];
+  const onFailure = () => void reported.push([acting.getStore()?.id ?? null, workScope.getStore() ?? null]);
+  const { start, message } = setup({}, { onFailure });
+  await start(`task.on("task:boom", () => { throw new Error("broke"); });`);
+  await start(`task.on("messageCreate", () => task.emit("boom"));`, { ownerId: "c1" });
+  for (let i = 0; i < 5; i++) await message();
+  expect(reported).toEqual([[null, null]]);
 });
 
 test("a handler runs as its own task's owner, under its own log scope, whoever sent the event", async () => {
@@ -198,6 +214,37 @@ test("answering through task.at stays in the handler's chain, so it stops too; a
   expect(lines).toEqual([{ scope: `task ${pong}`, text: droppedLine("task:pong") }]);
 });
 
+test("a timer a handler set three events along keeps that count, so what it sends is dropped; set up by setup after a restart, it's heard", async () => {
+  const ctx = { heard: [] as number[], depth: () => currentChain().depth };
+  const first = setup(ctx);
+  const ticker = await first.start(`
+    if (task.state.armed) task.every(1000, () => task.emit("tick"));
+    task.on("task:arm", () => { task.state.armed = true; task.every(1000, () => task.emit("tick")); });`);
+  await first.start(`task.on("messageCreate", () => task.emit("a1"));`);
+  await first.start(`task.on("task:a1", () => task.emit("a2"));`);
+  await first.start(`task.on("task:a2", () => task.emit("arm"));`);
+  await first.start(`task.on("task:tick", () => ctx.heard.push(ctx.depth()));`);
+  const { lines, off } = warnings();
+  jest.useFakeTimers();
+  try {
+    first.client.emit("messageCreate", { guildId: "g1", author: { id: "z" } });
+    await flush(); // arm is heard three events along
+    jest.advanceTimersByTime(1000);
+    await flush();
+    first.manager.pauseAll();
+    const second = setup(ctx, { store: first.store });
+    await second.manager.restoreAll();
+    jest.advanceTimersByTime(1000);
+    await flush();
+    second.manager.pauseAll();
+  } finally {
+    jest.useRealTimers();
+    off();
+  }
+  expect(lines).toEqual([{ scope: `task ${ticker}`, text: droppedLine("task:tick") }]);
+  expect(ctx.heard).toEqual([1]);
+});
+
 test("setup code begins a chain of its own, and so do its timers, even when it runs from inside one", async () => {
   const ctx = { depths: [] as number[], depth: () => currentChain().depth, swap: async (_: string): Promise<unknown> => null };
   const { manager, start, message } = setup(ctx);
@@ -268,7 +315,7 @@ test("Herald's events go one hop along the chain of the code that sends them; a 
   await start(`task.on("messageCreate", () => task.emit("h1"));`);
   await start(`task.on("task:h1", () => { ctx.announce("status"); task.emit("h2"); });`);
   await start(`task.on("task:h2", () => task.emit("h3"));`);
-  const fourth = await start(`task.on("task:h3", () => ctx.announce("status"));`);
+  const fourth = await start(`task.on("task:h3", () => { for (let i = 0; i < 25; i++) ctx.announce("status"); });`);
   const hearer = await start(`task.on("herald:status", (payload) => ctx.runs.push([payload, ctx.chain()]));`);
   await message();
   ctx.announce("status"); // from no task's code: a chain of its own
@@ -279,7 +326,8 @@ test("Herald's events go one hop along the chain of the code that sends them; a 
     [{ by: "herald" }, { task: hearer, origin: null, depth: 2 }], // second's run was one along
     [{ by: "herald" }, { task: hearer, origin: null, depth: 1 }],
   ]);
-  expect(lines).toEqual([{ scope: `task ${fourth}`, text: droppedLine("herald:status") }]); // fourth's was three along
+  // Fourth's run was three along: its drops are its own console's lines, held to its limit of twenty a run.
+  expect(lines).toEqual(Array(20).fill({ scope: `task ${fourth}`, text: droppedLine("herald:status") }));
 });
 
 test("cancelling or updating a task takes its event listeners away with the rest; a stopped task sends nothing", async () => {
@@ -317,7 +365,7 @@ test("a failed update leaves just the old code's event listeners; a failed setup
   expect(ctx.heard).toEqual(["old"]);
 });
 
-test("a task that has stopped can't listen or set timers any more, from a handler still running when it stopped", async () => {
+test("a task that has stopped can't listen, set timers or expose state any more, from a handler still running when it stopped", async () => {
   let open!: () => void;
   const ctx = { gate: new Promise<void>((r) => (open = r)), fired: [] as string[] };
   const { client, manager, start, message } = setup(ctx);
@@ -326,10 +374,13 @@ test("a task that has stopped can't listen or set timers any more, from a handle
     task.on("task:x", () => ctx.fired.push("bus"));
     task.on("guildMemberAdd", () => ctx.fired.push("client"));
     task.every(1000, () => ctx.fired.push("every"));
-    task.at(Date.now(), () => ctx.fired.push("at"));`;
-  await start(`task.on("messageCreate", async (m) => { if (!m.finish) return; task.done(); ${late} });`);
+    task.at(Date.now() + 60_000, () => ctx.fired.push("at"));
+    task.expose("late");`;
+  const finished = await start(`task.on("messageCreate", async (m) => { if (!m.finish) return; task.done(); ${late} });`);
   const swapped = await start(`task.on("messageCreate", async (m) => { if (!m.swap) return; ${late} });`);
   await start(`task.on("messageCreate", (m) => { if (m.send) task.emit("x"); });`);
+  // The two runs that stop, kept to look at once the manager has let go of them.
+  const stopping: TaskRun[] = [finished, swapped].map((id) => (manager as any).running.get(id));
 
   await message({ finish: true });
   await message({ swap: true });
@@ -343,6 +394,11 @@ test("a task that has stopped can't listen or set timers any more, from a handle
   expect(ctx.fired).toEqual([]);
   expect(hearers(manager)).toEqual({ "task:y": 1 });
   expect(client.listenerCount("guildMemberAdd")).toBe(0);
+  for (const run of stopping) {
+    expect(run.pulse()).toMatchObject({ every: [], nextRunAt: null, exposes: [] }); // no timer was set, nothing exposed
+    expect([(run as any).intervals.size, (run as any).timers.size]).toEqual([0, 0]);
+    run.clear(); // (in case one was, so it doesn't outlive the test)
+  }
 });
 
 test("a courtier's event handler still runs as the courtier after a restart, an update and a rolled-back update", async () => {
@@ -352,7 +408,7 @@ test("a courtier's event handler still runs as the courtier after a restart, an 
   await first.start(`task.on("messageCreate", () => task.emit("ping"));`);
   first.manager.pauseAll();
 
-  const { manager, message } = setup(ctx, first.store);
+  const { manager, message } = setup(ctx, { store: first.store });
   expect(await manager.restoreAll()).toMatchObject({ restored: 2 });
   await message();
   // Changed from the panel, which acts as the monarch.

@@ -20,7 +20,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   private restoreInProgress = false;
   /**
    * Where tasks' events go (task.emit, and Herald's own): its own, so the Discord client can't fake one. A delivery leaves
-   * its sender's log scope and whoever is acting for it (deps.outside); the listener's run sets its own.
+   * its sender's log scope and whoever is acting for it (deps.outside): the listener's run sets its own, and Herald's
+   * work around it (a switched-off task's notice) is nobody's.
    */
   private readonly taskBus = new TaskBus((fn) => workScope.exit(() => (this.deps.outside ? this.deps.outside(fn) : fn())));
 
@@ -44,8 +45,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   /**
    * Sends Herald's own event "herald:<name>" to the running tasks of server `guildId` that listen for it (to every
    * server's, if null), as a task's event is sent: a copy each, once, not stored, one hop along the running code's chain.
-   * Throws if the name or payload is bad. If it's dropped, the task whose code called this says so in its log, else
-   * Herald does.
+   * Throws if the name or payload is bad. If it's dropped, the task whose code called this says so on its console, held
+   * to its line limits so it can't flood the log this way, else Herald does.
    */
   emitHerald(name: string, payload: unknown, guildId: string | null): void {
     const event = { name: sentName(HERALD_EVENT, name), taskId: null, ownerId: null, guildId, at: Date.now() };

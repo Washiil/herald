@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { CourtierForbiddenError, type Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { Personas } from "../discord/personas.ts";
 import { buildCtx } from "./ctx.ts";
+import { TaskManager } from "./tasks/index.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
@@ -83,4 +85,29 @@ test("a courtier's kv keys sit behind their id: they set and delete only their o
   ctx.kv.delete("score");
   expect(ctx.kv.get("score")).toBe("the monarch's");
   expect(store.kvKeys()).toEqual(["c2:score", "score"]);
+});
+
+test("code peeks only at tasks of its own server, the monarch's and a courtier's alike", async () => {
+  const store = new Store(openDb(":memory:"));
+  const tasks = new TaskManager({ client: new EventEmitter(), store, botId: () => "bot", taskCtx: async (_row, from) => from ?? {} });
+  const exposing = async (guildId: string) =>
+    (await tasks.create({ description: guildId, code: `task.state.n = 1; task.expose("n");`, commandId: null, ctx: {}, guildId })).id;
+  const here = await exposing("g1");
+  const there = await exposing("g2");
+  const guild = { id: "g1", members: { fetch: async () => null } } as never;
+  for (const requester of [MONARCH, COURTIER]) {
+    const ctx = await buildCtx({
+      client: {} as any,
+      claude: {} as any,
+      store,
+      monarchId: "m",
+      tasks,
+      personas: new Personas({ channels: { cache: new Map() } } as never),
+      requester,
+      guild,
+      channel: null,
+    });
+    expect([ctx.tasks.peek(here), ctx.tasks.peek(there)]).toEqual([{ n: 1 }, null]);
+  }
+  expect(tasks.peek(there)).toEqual({ n: 1 }); // the manager's own, unscoped, is Herald's alone
 });
