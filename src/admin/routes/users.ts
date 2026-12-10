@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Herald } from "../../bot/herald.ts";
-import { appointCourtier, dismissCourtier } from "../../builtins/court.ts";
+import { appointCourtier, dismissCourtier } from "../../court/index.ts";
 import type { NoteRow } from "../../db/index.ts";
 import { findMember } from "../../discord/members.ts";
 import { noteText, noteWithWords, saveNote } from "../../runtime/memory.ts";
