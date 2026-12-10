@@ -798,6 +798,11 @@ test("a courtier's Ask can't read the Studio's sessions and chats, and is told s
   );
   expect(courtier.system).not.toMatch(/^studio_(sessions|messages):/m); // their schema is left out
   expect(courtier.system).toMatch(/^tasks: /m);
+  // What else the court reads in the panel is there, and explained: notes, statuses, a decree's issuing task.
+  expect(courtier.system).toMatch(/^herald_notes: /m);
+  expect(courtier.system).toMatch(/^herald_statuses: /m);
+  expect(courtier.system).toMatch(/^commands: .*\btask_id\b/m);
+  expect(courtier.system).toContain("A decree a task issued (ctx.decree) names it in commands.task_id");
 
   const monarch = await ask("monarch");
   expect(monarch.data.table).toEqual({ columns: ["title"], rows: [["Secret plans"]] });

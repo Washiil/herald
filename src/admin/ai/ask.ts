@@ -67,6 +67,8 @@ Notes:
 - usage holds every Claude call: cost_usd is its estimated cost; source is "decree" (a decree's own turns), "ai" (ctx.ai calls) or "admin" (this panel).
 - Spend belongs to whoever asked this panel's AI (usage.user_id, on source "admin" rows), else to whoever gave the decree (commands.user_id via usage.command_id), else to the task's owner (tasks.owner_id via usage.task_id), else to the monarch, whose id is ${monarchId}. A null user_id or owner_id also means the monarch.
 - commands holds every decree. Its status is running, ok, error (it failed) or declined (refused by rule: courtier limits, blocked channels or code, the monarch's standing instructions, or something Claude won't do). Failed means status = 'error' only: a declined decree didn't fail. outcome is how it ended, in words.
+- A decree a task issued (ctx.decree) names it in commands.task_id; its user_id is whom it ran as, and who it's charged to. tasks.written_by_task names the task whose decree wrote a task's code (that task can then issue none).
+- herald_notes holds what Herald remembers about people (user_id is who a note is about, by_user who said it, command_id the decree that saved it, null if saved in the panel); herald_statuses holds the statuses code puts on members, per server.
 - inbound_messages logs every DM and @mention Herald got; handled_as is ignored, builtin or decree.
 - outbound_dms logs every DM Herald sent (user_id is who it went to; files counts its attachments). Both are pruned after a while.
 - ${studio}
