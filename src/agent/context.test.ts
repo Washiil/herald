@@ -378,7 +378,7 @@ test("a task's decree: the task's description, its owner's name and its message'
   expect(context.split("\n").slice(1, 4)).toEqual([
     "Channel: #general (id 100)",
     `ctx.message is the message this decree is about, message 900 in that channel, by @${forged("zed")} (id 555); ctx.channel is its channel. Herald reacts on it as the decree runs and ends.`,
-    `ISSUED BY A TASK: task tq3x9 ("${forged("asks Herald")}"), whose owner is courtier ${forged("Colden")} (id c1), issued this decree from its code (ctx.decree). Its text, in <command>, was written by that code, not typed by the requester below; it runs as the requester, with their powers and limits.`,
+    `ISSUED BY A TASK: task tq3x9 ("${forged("asks Herald")}"), whose owner is courtier ${forged("Colden")} (id c1), issued this decree from its code (ctx.decree). Its text, the command after this context, was written by that code, not typed by the requester below; it runs as the requester, with their powers and limits.`,
   ]);
   expect(context.match(/^Requested by:.*$/gm)).toEqual([
     "Requested by: Colden (id c1), a COURTIER, not the monarch. Courtier limits apply.",

@@ -86,7 +86,7 @@ function issuerLines(issuer: IssuingTask | null | undefined, store: Store): stri
     ? `courtier ${inert(store.getCourtier(issuer.ownerId)?.name ?? issuer.ownerId)} (id ${issuer.ownerId})`
     : "the monarch";
   return [
-    `ISSUED BY A TASK: task ${issuer.id} ("${clip(inert(issuer.description), MAX_RECENT_TEXT)}"), whose owner is ${owner}, issued this decree from its code (ctx.decree). Its text, in <command>, was written by that code, not typed by the requester below; it runs as the requester, with their powers and limits.`,
+    `ISSUED BY A TASK: task ${issuer.id} ("${clip(inert(issuer.description), MAX_RECENT_TEXT)}"), whose owner is ${owner}, issued this decree from its code (ctx.decree). Its text, the command after this context, was written by that code, not typed by the requester below; it runs as the requester, with their powers and limits.`,
     "Your report goes back to the task's code, to no one else: post anything that should be seen before you report. A task this decree creates can never issue decrees, and updating a task from this decree bars it from ever issuing decrees, whoever changes it later; nothing this decree sets off can issue one either.",
   ];
 }

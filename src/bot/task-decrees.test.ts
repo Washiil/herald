@@ -565,7 +565,7 @@ test("Claude is told which task issued the decree and whose it is, that its text
   await go({ to: panels });
   const [asked, coldensOwn, none] = [bodies[0], bodies[2], bodies[4]].map(userText);
   const issued = (id: string, owner: string) =>
-    `ISSUED BY A TASK: task ${id} ("asks Herald"), whose owner is ${owner}, issued this decree from its code (ctx.decree). Its text, in <command>, was written by that code, not typed by the requester below; it runs as the requester, with their powers and limits.\nYour report goes back to the task's code, to no one else: post anything that should be seen before you report. A task this decree creates can never issue decrees, and updating a task from this decree bars it from ever issuing decrees, whoever changes it later; nothing this decree sets off can issue one either.`;
+    `ISSUED BY A TASK: task ${id} ("asks Herald"), whose owner is ${owner}, issued this decree from its code (ctx.decree). Its text, the command after this context, was written by that code, not typed by the requester below; it runs as the requester, with their powers and limits.\nYour report goes back to the task's code, to no one else: post anything that should be seen before you report. A task this decree creates can never issue decrees, and updating a task from this decree bars it from ever issuing decrees, whoever changes it later; nothing this decree sets off can issue one either.`;
   expect(asked).toContain(
     [
       `Channel: #general (id ${GENERAL})`,
