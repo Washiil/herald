@@ -1,4 +1,9 @@
 /**
+ * Fences Herald puts around what it quotes to Claude (a command, its context, notes, data), and the values
+ * it shows in them, made so that what's quoted can't pass for Herald's own lines or fences.
+ */
+
+/**
  * A tag Herald fences text in, opening or closing, with or without its `>` (an unclosed one would take the next `>` it
  * meets, even one of Herald's own). Text inside a fence, or quoted into the context, has them escaped, so it can't pass
  * itself off as Herald's own.
@@ -10,7 +15,10 @@ export function escapeFenceTags(text: string): string {
   return text.replace(FENCE_TAG, (_tag, inside: string, close: string) => `&lt;${inside}${close ? "&gt;" : ""}`);
 }
 
-/** `text` inside a `<tag attrs>` fence, with any fence tags inside it escaped so it can't close the fence or open another. */
+/**
+ * `text` inside a `<tag attrs>` fence, with any fence tags inside it escaped so it can't close the fence or open another.
+ * `attrs` is Herald's own (` about="…"`); a value in it someone chose goes through attr.
+ */
 export function fence(tag: string, text: string, attrs = ""): string {
   return `<${tag}${attrs}>\n${escapeFenceTags(text)}\n</${tag}>`;
 }
@@ -26,4 +34,12 @@ const LINE_BREAKS = /\s*[\r\n\v\f\u0085\u2028\u2029]+\s*/g;
 export function inert(text: string): string {
   // (String: a name a partial structure lacks reads as it always did, "null", rather than break the context.)
   return escapeFenceTags(String(text).replace(LINE_BREAKS, " "));
+}
+
+/**
+ * A fence's attribute, ` name="value"`, for a value someone chose (a name, a file's name): inert, and its double quotes
+ * escaped, so it can't end the attribute or the tag and start the fenced text early. An ordinary value reads as it is.
+ */
+export function attr(name: string, value: string): string {
+  return ` ${name}="${inert(value).replaceAll('"', "&quot;")}"`;
 }

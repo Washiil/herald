@@ -1,9 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { type AfterMessage, textOf, usageRecorder } from "../ai/index.ts";
 import { isMonarch } from "../court/index.ts";
+import { fence } from "../util/fence.ts";
 import { workLogger } from "../util/log.ts";
 import { declinedText, type EndStatus, type Outcome } from "../util/outcome.ts";
-import { fence } from "./fence.ts";
 import { buildTools } from "./tools/index.ts";
 import { type Report, reportIn } from "./tools/report.ts";
 import type { AgentDeps, AgentSetup } from "./types.ts";
@@ -17,9 +17,6 @@ const MAX_ITERATIONS = 8;
 const NUDGE = "Call report to say how this decree ended.";
 /** How a decree ends for each status Claude reports. */
 const ENDS: Record<Report["status"], EndStatus> = { done: "ok", failed: "error", declined: "declined" };
-
-// Fencing lives in its own module, as the context fences notes with it too; it's still found here.
-export { fence };
 
 /**
  * The context block, then the command fenced in a <command> tag, so text inside it (a fake

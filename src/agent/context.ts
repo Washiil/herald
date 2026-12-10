@@ -4,9 +4,9 @@ import type { CommandRow, NoteRow, Store } from "../db/index.ts";
 import { commandCode, formatCode } from "../db/index.ts";
 import { NOTE_MAX_LENGTH, NOTES_IN_CONTEXT } from "../runtime/memory.ts";
 import type { TaskSummary } from "../runtime/tasks/index.ts";
+import { attr, fence, inert } from "../util/fence.ts";
 import { isDeclined } from "../util/outcome.ts";
 import { clip, listOr, truncate } from "../util/text.ts";
-import { fence, inert } from "./fence.ts";
 
 const MAX_CHANNELS = 50;
 const RECENT_COMMANDS = 5;
@@ -191,7 +191,7 @@ export function noteLine(note: NoteRow, monarchId: string): string {
  * for one of Herald's own lines ("Requested by: …"). `about` is Herald's own words, never a name someone chose.
  */
 export function notesBlock(notes: NoteRow[], about: string, monarchId: string): string {
-  return fence("notes", notes.map((n) => noteLine(n, monarchId)).join("\n"), ` about="${about}"`);
+  return fence("notes", notes.map((n) => noteLine(n, monarchId)).join("\n"), attr("about", about));
 }
 
 /**
