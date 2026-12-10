@@ -13,7 +13,9 @@ const TAG_START = `\\s*\\/?\\s*(?:${TAG_NAMES})\\b`;
  * A tag Herald fences text in, opening or closing, with or without its `>` (an unclosed one would take the next `>` it
  * meets, even one of Herald's own). What follows its name stops at the next `<`, so a tag in it (`<data </data`) is a tag
  * of its own, escaped too, nested any depth. Text inside a fence, or quoted into the context, has them escaped, so it
- * can't pass itself off as Herald's own.
+ * can't pass itself off as Herald's own. A fence tag is exactly that: `<`, then spaces and one `/` if any, then a tag's whole
+ * name in any case; a look-alike (`<//data>`, a name with a zero-width character inside it, a full-width `＜data＞`) isn't one
+ * and isn't escaped.
  */
 const FENCE_TAG = new RegExp(`<(${TAG_START}[^<>]*)(>?)`, "gi");
 
