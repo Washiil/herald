@@ -79,11 +79,21 @@ export function ownerNote(ownerId: string | null): string {
   return ownerId ? ` (courtier ${ownerId}'s)` : "";
 }
 
+/** " (hears task:pet.fed; emits task:pet.died)" for a task that listens for or sends task events, "" for one that does neither. */
+function talkNote({ hears = [], emits = [] }: Pick<TaskSummary, "hears" | "emits">): string {
+  const parts = [...(hears.length ? [`hears ${hears.join(", ")}`] : []), ...(emits.length ? [`emits ${emits.join(", ")}`] : [])];
+  return parts.length ? ` (${parts.join("; ")})` : "";
+}
+
+/** An active task as Claude is shown it: its id, what it does, whose it is, and the task events it hears and sends. */
+export function taskLine(t: TaskSummary): string {
+  return `- ${t.id}: ${t.description}${ownerNote(t.ownerId)}${talkNote(t)}`;
+}
+
 /** Herald's own state: tasks, the court and what generated code has stored. */
 function stateLines(store: Store, activeTasks: TaskSummary[]): string[] {
-  const task = (t: TaskSummary) => `- ${t.id}: ${t.description}${ownerNote(t.ownerId)}`;
   return [
-    activeTasks.length ? `Active tasks:\n${activeTasks.map(task).join("\n")}` : "Active tasks: none",
+    activeTasks.length ? `Active tasks:\n${activeTasks.map(taskLine).join("\n")}` : "Active tasks: none",
     `Court: ${listOr(
       store.courtiers().map((c) => `${c.name} = ${c.user_id}`),
       "empty",

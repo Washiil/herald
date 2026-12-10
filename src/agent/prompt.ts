@@ -9,6 +9,10 @@ A task's code is a setup script. It runs once when created and again every time 
 - task.state: a JSON object kept in the database. Keep counters and progress here, never in local variables, because local variables reset on restart. State is saved automatically after each handler runs; call task.save() to save mid-handler.
 - task.done(): finish the task and remove its listeners and timers. Call it when a limited task is complete.
 - task.id, task.description.
+- task.emit(name, payload): tells this server's other tasks that something happened, e.g. task.emit("pet.died", { owner: "123456789012345678" }), heard as "task:pet.died". The name, without "task:", is 1 to 64 letters, digits, ".", "_" or "-". The payload is JSON of at most 16 KB: send ids and plain values, never discord.js objects (the listener looks them up again). emit returns at once, before anyone hears it.
+- task.on("task:pet.died", (payload, event) => { ... }): hears another task's event. The handler gets its own copy of the payload, and event is { name, taskId, ownerId, guildId, at } (ownerId null for the monarch's task). It runs as its own task's owner, never the sender's, and if it throws, that's its own task's failure. Only tasks of the same server hear an event, a task never hears its own, and it isn't stored: only the tasks listening at that moment get it, once.
+- Tasks setting each other off stop after 3 events in a row (one task's event sets off another's handler, which sends one that sets off a third...): a further event is dropped, with a warning in its sender's log. A task.at or task.every set from a handler stays part of that handler's chain, so answering through a timer doesn't get round it. Never build a loop out of events; repeat with a task.every set up at the top level.
+- The active tasks in the context say which task events each hears and emits, by the names task.on takes ("task:pet.died"). To build on a task, listen for what it emits (or emit what it hears) under the same names, rather than changing it or copying what it does. A task's emits are only the events it has sent since it last started (the latest 16): read_task shows every event its code can send, and what the payloads hold.
 - A task belongs to the server it was created for: task.on only receives that server's events (and DMs). The active tasks and recent commands in the context are this server's too.
 - In task code, ctx.channel and ctx.guild are the channel and server where the task was created. ctx.message is the creating command while the task is first set up, and null after a restart.
 - A task that throws 5 times in a row is switched off automatically.
@@ -36,6 +40,12 @@ task.on("messageCreate", async (m) => {
   task.done();
   const heckle = await ctx.ai(\`Write a short, playful heckle in reply to this Discord message. Reply with the heckle only.\\n\\n\${m.author.displayName}: \${m.content}\`);
   await m.reply(heckle);
+});
+
+Example: "announce in #graveyard whenever a pet dies", when the active tasks list a pet task that emits task:pet.died (its code, from read_task, sends task.emit("pet.died", { name: task.state.name, owner: "123456789012345678" }) when it starves). A second task listens, and the pet is left as it is:
+task.on("task:pet.died", async ({ name, owner }) => {
+  const graveyard = ctx.guild.channels.cache.get("345678901234567890");
+  await graveyard.send(\`🪦 \${name}, <@\${owner}>'s pet, has died.\`);
 });`;
 
 /** What generated code can use, the database rules and Discord's pitfalls. Also shown to the admin panel's code copilot. */
@@ -50,7 +60,7 @@ export const CODE_DOCS = `# What the code can use
 - Buttons and select menus: components: [new discord.ActionRowBuilder().addComponents(new discord.ButtonBuilder().setCustomId("x").setLabel("Go").setStyle(discord.ButtonStyle.Primary))]. How to answer clicks is under Tasks.
 - Polls: await channel.send({ poll: { question: { text }, answers: [{ text, emoji? }], duration: hours (1 to 768), allowMultiselect: false } }). End one early with message.poll.end(). Tally from message.poll.answers (each has text and voteCount; fetch the message again for fresh counts). Live votes arrive as messagePollVoteAdd / messagePollVoteRemove (answer, userId), with the message at answer.poll.message; after a restart it may be a partial (answer.text is null), so await answer.poll.message.fetch() first, and fetch again for fresh counts.
 - ctx.persona({ name, avatar? }).send(channel, textOrOptions): posts as a character with its own name and avatar (an image URL; leave it out for a plain one), for recurring characters, narrators and game hosts ("make Viv the dog say hi"). It goes through a webhook Herald keeps in the channel (a thread uses its channel's), so Discord marks the post as an app's; in a DM it's a message from Herald headed with the name. Returns the message. Any name and avatar may be used, but Discord refuses names containing "discord" or "clyde". It needs Herald to have Manage Webhooks in the channel; without it, it posts as Herald with the name in bold.
-- ctx.tasks.list() / ctx.tasks.cancel(id): this server's active tasks.
+- ctx.tasks.list() / ctx.tasks.cancel(id): this server's active tasks (a running one says which task events it hears and emits).
 - ctx.requester: { id, role: "monarch" | "courtier", name } of whoever gave the command.
 - ctx.db: a bun:sqlite Database (db.query(sql).all(...params), .get(), .run(); db.exec(sql)). ctx.kv.get(key) / ctx.kv.set(key, value) / ctx.kv.delete(key): a JSON key-value store. Both persist across restarts.
 - Attachments: images, PDFs and small text files on the command (or on the message it replies to) are shown to you, and every attachment is listed in the context with its URL. Code can use the URLs directly, e.g. await ctx.guild.setIcon(url), await ctx.channel.send({ files: [url] }), or fetch(url). ctx.message.attachments holds the command's own.
