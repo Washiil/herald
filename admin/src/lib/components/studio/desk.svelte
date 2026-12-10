@@ -55,9 +55,11 @@
 	import { IsMobile } from "#lib/hooks/is-mobile.svelte.ts";
 	import { withMod } from "#lib/keys.ts";
 	import { keys, queries } from "#lib/queries.ts";
+	import { session } from "#lib/session.ts";
 	import { StudioChat } from "#lib/studio/chat.svelte.ts";
 	import { deployButton } from "#lib/studio/deploy.ts";
 	import { Deployer } from "#lib/studio/deployer.svelte.ts";
+	import { ownerNotice } from "#lib/studio/owner.ts";
 	import { TaskFeed } from "#lib/studio/feed.svelte.ts";
 	import { sentWith, versionNumbers } from "#lib/studio/versions.ts";
 	import type { PaneView } from "#lib/studio/views.ts";
@@ -66,7 +68,8 @@
 	/**
 	 * Building one task with Claude: the chat on the left, the code in the middle and the task as it runs on the right.
 	 * `start` is the session as it was opened (null for a new task's, which gets a session once something is typed);
-	 * from then on this keeps it, saving the draft, title and model as they change, and holds its chat with Claude.
+	 * from then on this keeps it, saving the draft, title and model as they change, and holds its chat with Claude. A session
+	 * opened here is its owner's (or one the monarch may see), so its draft is always theirs to edit.
 	 */
 	let { visit, start }: { visit: StudioVisit; start: StudioSessionDetail | null } = $props();
 	const opened = untrack(() => start);
@@ -81,7 +84,12 @@
 	const editing = new CodeEditing(() => (linked ? task.data?.code : undefined), {
 		kept: { draft: opened?.draft ?? "", base: opened?.base ?? null },
 		guardLeave: false,
+		editable: () => true,
 	});
+	/** A courtier's session asks Claude with Herald's own model and effort, whoever is at it: only the monarch's own may choose. */
+	const choosesModel = $derived(session.isMonarch && (opened?.user_id ?? null) === null);
+	/** Whom it acts for, said when that isn't the viewer: someone else's session, or a task of someone else's it's linked to. */
+	const notice = $derived(ownerNotice(session.user?.id, opened?.owner ?? null, t?.owner ?? null));
 	let title = $state(opened?.title ?? "");
 	let model = $state(opened?.model ?? null);
 	let effort = $state<Effort | null>(opened?.effort ?? null);
@@ -149,7 +157,7 @@
 		code: () => editing.draft,
 		load: (code) => (editing.draft = code),
 		named: (suggested) => {
-			if (title.trim()) return; // the monarch's own name stays
+			if (title.trim()) return; // a name typed in stays
 			title = suggested;
 			saver.change({ title });
 		},
@@ -404,7 +412,7 @@
 	</div>
 	<!-- On a phone, a row of its own under the name: the pickers on the left, the button that deploys on the right. -->
 	<div class="flex w-full shrink-0 items-center gap-1.5 sm:ml-auto sm:w-auto">
-		<ModelChoice {model} {effort} onchange={chooseModel} />
+		{#if choosesModel}<ModelChoice {model} {effort} onchange={chooseModel} />{/if}
 		<SessionPicker current={visit.id} ondelete={deleteSession} />
 		<div class="ml-auto flex items-center gap-1.5 sm:ml-0">
 			<DeployButton
@@ -418,6 +426,10 @@
 		</div>
 	</div>
 </div>
+
+{#if notice}
+	<p class="shrink-0 border-b bg-muted/40 px-3 py-1 text-xs text-muted-foreground" role="note">{notice}</p>
+{/if}
 
 {#if narrow.current}
 	<Tabs.Root bind:value={tab} class="min-h-0 flex-1 gap-0">

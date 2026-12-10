@@ -10,10 +10,15 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import UserAvatar from "#lib/components/user-avatar.svelte";
 	import { ago, usd } from "#lib/format.ts";
 	import { queries } from "#lib/queries.ts";
+	import { session } from "#lib/session.ts";
 
-	/** The Studio's sessions, touched last first: open one, start a new task, or delete the one open (`current`, null for none yet). */
+	/**
+	 * The Studio's sessions, touched last first: open one, start a new task, or delete the one open (`current`, null for none
+	 * yet). A courtier has only their own; the monarch has everyone's, each but their own named with whose it is.
+	 */
 	let { current, ondelete }: { current: number | null; ondelete: () => void } = $props();
 	let open = $state(false);
 	let deleting = $state(false);
@@ -24,7 +29,7 @@
 <DropdownMenu.Root bind:open>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} variant="outline" size="sm" class="shrink-0 gap-1 px-2 text-xs" aria-label="Sessions" title="Your Studio sessions">
+			<Button {...props} variant="outline" size="sm" class="shrink-0 gap-1 px-2 text-xs" aria-label="Sessions" title={session.isMonarch ? "The court's Studio sessions" : "Your Studio sessions"}>
 				<RotateCcwClock /><span class="hidden sm:inline">Sessions</span><ChevronDown class="size-3.5 opacity-60" />
 			</Button>
 		{/snippet}
@@ -47,6 +52,12 @@
 						<span class="grid min-w-0 flex-1 gap-0.5">
 							<span class={["truncate", !s.title && "text-muted-foreground italic"]}>{s.title || "Untitled task"}</span>
 							<span class="flex gap-1.5 text-xs text-muted-foreground">
+								{#if s.owner.id !== session.user?.id}
+									<span class="flex min-w-0 items-center gap-1" title="Whose session it is">
+										<UserAvatar user={{ name: s.owner.name ?? s.owner.id, avatar: s.owner.avatar }} class="size-3.5 text-[7px]" />
+										<span class="truncate">{s.owner.name ?? s.owner.id}</span>
+									</span>·
+								{/if}
 								{#if s.task_id}<span class="font-mono">{s.task_id}</span>·{/if}
 								<span>{ago(s.updated_at)}</span>
 								{#if s.messages}·<span>{s.messages} message{s.messages === 1 ? "" : "s"}, {usd(s.cost)}</span>{/if}

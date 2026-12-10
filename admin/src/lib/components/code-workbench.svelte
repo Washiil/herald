@@ -3,7 +3,6 @@
 	import type { Snippet } from "svelte";
 	import { IsMobile } from "#lib/hooks/is-mobile.svelte.ts";
 	import CodeEditor from "#lib/components/code-editor.svelte";
-	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import ProblemsBadge from "#lib/components/problems-badge.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -11,7 +10,10 @@
 	import type { CodeEditing } from "#lib/editing.svelte.ts";
 	import { MOD } from "#lib/keys.ts";
 
-	/** A task's code page: a toolbar, the editor on the left, and tabs on the right (below it on a phone). */
+	/**
+	 * A task's code page: a toolbar (for whoever may change it), the editor on the left, and tabs on the right (below it on a
+	 * phone).
+	 */
 	let { editing, onsave, toolbar, side }: { editing: CodeEditing; onsave: () => void; toolbar: Snippet; side: Snippet } = $props();
 	const mobile = new IsMobile();
 	/** The editor fits its code: at least 20rem, at most what the screen leaves. */
@@ -19,7 +21,7 @@
 </script>
 
 <div class="grid gap-3">
-	<MonarchOnly>
+	{#if !editing.readOnly}
 		<div class="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2">
 			{@render toolbar()}
 			<Button variant="ghost" disabled={!editing.dirty} onclick={() => editing.revert()} title="Throw away your changes"><Undo2 /> Revert</Button>
@@ -32,7 +34,7 @@
 				{/if}
 			</span>
 		</div>
-	</MonarchOnly>
+	{/if}
 
 	{#if editing.theirs !== null}
 		<Alert>

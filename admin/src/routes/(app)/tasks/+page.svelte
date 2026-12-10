@@ -6,7 +6,6 @@
 	import LoadError from "#lib/components/load-error.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
 	import LiveTaskCard from "#lib/components/live-task-card.svelte";
-	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import SectionHeading from "#lib/components/section-heading.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
@@ -36,7 +35,7 @@
 
 <PageHeader>
 	{#snippet actions()}
-		<MonarchOnly><Button href="/studio" title="Write a task with Claude in the Studio"><Plus /> New task</Button></MonarchOnly>
+		<Button href="/studio" title="Write a task with Claude in the Studio"><Plus /> New task</Button>
 	{/snippet}
 </PageHeader>
 

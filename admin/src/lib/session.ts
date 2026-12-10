@@ -4,7 +4,7 @@ import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { api } from "./api.ts";
 import { live } from "./live.svelte.ts";
-import { isMonarch } from "./people.ts";
+import { isMonarch, mayChange } from "./people.ts";
 
 /** Who the panel is signed in as: what GET /api/session said when the signed-in pages loaded. */
 export const session = {
@@ -13,11 +13,18 @@ export const session = {
 		return page.data.user ?? null;
 	},
 	/**
-	 * Whether they may change things. Only the monarch may (Herald refuses a courtier's changes too), so what changes
-	 * something sits behind this: see MonarchOnly. False when it isn't known, which is the safe thing to show.
+	 * Whether they're the monarch, who may change anything: what only the monarch may change (the court, blocked channels,
+	 * settings) sits behind this, see MonarchOnly. False when it isn't known, which is the safe thing to show.
 	 */
 	get isMonarch(): boolean {
 		return isMonarch(this.user);
+	},
+	/**
+	 * Whether they may change a task (the monarch any, a courtier their own; Herald refuses anything else): what changes one
+	 * sits behind this, see CanChange.
+	 */
+	mayChange(task: { owner_id: string | null }): boolean {
+		return mayChange(this.user, task);
 	},
 };
 

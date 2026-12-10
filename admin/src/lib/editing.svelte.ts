@@ -22,6 +22,11 @@ export interface EditingOptions {
 	kept?: { draft: string; base: string | null };
 	/** Ask before leaving with unsaved changes (the default). Off where the draft keeps itself. */
 	guardLeave?: boolean;
+	/**
+	 * Whether the signed-in person may change this code (for a task's, session.mayChange: its owner or the monarch); left
+	 * out, only the monarch. Otherwise it's shown to read, and nothing checks it as it's typed.
+	 */
+	editable?: () => boolean;
 }
 
 export class CodeEditing {
@@ -32,14 +37,17 @@ export class CodeEditing {
 	theirs = $state<string | null>(null);
 	problems = $state<CodeProblem[]>([]);
 	readonly dirty = $derived(this.base !== null && this.draft !== this.base);
-	/** Only the monarch may change code (Herald refuses a courtier's saves), so a courtier is shown it to read. */
-	readonly readOnly = $derived(!session.isMonarch);
+	/** Whether the signed-in person may change it (see EditingOptions.editable). */
+	private readonly editable: () => boolean = () => session.isMonarch;
+	/** Whether it's shown to read only: to whoever may not change it (Herald would refuse their saves). */
+	readonly readOnly = $derived(!this.editable());
 
 	/** Whether the draft is kept elsewhere (see EditingOptions.kept). */
 	private readonly kept: boolean;
 
-	constructor(server: () => string | undefined, { kept, guardLeave = true }: EditingOptions = {}) {
+	constructor(server: () => string | undefined, { kept, guardLeave = true, editable }: EditingOptions = {}) {
 		this.kept = kept !== undefined;
+		if (editable) this.editable = editable;
 		if (kept) {
 			this.draft = kept.draft;
 			this.base = kept.base;

@@ -3,12 +3,12 @@
 	import Square from "@lucide/svelte/icons/square";
 	import type { TaskEditResponse, TaskSummary } from "$api";
 	import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
-	import MonarchOnly from "#lib/components/monarch-only.svelte";
+	import CanChange from "#lib/components/can-change.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
 
-	/** Restart and cancel for an active task: icons in a table row, or `labelled` buttons on the task's page. */
+	/** Restart and cancel for an active task, for whoever may change it: icons in a table row, or `labelled` buttons on the task's page. */
 	let { task, labelled = false }: { task: TaskSummary; labelled?: boolean } = $props();
 	let cancelling = $state(false);
 
@@ -24,7 +24,7 @@
 	});
 </script>
 
-<MonarchOnly>
+<CanChange {task}>
 	{#if task.status === "active"}
 		<span class="flex gap-1">
 			<Button
@@ -57,4 +57,4 @@
 			onconfirm={() => cancel.mutate(undefined)}
 		/>
 	{/if}
-</MonarchOnly>
+</CanChange>

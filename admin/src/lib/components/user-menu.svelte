@@ -10,6 +10,7 @@
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
 	import UserAvatar from "#lib/components/user-avatar.svelte";
+	import { COURTIER_POWERS } from "#lib/people.ts";
 	import { logout, session } from "#lib/session.ts";
 	import { THEMES, type Theme } from "#lib/themes.ts";
 
@@ -18,6 +19,9 @@
 	const sidebar = Sidebar.useSidebar();
 
 	const user = $derived(session.user ?? { name: "Signed in", avatar: null, role: null });
+	/** Under their name: their role, and for a courtier what it lets them change. */
+	const ROLE_LINES = { monarch: "Monarch", courtier: "Courtier · your own tasks" } as const;
+	const roleLine = $derived(user.role ? ROLE_LINES[user.role] : "");
 </script>
 
 <Sidebar.Menu>
@@ -29,7 +33,7 @@
 						<UserAvatar {user} class="size-6" />
 						<span class="grid min-w-0 flex-1 text-left leading-tight">
 							<span class="truncate font-medium">{user.name}</span>
-							<span class="truncate text-[11px] text-faint capitalize">{user.role ?? "Read-only"}</span>
+							<span class="truncate text-[11px] text-faint" title={user.role === "courtier" ? COURTIER_POWERS : undefined}>{roleLine}</span>
 						</span>
 						<ChevronsUpDown class="ml-auto size-3.5! text-faint" />
 					</Sidebar.MenuButton>

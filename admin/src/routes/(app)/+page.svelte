@@ -8,7 +8,6 @@
 	import DecreeRow from "#lib/components/decree-row.svelte";
 	import EmptyState from "#lib/components/empty-state.svelte";
 	import LiveTaskCard from "#lib/components/live-task-card.svelte";
-	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import Panel from "#lib/components/panel.svelte";
 	import SectionHeading from "#lib/components/section-heading.svelte";
@@ -28,9 +27,9 @@
 
 	const overview = createQuery(() => queries.overview());
 	const o = $derived(overview.data);
-	/** The monarch's latest Studio session, for "Open Studio" to pick up. */
-	const sessions = createQuery(() => ({ ...queries.studioSessions(), enabled: session.isMonarch }));
-	const latest = $derived(sessions.data?.[0]);
+	/** Their own latest Studio session, for "Open Studio" to pick up (the monarch is sent everyone's). */
+	const sessions = createQuery(() => queries.studioSessions());
+	const latest = $derived(sessions.data?.find((s) => s.owner.id === session.user?.id));
 
 	const CHART = lastDays(30);
 	const TODAY = CHART.at(-1)!;
@@ -75,10 +74,8 @@
 		{/if}
 	{/snippet}
 	{#snippet actions()}
-		<MonarchOnly>
-			<Button variant="outline" href={latest ? `/studio/${latest.id}` : "/studio"} title={latest ? `Pick up "${latest.title || "Untitled task"}"` : "Build a task with Claude"}>Open Studio</Button>
-			<Button href="/studio" title="Write a task with Claude in the Studio"><Plus /> New task</Button>
-		</MonarchOnly>
+		<Button variant="outline" href={latest ? `/studio/${latest.id}` : "/studio"} title={latest ? `Pick up "${latest.title || "Untitled task"}"` : "Build a task with Claude"}>Open Studio</Button>
+		<Button href="/studio" title="Write a task with Claude in the Studio"><Plus /> New task</Button>
 	{/snippet}
 </PageHeader>
 
@@ -135,7 +132,7 @@
 		{:else}
 			<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-5 text-muted-foreground">
 				No task is running. A decree that keeps going (a listener or a timer) shows up here.
-				<MonarchOnly><Button variant="outline" size="sm" href="/studio"><Plus /> New task</Button></MonarchOnly>
+				<Button variant="outline" size="sm" href="/studio"><Plus /> New task</Button>
 			</div>
 		{/if}
 	</section>

@@ -7,9 +7,8 @@
 	import UserMenu from "#lib/components/user-menu.svelte";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
 	import { MOD } from "#lib/keys.ts";
-	import { groupsFor, pageOf } from "#lib/nav.ts";
+	import { PAGE_GROUPS, pageOf } from "#lib/nav.ts";
 	import { queries } from "#lib/queries.ts";
-	import { session } from "#lib/session.ts";
 	import { TONE_TEXT } from "#lib/tones.ts";
 
 	/** The panel's sidebar: Herald and whether it's online, search, every page by section, and who's signed in. */
@@ -55,7 +54,7 @@
 		</Sidebar.Menu>
 	</Sidebar.Header>
 	<Sidebar.Content class="gap-0">
-		{#each groupsFor(session.isMonarch) as { group, pages } (group)}
+		{#each PAGE_GROUPS as { group, pages } (group)}
 			<Sidebar.Group class="py-1">
 				<Sidebar.GroupLabel class="h-7 text-[11px] font-normal text-faint">{group}</Sidebar.GroupLabel>
 				<Sidebar.GroupContent>

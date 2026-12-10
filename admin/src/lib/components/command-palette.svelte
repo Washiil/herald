@@ -10,14 +10,14 @@
 	import { goto } from "$app/navigation";
 	import * as Command from "#lib/components/ui/command/index.js";
 	import UserAvatar from "#lib/components/user-avatar.svelte";
-	import { groupsFor } from "#lib/nav.ts";
+	import { PAGE_GROUPS } from "#lib/nav.ts";
 	import { queries } from "#lib/queries.ts";
-	import { logout, session } from "#lib/session.ts";
+	import { logout } from "#lib/session.ts";
 	import { SECTIONS } from "#lib/settings.ts";
 
 	/**
 	 * ⌘K (or the sidebar's search button): every page by section, Settings' sections, people, active tasks, and a few
-	 * actions (making a task, for the monarch).
+	 * actions (making a task).
 	 */
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 	const client = useQueryClient();
@@ -53,7 +53,7 @@
 <svelte:document {onkeydown} />
 
 {#snippet pagesList()}
-		{#each groupsFor(session.isMonarch) as { group, pages } (group)}
+		{#each PAGE_GROUPS as { group, pages } (group)}
 			<Command.Group heading={group}>
 				{#each pages as item (item.href)}
 					<Command.Item value={`${item.title} ${item.description}`} onSelect={run(() => goto(item.href))}>
@@ -109,9 +109,7 @@
 		</Command.Group>
 		<Command.Separator />
 		<Command.Group heading="Actions">
-			{#if session.isMonarch}
-				<Command.Item value="new task studio" onSelect={run(() => goto("/studio"))}><CodeXml /><span>New task</span></Command.Item>
-			{/if}
+			<Command.Item value="new task studio" onSelect={run(() => goto("/studio"))}><CodeXml /><span>New task</span></Command.Item>
 			<Command.Item value="toggle theme dark light" onSelect={run(toggleMode)}>
 				{#if mode.current === "dark"}<Sun />{:else}<Moon />{/if}
 				<span>Switch to {mode.current === "dark" ? "light" : "dark"} mode</span>

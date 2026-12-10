@@ -9,7 +9,6 @@
 	import CodeWorkbench from "#lib/components/code-workbench.svelte";
 	import CopilotPanel from "#lib/components/copilot-panel.svelte";
 	import EntityLink from "#lib/components/entity-link.svelte";
-	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import CodeXml from "@lucide/svelte/icons/code-xml";
 	import Save from "@lucide/svelte/icons/save";
 	import PageHeader from "#lib/components/page-header.svelte";
@@ -25,6 +24,7 @@
 	import * as Tabs from "#lib/components/ui/tabs/index.js";
 	import { CodeEditing } from "#lib/editing.svelte.ts";
 	import { queries } from "#lib/queries.ts";
+	import { session } from "#lib/session.ts";
 	import { sameJson, stateChanges } from "#lib/state.ts";
 
 	/** Built afresh for each task (the page keys it), so nothing carries over from one to the next. */
@@ -33,7 +33,8 @@
 	const t = $derived(task.data);
 	const doing = $derived(t ? taskState(t) : "running");
 	nameDetail(() => (t ? `Task ${t.id}` : null));
-	const editing = new CodeEditing(() => task.data?.code);
+	// Its owner's or the monarch's to change; to anyone else in the court, to read (and to ask Claude about).
+	const editing = new CodeEditing(() => task.data?.code, { editable: () => !!task.data && session.mayChange(task.data) });
 
 	let tab = $state("details");
 	let instruction = $state("");
@@ -154,20 +155,18 @@
 				<Tabs.List>
 					<Tabs.Trigger value="details">Details</Tabs.Trigger>
 					<Tabs.Trigger value="state">State</Tabs.Trigger>
-					<MonarchOnly>
-						<Tabs.Trigger value="copilot">Copilot</Tabs.Trigger>
-						<Tabs.Trigger value="triage">Triage</Tabs.Trigger>
-					</MonarchOnly>
+					<Tabs.Trigger value="copilot">Copilot</Tabs.Trigger>
+					<Tabs.Trigger value="triage">Triage</Tabs.Trigger>
 				</Tabs.List>
 				<Tabs.Content value="details" class="pt-3">
 					<TaskDetails task={t} />
 				</Tabs.Content>
 				<Tabs.Content value="state" class="grid gap-2 pt-3">
-					<MonarchOnly>
+					{#if !editing.readOnly}
 						<p class="text-xs text-muted-foreground">
 							Saving sets the keys you changed and reruns the setup; the task's other keys keep their values. Keys can't be removed from here.
 						</p>
-					</MonarchOnly>
+					{/if}
 					{#if stateMoved}
 						<Alert>
 							<AlertDescription class="flex flex-wrap items-center gap-2">
@@ -178,18 +177,17 @@
 					{/if}
 					<CodeEditor bind:value={stateDraft} language="json" readonly={editing.readOnly} height="20rem" label="task.state as JSON" />
 					{#if stateError}<p class="text-sm text-destructive" role="alert">{stateError}</p>{/if}
-					<MonarchOnly>
+					{#if !editing.readOnly}
 						<Button class="justify-self-start" disabled={save.isPending || t.status !== "active"} onclick={saveState}>Save state</Button>
-					</MonarchOnly>
+					{/if}
 				</Tabs.Content>
-				<MonarchOnly>
-					<Tabs.Content value="copilot" class="pt-3">
-						<CopilotPanel taskId={t.id} code={editing.draft} bind:instruction onuse={(code) => (editing.draft = code)} />
-					</Tabs.Content>
-					<Tabs.Content value="triage" class="pt-3">
-						<TriagePanel subject={{ taskId: t.id }} oninstruction={handToCopilot} />
-					</Tabs.Content>
-				</MonarchOnly>
+				<!-- Claude explains anyone's task, and diagnoses anyone's failure; it proposes changes only to whoever may make them. -->
+				<Tabs.Content value="copilot" class="pt-3">
+					<CopilotPanel taskId={t.id} code={editing.draft} bind:instruction propose={!editing.readOnly} onuse={(code) => (editing.draft = code)} />
+				</Tabs.Content>
+				<Tabs.Content value="triage" class="pt-3">
+					<TriagePanel subject={{ taskId: t.id }} oninstruction={editing.readOnly ? undefined : handToCopilot} />
+				</Tabs.Content>
 			</Tabs.Root>
 		{/snippet}
 	</CodeWorkbench>

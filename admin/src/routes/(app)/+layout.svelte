@@ -6,7 +6,6 @@
 	import AppSidebar from "#lib/components/app-sidebar.svelte";
 	import CommandPalette from "#lib/components/command-palette.svelte";
 	import OnlineStatus from "#lib/components/online-status.svelte";
-	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
@@ -14,6 +13,7 @@
 	import { crumb } from "#lib/crumb.svelte.ts";
 	import { live } from "#lib/live.svelte.ts";
 	import { LAYOUTS, pageOf } from "#lib/nav.ts";
+	import { COURTIER_POWERS } from "#lib/people.ts";
 	import { session } from "#lib/session.ts";
 	import type { LayoutProps } from "./$types";
 
@@ -22,9 +22,7 @@
 	const current = $derived(pageOf(page.url.pathname));
 	/** On a page under a section (/decrees/197), the section links back and the page's own name follows. */
 	const detail = $derived(current && page.url.pathname !== current.href ? (crumb.label ?? decodeURIComponent(page.url.pathname.split("/").at(-1)!)) : null);
-	/** A courtier on a page only the monarch may use is told so, in an ordinary page. */
-	const refused = $derived(!!current?.monarchOnly && !session.isMonarch);
-	const frame = $derived(LAYOUTS[(!refused && current?.layout) || "page"]);
+	const frame = $derived(LAYOUTS[current?.layout ?? "page"]);
 	let searching = $state(false);
 
 	$effect(() => {
@@ -54,9 +52,7 @@
 				{/if}
 			</nav>
 			{#if session.user && !session.isMonarch}
-				<Badge variant="outline" title="You're signed in as a courtier: you can see everything here, but only the monarch can change anything.">
-					Read-only
-				</Badge>
+				<Badge variant="outline" title={`You're signed in as a courtier. ${COURTIER_POWERS}`}>Your own tasks</Badge>
 			{/if}
 			<!-- The sidebar has Herald's status and search; on a phone, where it's tucked away, they're here too. -->
 			<div class="ml-auto md:hidden"><OnlineStatus /></div>
@@ -65,11 +61,7 @@
 			</Button>
 		</header>
 		<div class={frame}>
-			{#if refused && current}
-				<Alert class="max-w-xl"><AlertDescription>Only the monarch can use {current.title}.</AlertDescription></Alert>
-			{:else}
-				{@render children()}
-			{/if}
+			{@render children()}
 		</div>
 	</Sidebar.Inset>
 </Sidebar.Provider>

@@ -36,8 +36,6 @@ export interface Page {
 	group: Group;
 	/** How it sits under the top bar: `page` when left out. */
 	layout?: Layout;
-	/** Only the monarch may use it, as it makes requests Herald refuses a courtier: their panel leaves it out, and says so if they open it. */
-	monarchOnly?: true;
 	/**
 	 * A count beside it in the sidebar, from the overview, only for something the monarch can act on (tasks failing, say).
 	 * Counts of what nobody can bring down (decrees that failed) stay on the overview instead.
@@ -72,9 +70,8 @@ export const PAGES: Page[] = [
 		icon: CodeXml,
 		group: "Automation",
 		layout: "workspace",
-		monarchOnly: true,
 	},
-	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: MessageCircleQuestionMark, group: "Tools", layout: "workspace", monarchOnly: true },
+	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: MessageCircleQuestionMark, group: "Tools", layout: "workspace" },
 	{
 		href: "/settings",
 		title: "Settings",
@@ -85,14 +82,14 @@ export const PAGES: Page[] = [
 	},
 ];
 
-/** The pages someone may use: every one for the monarch, those that change nothing for a courtier. */
-export const pagesFor = (monarch: boolean): Page[] => PAGES.filter((p) => monarch || !p.monarchOnly);
-
-/** The pages someone may use, by sidebar section (sections left empty are left out). */
-export function groupsFor(monarch: boolean): { group: Group; pages: Page[] }[] {
-	const pages = pagesFor(monarch);
-	return GROUPS.map((group) => ({ group, pages: pages.filter((p) => p.group === group) })).filter((g) => g.pages.length);
-}
+/**
+ * The pages by sidebar section (sections left empty are left out). Every page is the whole court's: what only the monarch may
+ * do on one sits behind MonarchOnly, and what changes a task behind CanChange.
+ */
+export const PAGE_GROUPS: { group: Group; pages: Page[] }[] = GROUPS.map((group) => ({
+	group,
+	pages: PAGES.filter((p) => p.group === group),
+})).filter((g) => g.pages.length);
 
 /** The page `pathname` is on (its own or a parent's, like /tasks for /tasks/t1abc). */
 export function pageOf(pathname: string): Page | undefined {

@@ -12,14 +12,16 @@
 
 	/**
 	 * Claude proposes a change to the task's code in the editor (saved or not), or explains it. A proposal is only
-	 * ever copied into the editor ("Use this"); saving it is the reader's call.
+	 * ever copied into the editor ("Use this"); saving it is the reader's call. Only whoever may change the task is
+	 * offered proposals (`propose`); anyone else may have it explained.
 	 */
 	let {
 		taskId,
 		code,
 		instruction = $bindable(""),
+		propose = true,
 		onuse,
-	}: { taskId: string; code: string; instruction?: string; onuse: (code: string) => void } = $props();
+	}: { taskId: string; code: string; instruction?: string; propose?: boolean; onuse: (code: string) => void } = $props();
 
 	const request = new AiRequest<CopilotRequest, CopilotChange | CopilotExplanation>("/api/ai/code");
 	$effect(() => () => request.cancel()); // leaving stops the request, and Herald stops Claude
@@ -36,12 +38,17 @@
 
 <div class="grid gap-3">
 	<div class="grid gap-2">
-		<Label for="copilot-instruction">What should change?</Label>
-		<Textarea id="copilot-instruction" rows={3} placeholder="e.g. also ring for Colden, and stop after 5 more" bind:value={instruction} />
+		<Label for="copilot-instruction">{propose ? "What should change?" : "Anything in particular to explain?"}</Label>
+		<Textarea
+			id="copilot-instruction"
+			rows={3}
+			placeholder={propose ? "e.g. also ring for Colden, and stop after 5 more" : "e.g. what makes it post, and where"}
+			bind:value={instruction}
+		/>
 	</div>
 	<div class="flex gap-2">
-		<Button disabled={request.pending || !instruction.trim()} onclick={() => ask("change")}>Propose a change</Button>
-		<Button variant="outline" disabled={request.pending} onclick={() => ask("explain")}>Explain the code</Button>
+		{#if propose}<Button disabled={request.pending || !instruction.trim()} onclick={() => ask("change")}>Propose a change</Button>{/if}
+		<Button variant={propose ? "outline" : "default"} disabled={request.pending} onclick={() => ask("explain")}>Explain the code</Button>
 	</div>
 	<AiPending {request} what="Claude is reading the code" />
 	<AiError error={request.error} />
