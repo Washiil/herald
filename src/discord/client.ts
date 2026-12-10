@@ -1,4 +1,5 @@
 import { Client, Events, GatewayCloseCodes, GatewayIntentBits, Partials, PresenceUpdateStatus } from "discord.js";
+import { listenAsHerald } from "../court/listener-guard.ts";
 import { log } from "../util/log.ts";
 
 /**
@@ -52,7 +53,7 @@ export function createClient(): Client {
  * (code 4014) when a privileged intent is requested but not switched on, and discord.js just stops.
  */
 export function explainDisallowedIntents(client: Client): void {
-  client.on(Events.ShardDisconnect, (event) => {
+  listenAsHerald(client, Events.ShardDisconnect, (event: { code: number }) => {
     if (event.code !== GatewayCloseCodes.DisallowedIntents) return;
     log.error(
       `Discord refused Herald's intents. In the developer portal, under Bot → Privileged Gateway Intents, ` +

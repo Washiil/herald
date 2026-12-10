@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { Events } from "discord.js";
+import { Events, type Message } from "discord.js";
 import { startAdmin } from "./admin/server.ts";
 import { readMonarchPrompt, systemPrompt } from "./agent/index.ts";
 import { Claude } from "./ai/index.ts";
@@ -10,7 +10,7 @@ import { installHooks } from "./bot/hooks.ts";
 import { onMessage } from "./bot/router.ts";
 import { exitOnSignals, type Stopper, shutdown } from "./bot/shutdown.ts";
 import { ConfigError, loadConfig, ROOT } from "./config/index.ts";
-import { connect } from "./court/index.ts";
+import { connect, listenAsHerald } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
 import { createClient, explainDisallowedIntents } from "./discord/client.ts";
 import { errorMessage } from "./util/errors.ts";
@@ -54,16 +54,17 @@ const herald = new Herald({
 // The moderation log, post origins and guards on discord.js (in the order that keeps a refused request out of the logs).
 installHooks(herald);
 
-// Each of these takes only what Discord itself sends, never an event running code fired (fromDiscord).
-client.on(Events.MessageCreate, (message) => onMessage(herald, message));
-client.on(Events.MessageCreate, (message) => recordOutboundDm(herald, message));
+// Each of these takes only what Discord itself sends, never an event running code fired (fromDiscord). Herald's own
+// listeners are kept: code removing the client's listeners leaves them (listenAsHerald).
+listenAsHerald(client, Events.MessageCreate, (message: Message) => onMessage(herald, message));
+listenAsHerald(client, Events.MessageCreate, (message: Message) => recordOutboundDm(herald, message));
 onFirstReady(client, (c) => onReady(herald, c, { safeMode: config.safeMode }));
 
 // Generated code can leave stray promises or throw from callbacks; log it instead of dying.
-process.on("unhandledRejection", (reason) => logUncaught("Unhandled rejection", reason));
-process.on("uncaughtException", (err) => logUncaught("Uncaught exception", err));
+listenAsHerald(process, "unhandledRejection", (reason: unknown) => logUncaught("Unhandled rejection", reason));
+listenAsHerald(process, "uncaughtException", (err: unknown) => logUncaught("Uncaught exception", err));
 // Code can emit "error" on the client itself, so its argument is described as one nothing caught is.
-client.on(Events.Error, (err) => logUncaught("Discord client error", err));
+listenAsHerald(client, Events.Error, (err: unknown) => logUncaught("Discord client error", err));
 explainDisallowedIntents(client);
 // Run first at shutdown, before tasks pause and the database closes.
 const stoppers: Stopper[] = [keepInboxPruned(store, config.admin.inboxRetentionDays)];

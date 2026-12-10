@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { inWork } from "../runtime/tasks/chain.ts";
+import { inWork, outsideWork } from "../runtime/tasks/chain.ts";
 import { bound, installContextGuard } from "./context-guard.ts";
 
 type Listener = ((...args: unknown[]) => unknown) & { listener?: Listener };
@@ -16,6 +16,42 @@ const REGISTER = ["on", "addListener", "prependListener"] as const;
  */
 export const EVERY_REGISTER = ["on", "addListener", "once", "prependListener", "prependOnceListener"] as const;
 const REMOVE = ["off", "removeListener"] as const;
+
+/**
+ * Herald's own listeners (its router, its logs, every task's): kept when code removes all of an emitter's listeners, and
+ * never removed by code that got hold of one (client.listeners hands them out). Only releaseListener removes one. Weak, so
+ * a listener let go is forgotten.
+ */
+const KEPT = new WeakSet<object>();
+
+export class KeptListenerError extends Error {
+  constructor(event: string | symbol) {
+    super(`That ${String(event)} listener is Herald's own: code may not remove it.`);
+    this.name = "KeptListenerError";
+  }
+}
+
+/** Something to listen on: an emitter, as far as Herald's own listeners need. */
+interface Listenable {
+  on(event: string | symbol, listener: (...args: any[]) => unknown): unknown;
+  off(event: string | symbol, listener: (...args: any[]) => unknown): unknown;
+}
+
+/**
+ * Registers Herald's own listener: outside anyone's work (so the guard leaves it as it is, and it takes its context from
+ * whatever fires it), and kept (see KEPT) until releaseListener removes it.
+ */
+export function listenAsHerald<F extends (...args: any[]) => unknown>(emitter: Listenable, event: string | symbol, listener: F): F {
+  KEPT.add(listener);
+  outsideWork(() => emitter.on(event, listener));
+  return listener;
+}
+
+/** Removes Herald's own listener, registered with listenAsHerald. */
+export function releaseListener(emitter: Listenable, event: string | symbol, listener: (...args: any[]) => unknown): void {
+  KEPT.delete(listener);
+  emitter.off(event, listener);
+}
 
 /** The prototype of `emitter` that holds its `on`: what a listener guard patches for an emitter of its own kind. */
 export function emitterPrototype(emitter: object): object {
@@ -59,13 +95,33 @@ export function installListenerGuard(proto: object = EventEmitter.prototype, reg
     const original = target[name];
     if (typeof original !== "function") continue;
     target[name] = function (this: EventEmitter, event: string | symbol, listener: Listener) {
+      if (KEPT.has(listener)) throw new KeptListenerError(event);
       // A wrapper, or a once-wrapper of the emitter's own around one: whichever holds the original.
       const candidates = this.rawListeners(event).flatMap((l) => [l, (l as Listener).listener]);
       const wrapper = candidates.find((l) => (l as Partial<Wrapper> | undefined)?.[WRAPPED] === listener);
       return original.call(this, event, wrapper ?? listener);
     };
   }
+  keepOnRemoveAll(target);
   Object.defineProperty(target, "__heraldListenersGuarded", { value: true });
+}
+
+/**
+ * Patches `removeAllListeners` of `proto` so it removes every listener but Herald's own (KEPT): code "cleaning up" with
+ * client.removeAllListeners("messageCreate"), or with no event at all, removes its own and leaves Herald's router, logs and
+ * tasks hearing. An emitter with none of Herald's is left to the original.
+ */
+function keepOnRemoveAll(proto: Record<string, (...args: any[]) => unknown>): void {
+  const original = proto.removeAllListeners;
+  if (!Object.hasOwn(proto, "removeAllListeners") || typeof original !== "function") return; // (an inherited one is patched where it's own)
+  proto.removeAllListeners = function (this: EventEmitter, ...args: [event?: string | symbol]) {
+    if (typeof this.eventNames !== "function") return original.apply(this, args);
+    const events = args.length ? [args[0]!] : this.eventNames();
+    const kept = events.some((event) => this.rawListeners(event).some((l) => KEPT.has(l)));
+    if (!kept) return original.apply(this, args);
+    for (const event of events) for (const l of this.rawListeners(event)) if (!KEPT.has(l)) this.removeListener(event, l as Listener);
+    return this;
+  };
 }
 
 /**

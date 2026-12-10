@@ -1,4 +1,4 @@
-import { disconnect } from "../court/index.ts";
+import { disconnect, listenAsHerald } from "../court/index.ts";
 import { log } from "../util/log.ts";
 import type { Herald } from "./herald.ts";
 
@@ -60,5 +60,5 @@ export function exitOnSignals(herald: Herald, stoppers: Stopper[] = []): void {
       process.exit(1);
     }
   };
-  for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, (s) => void onSignal(s));
+  for (const signal of ["SIGINT", "SIGTERM"] as const) listenAsHerald(process, signal, (s: NodeJS.Signals) => void onSignal(s));
 }

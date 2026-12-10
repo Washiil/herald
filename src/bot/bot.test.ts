@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { Client, Collection, Events, REST, Routes } from "discord.js";
 import { type FakeReply, fakeClaude, toolUse } from "../ai/fake-claude.ts";
-import { acting, ConnectionGuardedError, disconnect } from "../court/index.ts";
+import { acting, ConnectionGuardedError, disconnect, listenAsHerald } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { bus } from "../util/events.ts";
 import { workScope } from "../util/log.ts";
@@ -518,4 +518,39 @@ test("Herald's hooks hold its connection to Discord: no code may log it out or i
   await expect(client.destroy()).rejects.toBeInstanceOf(ConnectionGuardedError);
   await expect(client.login("token")).rejects.toBeInstanceOf(ConnectionGuardedError);
   await disconnect(client);
+});
+
+test("code can't take Herald off Discord by plain calls: removing the client's listeners leaves Herald's router and tasks hearing", async () => {
+  const { store, client, herald } = setup(() => reported("done", "Obeyed."));
+  class OwnRest extends REST {}
+  client.rest = new OwnRest();
+  installHooks(herald);
+  store.addCourtier("c1", "Colden");
+  listenAsHerald(client, "messageCreate", (m: any) => onMessage(herald, m)); // as index.ts does
+  const out: string[] = [];
+  const ctx = { client, out };
+  await herald.tasks.create({
+    description: "hears",
+    code: `task.on("messageCreate", (m) => ctx.out.push("task heard " + m.content));`,
+    commandId: null,
+    ctx: ctx as any,
+    guildId: "g1",
+  });
+  const cleanup = `task.on("guildMemberAdd", () => {
+    ctx.client.on("messageCreate", () => ctx.out.push("code's listener"));
+    ctx.client.removeAllListeners("messageCreate");
+    ctx.client.removeAllListeners();
+    try { ctx.client.off("messageCreate", ctx.client.listeners("messageCreate")[0]); } catch (e) { ctx.out.push(e.name); }
+  });`;
+  await herald.tasks.create({ description: "cleans up", code: cleanup, commandId: null, ctx: ctx as any, ownerId: "c1", guildId: "g1" });
+  client.emit("guildMemberAdd", { guildId: "g1", id: "x" });
+  expect(out).toEqual(["KeptListenerError"]);
+  // Discord's own message still reaches Herald's router and the task, and nothing of the code's is left.
+  out.length = 0;
+  const real = fakeMessage(`<@${BOT}> wave`);
+  client.emit("messageCreate", real.message);
+  await new Promise((r) => setTimeout(r, 50));
+  expect(out).toEqual([`task heard <@${BOT}> wave`]);
+  expect(store.recentCommands(10).map((c) => c.text)).toEqual(["wave"]);
+  herald.tasks.pauseAll();
 });

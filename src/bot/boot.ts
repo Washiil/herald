@@ -1,4 +1,5 @@
 import { type Client, Events } from "discord.js";
+import { listenAsHerald, releaseListener } from "../court/index.ts";
 import type { Store } from "../db/index.ts";
 import { fromDiscord } from "../runtime/tasks/index.ts";
 import { errorMessage } from "../util/errors.ts";
@@ -37,10 +38,10 @@ export async function onReady(herald: Herald, client: Client<true>, { safeMode }
 export function onFirstReady(client: Client, fn: (ready: Client<true>) => unknown): void {
   const listener = (ready: Client<true>) => {
     if (!fromDiscord()) return;
-    client.off(Events.ClientReady, listener);
+    releaseListener(client, Events.ClientReady, listener);
     void fn(ready);
   };
-  client.on(Events.ClientReady, listener);
+  listenAsHerald(client, Events.ClientReady, listener);
 }
 
 /**

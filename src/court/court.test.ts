@@ -18,8 +18,11 @@ import {
   installChannelBlockGuard,
   installListenerGuard,
   installRestGuard,
+  KeptListenerError,
+  listenAsHerald,
   type Requester,
   RouteRefusedError,
+  releaseListener,
   routeAsWritten,
   taskPermission,
 } from "./index.ts";
@@ -653,4 +656,36 @@ test("discord.js's own webhook posts carry the thread in the query, and the guar
   await expect(acting.run(COURTIER, () => webhook("88").send({ content: "x" }))).rejects.toBeInstanceOf(CourtierForbiddenError);
   expect(await acting.run(COURTIER, () => webhook("77").send({ content: "x" }))).toMatchObject({ id: "m1" });
   await disconnect(client);
+});
+
+test("Herald's own listeners are kept: removing all of an emitter's leaves them, removing one by reference throws, and only Herald releases them", () => {
+  const e = new EventEmitter();
+  const calls: string[] = [];
+  const router = listenAsHerald(e, "x", () => calls.push("router"));
+  const other = listenAsHerald(e, "y", () => calls.push("other"));
+  acting.run(COURTIER, () => {
+    e.on("x", () => calls.push("code's"));
+    e.once("x", () => calls.push("code's once"));
+    e.on("z", () => calls.push("code's z"));
+  });
+  e.removeAllListeners("x");
+  e.emit("x");
+  expect(calls).toEqual(["router"]);
+  acting.run(COURTIER, () => e.on("x", () => calls.push("code's again")));
+  e.removeAllListeners(); // every event
+  calls.length = 0;
+  for (const event of ["x", "y", "z"]) e.emit(event);
+  expect(calls).toEqual(["router", "other"]);
+  expect(() => e.off("x", e.listeners("x")[0] as () => void)).toThrow(KeptListenerError);
+  expect(() => acting.run(COURTIER, () => e.removeListener("y", other))).toThrow(
+    "That y listener is Herald's own: code may not remove it.",
+  );
+  releaseListener(e, "x", router);
+  releaseListener(e, "y", other);
+  expect(e.eventNames()).toEqual([]);
+  // An emitter with none of Herald's is left to the original: everything goes.
+  const plain = new EventEmitter();
+  plain.on("x", () => {});
+  plain.removeAllListeners();
+  expect(plain.eventNames()).toEqual([]);
 });
