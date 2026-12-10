@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import * as discord from "discord.js";
 import type { TaskRow, TaskStatus } from "../../db/index.ts";
 import { describeError, errorLine, formatError } from "../../util/errors.ts";
@@ -12,6 +13,15 @@ import { isPlainObject, TaskRun } from "./run.ts";
 import type { TaskApi, TaskChange, TaskManagerDeps, TaskSummary, TaskUpdate } from "./types.ts";
 
 const MAX_CONSECUTIVE_FAILURES = 5;
+
+/**
+ * One run of a task's handler or timer, live while its code runs: until what it returned settles. What it leaves behind
+ * (a timer of its own, a promise it didn't await) carries the same token in its async context, but by then a dead one.
+ */
+interface HandlerRun {
+  readonly run: TaskRun;
+  live: boolean;
+}
 const FROZE_AT_BOOT = "Herald froze while starting this task last time, so it wasn't restored (see its code with `code <id>`).";
 
 /** Persistent tasks: creates, restores, updates and stops them, keeping the database in step. */
@@ -24,6 +34,11 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
    * work around it (a switched-off task's notice) is nobody's.
    */
   private readonly taskBus = new TaskBus((fn) => workScope.exit(() => (this.deps.outside ? this.deps.outside(fn) : fn())));
+  /**
+   * The handler or timer run the running code is part of (it follows awaits and timers): none in setup code, a decree's
+   * code or Herald's own work. Only a task's own handlers, while they run, may do some things (handlerOf).
+   */
+  private readonly handling = new AsyncLocalStorage<HandlerRun>();
 
   constructor(private deps: TaskManagerDeps<Ctx>) {}
 
@@ -162,6 +177,17 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     return true;
   }
 
+  /**
+   * Task `id`'s row, as Herald keeps it, when the code running now is one of that task's own handler or timer runs, still
+   * running, of the task as it runs now (not a run of its code from before it was cancelled, updated or finished: those
+   * leave the running tasks); null anywhere else: its setup, what a handler left behind once it ended, another task's
+   * run, a decree's code, Herald's own work. For what only a task's handlers may do (ctx.decree).
+   */
+  handlerOf(id: string): TaskRow | null {
+    const handler = this.handling.getStore();
+    return handler?.live && handler.run === this.running.get(id) ? handler.run.row : null;
+  }
+
   /** The courtier who owns a task (null for the monarch's), or undefined if there's no such active task. */
   ownerOf(id: string): string | null | undefined {
     const row = this.running.get(id)?.row ?? this.deps.store.getTask(id);
@@ -273,9 +299,12 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       done: () => this.stop(run, "done"),
     });
     this.running.set(row.id, run);
-    // Setup code begins a chain: what it sends, and the timers it sets, are where the task's own chains start.
-    const result = await inChain(START, row.id, () =>
-      this.runAs(row, () => runCode(row.code, { ctx, task: run.handle, discord }, { onLog: run.output.write })),
+    // Setup code begins a chain: what it sends, and the timers it sets, are where the task's own chains start. It is never
+    // a handler run, whoever sets it up (handlerOf).
+    const result = await this.handling.exit(() =>
+      inChain(START, row.id, () =>
+        this.runAs(row, () => runCode(row.code, { ctx, task: run.handle, discord }, { onLog: run.output.write })),
+      ),
     );
     if (!result.ok || run.stopped) return { run, result }; // (a setup that called task.done() saved as it stopped)
     const unsaved = this.persistState(run, true);
@@ -292,19 +321,27 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
    * a task event's, which the bus has taken out of its sender's (see taskBus).
    */
   private guard<A extends unknown[]>(r: TaskRun, fn: (...args: A) => unknown) {
-    const run = async (...args: A): Promise<void> => {
+    const run = async (handler: HandlerRun, ...args: A): Promise<void> => {
       if (r.stopped) return;
       this.deps.store.recordTaskRun(r.row.id);
       r.output.newRun();
       const started = performance.now();
-      let error = await this.runAs(r.row, () => outcomeOf(fn, args));
+      let error: string | null;
+      try {
+        error = await this.runAs(r.row, () => outcomeOf(fn, args));
+      } finally {
+        handler.live = false; // what it left running is no longer this run
+      }
       if (error === null && !r.stopped) error = this.persistState(r); // a state it can't save is this run's failure
       if (error === null) r.failures = 0;
       r.recordOutcome(error === null);
       if (bus.listening("task.run")) bus.emit("task.run", { id: r.row.id, ms: performance.now() - started, ok: error === null, error });
       if (error !== null) this.recordFailure(r, error);
     };
-    return (chain: Chain, ...args: A): Promise<void> => inChain(chain, r.row.id, () => run(...args));
+    return (chain: Chain, ...args: A): Promise<void> => {
+      const handler: HandlerRun = { run: r, live: true };
+      return inChain(chain, r.row.id, () => this.handling.run(handler, () => run(handler, ...args)));
+    };
   }
 
   /**
