@@ -122,7 +122,7 @@ export interface ModelSpend {
   output: number;
 }
 
-/** Spend charged to a user: their decrees, their tasks' ctx.ai calls; anything unattributed is the monarch's. */
+/** Spend charged to a user: what they asked the panel's AI, their decrees, their tasks' ctx.ai calls; anything unattributed is the monarch's. */
 export interface UserSpend {
   userId: string;
   cost: number;
@@ -544,7 +544,7 @@ export interface StudioOpenRequest {
  */
 export type StudioSessionPatch = StudioSessionChanges;
 
-/** What one AI request spent, recorded in usage with source "admin". */
+/** What one AI request spent, recorded in usage with source "admin", under whoever asked. */
 export interface AiSpend {
   cost: number;
   calls: number;

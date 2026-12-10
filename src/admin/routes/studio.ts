@@ -169,7 +169,7 @@ export const studioRoutes = [
         req,
         async (emit, signal) => {
           try {
-            await studioTurn(herald, session, { ...body, status }, emit, signal);
+            await studioTurn(herald, session, { ...body, status, askedBy: user!.id }, emit, signal);
           } finally {
             if (turns.get(session.id) === turn) turns.delete(session.id); // a newer turn's lock isn't this one's to release
           }

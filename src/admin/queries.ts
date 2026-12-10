@@ -16,15 +16,12 @@ export interface Range {
 const ALL_TIME: Range = { from: 0, to: Number.MAX_SAFE_INTEGER };
 
 /**
- * Who a usage row is charged to: whoever gave the decree, else the task's owner, else (a decree from
- * before givers were recorded, a monarch's task, or neither) the monarch.
+ * Who a usage row is charged to: whoever asked the panel's AI, else whoever gave the decree, else the task's owner, else
+ * (an older panel call, a decree from before givers were recorded, a monarch's task, or none of these) the monarch.
  */
-const CHARGED_TO = "COALESCE(c.user_id, t.owner_id, $monarch)";
+const CHARGED_TO = "COALESCE(u.user_id, c.user_id, t.owner_id, $monarch)";
 
-/**
- * Usage in `$from`..`$to` (when, its source and cost) with the user each row is charged to; just `$user`'s rows unless it's
- * null. Its columns are named, as usage has a user_id of its own.
- */
+/** Usage in `$from`..`$to` (when, its source and cost) with the user each row is charged to; just `$user`'s rows unless it's null. */
 const CHARGED = `SELECT u.at, u.source, u.cost_usd, ${CHARGED_TO} AS user_id
   FROM usage u LEFT JOIN commands c ON c.id = u.command_id LEFT JOIN tasks t ON t.id = u.task_id
   WHERE u.at >= $from AND u.at < $to AND ($user IS NULL OR ${CHARGED_TO} = $user)`;

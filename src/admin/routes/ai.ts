@@ -4,6 +4,7 @@ import { codeFor, copilot } from "../ai/copilot.ts";
 import { AI_TIMEOUT_SECONDS, answering } from "../ai/shared.ts";
 import { decreeEvidence, taskEvidence, triage } from "../ai/triage.ts";
 import { codeSchema } from "../code.ts";
+import { requesterOf } from "../court.ts";
 import { apiError, route } from "../registry.ts";
 
 const instruction = z.string().trim().max(4000);
@@ -25,7 +26,10 @@ export const aiRoutes = [
         .default([]),
     }),
     // The request's signal: if the panel cancels (or goes away), Claude stops too, and so does the bill.
-    run: (services) => answering(() => askData(services, services.body.question, services.body.history, services.req.signal)),
+    run: (services) =>
+      answering(() =>
+        askData(services, requesterOf(services.herald, services.user!), services.body.question, services.body.history, services.req.signal),
+      ),
   }),
   route({
     method: "POST",
@@ -37,11 +41,11 @@ export const aiRoutes = [
       mode: z.enum(["change", "explain"]),
       code: codeSchema.optional(),
     }),
-    run: ({ herald, body, req }) => {
+    run: ({ herald, body, req, user }) => {
       if (body.mode === "change" && !body.instruction) return apiError("Say what to change.", 400);
       const code = codeFor(herald, body);
       if (code === null) return apiError("No such task.", 404);
-      return answering(() => copilot(herald, body, code, req.signal));
+      return answering(() => copilot(herald, requesterOf(herald, user!), body, code, req.signal));
     },
   }),
   route({
@@ -49,10 +53,10 @@ export const aiRoutes = [
     path: "/api/ai/triage",
     timeout: AI_TIMEOUT_SECONDS,
     body: z.union([z.object({ commandId: z.number().int().positive() }), z.object({ taskId: z.string().min(1) })]),
-    run: ({ herald, hub, body, req }) => {
+    run: ({ herald, hub, body, req, user }) => {
       const gathered = "commandId" in body ? decreeEvidence(herald, body.commandId) : taskEvidence(herald, hub, body.taskId);
       if (gathered === null) return apiError("commandId" in body ? "No such decree." : "No such task.", 404);
-      return answering(() => triage(herald, gathered, req.signal));
+      return answering(() => triage(herald, user!.id, gathered, req.signal));
     },
   }),
 ];

@@ -2,6 +2,7 @@
 import { fence, TASK_DOCS, withMonarchPrompt } from "../../agent/index.ts";
 import { textOf } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
+import type { Requester } from "../../court/index.ts";
 import type { CopilotChange, CopilotExplanation, CopilotRequest } from "../api.ts";
 import { codeDocs, readReply, TASK_SCOPE } from "./coding.ts";
 import { meter, UnusableReplyError } from "./shared.ts";
@@ -40,14 +41,18 @@ function userTurn(req: CopilotRequest, code: string): string {
   return `${fence("data", code, ` task="${req.taskId}"`)}\n\n${ask}`;
 }
 
-/** Asks Claude to change or explain `code`. A proposed change is checked like any code before it's saved, but not applied. */
+/**
+ * Asks Claude, for `asker`, to change or explain `code`. A proposed change is checked like any code before it's saved, but
+ * not applied. Its spend is charged to `asker`.
+ */
 export async function copilot(
   herald: Herald,
+  asker: Requester,
   req: CopilotRequest,
   code: string,
   signal?: AbortSignal,
 ): Promise<CopilotChange | CopilotExplanation> {
-  const spend = meter(herald.store);
+  const spend = meter(herald.store, asker.id);
   const reply = textOf(
     await herald.agent.claude.create(
       { max_tokens: MAX_TOKENS, system: systemPrompt(herald, req.mode), messages: [{ role: "user", content: userTurn(req, code) }] },

@@ -3,6 +3,7 @@ import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { textOf } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
+import type { Requester } from "../../court/index.ts";
 import { errorMessage } from "../../util/errors.ts";
 import type { AskResponse, AskTurn, Chart } from "../api.ts";
 import { schemaOf, userFacts } from "../queries.ts";
@@ -45,7 +46,7 @@ ${schema}
 Notes:
 - Times (at, created_at, ended_at, last_run_at, ...) are milliseconds since the epoch. For local days use date(at / 1000, 'unixepoch', 'localtime').
 - usage holds every Claude call: cost_usd is its estimated cost; source is "decree" (a decree's own turns), "ai" (ctx.ai calls) or "admin" (this panel).
-- Spend belongs to whoever gave the decree (commands.user_id via usage.command_id), else to the task's owner (tasks.owner_id via usage.task_id), else to the monarch, whose id is ${monarchId}. A null user_id or owner_id also means the monarch.
+- Spend belongs to whoever asked this panel's AI (usage.user_id, on source "admin" rows), else to whoever gave the decree (commands.user_id via usage.command_id), else to the task's owner (tasks.owner_id via usage.task_id), else to the monarch, whose id is ${monarchId}. A null user_id or owner_id also means the monarch.
 - commands holds every decree. Its status is running, ok, error (it failed) or declined (refused by rule: courtier limits, blocked channels or code, the monarch's standing instructions, or something Claude won't do). Failed means status = 'error' only: a declined decree didn't fail. outcome is how it ended, in words.
 - inbound_messages logs every DM and @mention Herald got; handled_as is ignored, builtin or decree.
 - outbound_dms logs every DM Herald sent (user_id is who it went to; files counts its attachments). Both are pruned after a while.
@@ -66,15 +67,19 @@ function conversation(history: AskTurn[], question: string): { role: "user" | "a
   return [...earlier, { role: "user", content: question }];
 }
 
-/** Answers `question` (following on from `history`), keeping the last successful query's result as the table to show. */
+/**
+ * Answers `asker`'s `question` (following on from `history`), keeping the last successful query's result as the table to
+ * show. Its spend is charged to whoever asked.
+ */
 export async function askData(
   { herald, sql }: AdminServices,
+  asker: Requester,
   question: string,
   history: AskTurn[] = [],
   signal?: AbortSignal,
 ): Promise<AskResponse> {
   const { store, monarchId, agent } = herald;
-  const spend = meter(store);
+  const spend = meter(store, asker.id);
   const queries: string[] = [];
   let table: QueryResult | undefined;
   let chart: Chart | undefined;

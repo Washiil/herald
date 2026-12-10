@@ -25,14 +25,14 @@ export function quotedName(name: string): string {
   return JSON.stringify(flat || "someone");
 }
 
-/** Records each call's usage (source "admin") and adds up what this one request spent. */
-export function meter(store: Store): { onUsage: UsageCallback; spent(): AiSpend } {
+/** Records each call's usage (source "admin") under `userId`, whoever asked, and adds up what this one request spent. */
+export function meter(store: Store, userId: string): { onUsage: UsageCallback; spent(): AiSpend } {
   let cost = 0;
   let calls = 0;
   return {
     onUsage: (model: string, usage: UsageLike) => {
       const fields = usageFields(model, usage);
-      store.recordUsage({ source: "admin", ...fields });
+      store.recordUsage({ source: "admin", userId, ...fields });
       cost += fields.costUsd;
       calls++;
     },

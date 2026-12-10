@@ -64,9 +64,9 @@ export function taskEvidence(herald: Herald, hub: EventHub, taskId: string): str
   ].join("\n\n");
 }
 
-/** Asks Claude what went wrong, given the evidence. */
-export async function triage(herald: Herald, gathered: string, signal?: AbortSignal): Promise<TriageResponse> {
-  const spend = meter(herald.store);
+/** Asks Claude what went wrong, given the evidence, charging it to `askedBy`. */
+export async function triage(herald: Herald, askedBy: string, gathered: string, signal?: AbortSignal): Promise<TriageResponse> {
+  const spend = meter(herald.store, askedBy);
   const reply = textOf(
     await herald.agent.claude.create(
       { max_tokens: MAX_TOKENS, system: SYSTEM, messages: [{ role: "user", content: gathered }] },

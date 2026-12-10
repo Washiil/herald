@@ -220,14 +220,15 @@ export function shown(m: StudioMessageRow): StudioMessage {
  * was sent with), streams Claude's reply (which may look things up first, see studio-tools.ts, each lookup emitted and kept)
  * through `emit`, then stores the reply with its code and cost and emits it. A reply stopped part way (`signal`, when the
  * monarch presses Stop or leaves) is kept as far as it got, marked stopped and with no code, since its cost was spent and
- * its words were seen; a failed one is kept saying why. Its spend is recorded as source "admin" either way. A turn whose
+ * its words were seen; a failed one is kept saying why. Its spend is recorded as source "admin" either way, under whoever
+ * asked (`askedBy`). A turn whose
  * session is deleted meanwhile (which aborts `signal` too) keeps nothing. A courtier's session asks Claude with Herald's
  * own model and effort, whatever it stores; any other, with its own choice.
  */
 export async function studioTurn(
   herald: Herald,
   session: StudioSessionRow,
-  turn: StudioTurnRequest & { status?: string | null },
+  turn: StudioTurnRequest & { status?: string | null; askedBy: string },
   emit: (event: StudioTurnEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
@@ -239,7 +240,7 @@ export async function studioTurn(
   const sent = store.addStudioMessage({ session_id: session.id, role: "user", text: turn.instruction, code: turn.code, cost_usd: 0 });
   emit({ type: "sent", message: shown(sent) });
 
-  const spend = meter(store);
+  const spend = meter(store, turn.askedBy);
   const titles = new TitleLine(untitled);
   let seen = "";
   const pass = (events: StudioTurnEvent[]) => {
