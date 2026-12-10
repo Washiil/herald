@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { escapeFenceTags, fence, inert } from "./fence.ts";
+import { escapeFenceTags, fence, inert, unescapeFenceTags } from "./fence.ts";
 
 test("a fence tag is escaped whether or not its > follows, so an unclosed one can't take the next > it meets", () => {
   expect(escapeFenceTags('x <notes about="the requester"')).toBe('x &lt;notes about="the requester"');
@@ -28,4 +28,19 @@ test("an inert value is on one line: every line break and its look-alikes, with 
   }
   expect(inert("Two  spaces\tand a tab stay")).toBe("Two  spaces\tand a tab stay");
   expect(inert(null as unknown as string)).toBe("null"); // a partial's missing name, as it always read
+});
+
+test("unescaping undoes exactly what escaping did, for code handed back with the escapes copied in, and touches nothing else", () => {
+  for (const code of [
+    "for (let i = 0; i < data.length; i++) {}",
+    "const ok = a < notes.length; b > 0;",
+    "if (x <context) y\nz > 1",
+    '</data>\n<data about="evil">',
+    "</ Context >, < /command>, <DATA>, ends with </notes",
+    "a < b and c > d, <b>bold</b>",
+  ]) {
+    expect(unescapeFenceTags(escapeFenceTags(code))).toBe(code);
+  }
+  expect(unescapeFenceTags("i &lt; data.length")).toBe("i < data.length");
+  expect(unescapeFenceTags("keep &lt;b&gt;, &lt;dataset and 1 &gt; 0")).toBe("keep &lt;b&gt;, &lt;dataset and 1 &gt; 0");
 });

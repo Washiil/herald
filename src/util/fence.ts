@@ -3,16 +3,33 @@
  * it shows in them, made so that what's quoted can't pass for Herald's own lines or fences.
  */
 
+/** The tags Herald fences text in. */
+const TAG_NAMES = "context|command|data|notes|attachment";
+
 /**
  * A tag Herald fences text in, opening or closing, with or without its `>` (an unclosed one would take the next `>` it
  * meets, even one of Herald's own). Text inside a fence, or quoted into the context, has them escaped, so it can't pass
  * itself off as Herald's own.
  */
-const FENCE_TAG = /<(\s*\/?\s*(?:context|command|data|notes|attachment)\b[^>]*)(>?)/gi;
+const FENCE_TAG = new RegExp(`<(\\s*\\/?\\s*(?:${TAG_NAMES})\\b[^>]*)(>?)`, "gi");
+
+/** A fence tag as escapeFenceTags leaves it: `&lt;`, what followed it (up to its `&gt;`), and that `&gt;` if it had its `>`. */
+const ESCAPED_FENCE_TAG = new RegExp(`&lt;(\\s*\\/?\\s*(?:${TAG_NAMES})\\b(?:(?!&gt;)[^>])*)(&gt;)?`, "gi");
 
 /** `text` with any fence tags in it escaped, so it can't close a fence, open one, or pass for one of Herald's own. */
 export function escapeFenceTags(text: string): string {
   return text.replace(FENCE_TAG, (_tag, inside: string, close: string) => `&lt;${inside}${close ? "&gt;" : ""}`);
+}
+
+/**
+ * Undoes escapeFenceTags, and only that: for code Herald fenced that Claude hands back with the escapes copied in (the
+ * panel's code features), so `i < data.length` is code again. Any other `&lt;` and `&gt;` stay as they are. It can't tell
+ * an escape of Herald's from the same characters the code held itself: a literal `&lt;data` (or `&lt;context`, `&lt;command`,
+ * `&lt;notes`, `&lt;attachment`), say HTML-escaped text in a string, comes back as `<data`, which shows in the diff before
+ * the code is used.
+ */
+export function unescapeFenceTags(text: string): string {
+  return text.replace(ESCAPED_FENCE_TAG, (_tag, inside: string, close: string | undefined) => `<${inside}${close ? ">" : ""}`);
 }
 
 /**
