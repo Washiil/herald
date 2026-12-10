@@ -248,9 +248,10 @@ export function openDb(path: string, seeds: Seeds = NO_SEEDS): Database {
   return db;
 }
 
-export function migrate(db: Database, seeds: Seeds = NO_SEEDS): void {
+/** Brings the schema up to version `to`: every migration by default (tests stop earlier to make an older database). */
+export function migrate(db: Database, seeds: Seeds = NO_SEEDS, to = MIGRATIONS.length): void {
   const { user_version } = db.query("PRAGMA user_version").get() as { user_version: number };
-  for (let v = user_version; v < MIGRATIONS.length; v++) {
+  for (let v = user_version; v < to; v++) {
     db.transaction(() => {
       const step = MIGRATIONS[v]!;
       if (typeof step === "string") db.exec(step);

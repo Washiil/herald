@@ -1,6 +1,7 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { bus } from "../util/events.ts";
-import { migrate, openDb, Store } from "./index.ts";
+import { CORE_TABLES, migrate, NO_SEEDS, openDb, Store } from "./index.ts";
 import { relabelGuessedOutcomes } from "./migrations.ts";
 
 test("migrations apply once and are idempotent", () => {
@@ -10,6 +11,86 @@ test("migrations apply once and are idempotent", () => {
   expect(user_version).toBeGreaterThanOrEqual(2);
   const tables = (db.query("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((r) => r.name);
   expect(tables).toEqual(expect.arrayContaining(["tasks", "commands", "kv", "usage"]));
+});
+
+/** The names `sql` lists (a `name` column), in order. */
+const names = (db: Database, sql: string, ...params: string[]) => (db.query(sql).all(...params) as { name: string }[]).map((r) => r.name);
+const tablesOf = (db: Database) => names(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
+const columnsOf = (db: Database, table: string) => names(db, "SELECT name FROM pragma_table_info(?)", table);
+const indexesOf = (db: Database, table: string) => names(db, "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ?", table);
+const versionOf = (db: Database) => (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
+/** The version just before orders were dropped (shipped migrations never change, so neither does it). */
+const BEFORE_ORDERS_WENT = 21;
+
+test("a database from before orders went loses its orders and order sessions, and an order cast reads as a decree", () => {
+  const latest = versionOf(openDb(":memory:"));
+  const db = new Database(":memory:");
+  migrate(db, NO_SEEDS, BEFORE_ORDERS_WENT);
+  // Two saved orders; a cast of one, logged as a command (with the code it ran) given by a logged message, next to a
+  // decree, a built-in and an ignored message; and a Studio session building an order, with its chat, next to a task's.
+  db.run(`INSERT INTO orders (name, description, code, created_at, owner_id) VALUES
+    ('wave', 'wave back', 'return 1;', 1, NULL), ('joke', 'tell one', 'return 2;', 2, 'c1')`);
+  const cast = '[{"tool":"order","description":"wave","code":"return 1;"}]';
+  db.run(`INSERT INTO commands (id, at, channel_id, text, code, status, outcome, user_id, message_id) VALUES
+    (7, 3, 'c1', 'wave hi', '${cast}', 'ok', 'Order "wave" cast.', 'm', 'msg7'),
+    (8, 4, 'c1', 'ring the bell', '[]', 'ok', 'Rang.', 'm', 'msg8')`);
+  db.run(`INSERT INTO inbound_messages (id, at, user_id, user_name, channel_id, is_dm, text, handled_as, command_id) VALUES
+    (1, 3, 'm', 'queen', 'c1', 1, 'wave hi', 'order', 7), (2, 4, 'm', 'queen', 'c1', 1, 'ring the bell', 'decree', 8),
+    (3, 5, 'm', 'queen', 'c1', 1, 'tasks', 'builtin', NULL), (4, 6, 'x', 'zed', 'c1', 1, 'let me in', 'ignored', NULL)`);
+  db.run(`INSERT INTO studio_sessions (id, kind, task_id, order_name, title, draft, created_at, updated_at) VALUES
+    (1, 'task', 't1', NULL, 'ring', 'task.on("x", () => {});', 1, 1), (2, 'order', NULL, 'wave', 'wave back', 'return 1;', 2, 2)`);
+  db.run(`INSERT INTO studio_messages (session_id, at, role, text, code) VALUES
+    (1, 1, 'user', 'ring for Colden', NULL), (2, 2, 'user', 'wave back', NULL), (2, 3, 'assistant', 'Done.', 'return 1;')`);
+
+  migrate(db);
+  expect(versionOf(db)).toBe(latest);
+  expect(tablesOf(db)).not.toContain("orders");
+  expect(columnsOf(db, "studio_sessions")).not.toContain("order_name");
+  expect(indexesOf(db, "studio_sessions")).toEqual(["studio_sessions_updated", "studio_sessions_task"]);
+  const store = new Store(db);
+  expect(store.getStudioSession(2)).toBeNull();
+  expect(store.getStudioSession(1)).toEqual({
+    id: 1,
+    kind: "task",
+    task_id: "t1",
+    title: "ring",
+    guild_id: null,
+    model: null,
+    effort: null,
+    draft: 'task.on("x", () => {});',
+    base: null,
+    created_at: 1,
+    updated_at: 1,
+  });
+  expect(db.query("SELECT session_id, text FROM studio_messages").all()).toEqual([{ session_id: 1, text: "ring for Colden" }]);
+  expect(store.inbound({ limit: 10 }).map((m) => [m.id, m.handled_as, m.command_id])).toEqual([
+    [4, "ignored", null],
+    [3, "builtin", null],
+    [2, "decree", 8],
+    [1, "decree", 7],
+  ]);
+  // The cast's command row is history, kept as it was: the message still leads to it, and its code still reads.
+  expect(store.commandByMessage("msg7")).toMatchObject({ id: 7, text: "wave hi", status: "ok", code: cast });
+});
+
+test("a fresh database has Herald's tables but no orders, and Studio sessions without an order's name", () => {
+  const db = openDb(":memory:");
+  expect(tablesOf(db)).toEqual(expect.arrayContaining([...CORE_TABLES]));
+  expect(tablesOf(db)).not.toContain("orders");
+  expect(columnsOf(db, "studio_sessions")).toEqual([
+    "id",
+    "task_id",
+    "title",
+    "guild_id",
+    "model",
+    "effort",
+    "draft",
+    "base",
+    "created_at",
+    "updated_at",
+    "kind",
+  ]);
+  expect(indexesOf(db, "studio_sessions")).toEqual(["studio_sessions_updated", "studio_sessions_task"]);
 });
 
 test("decrees whose outcome was read from Claude's words are relabelled: refusals by rule declined, misread successes ok", () => {
