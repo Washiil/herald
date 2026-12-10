@@ -21,7 +21,9 @@ export const rememberTool: ToolDef = {
         about: z.string().optional().describe("Monarch only: the Discord user id of who it's about, if not the requester."),
       }),
       run: async ({ text, about }) => {
-        const subject = about === undefined ? requester.id : userIdFrom(about.trim());
+        // A blank `about` is one left out, as a model may send an empty optional.
+        const named = about?.trim();
+        const subject = named ? userIdFrom(named) : requester.id;
         const refused = noteRefusal(requester, subject);
         if (refused) return `Refused: ${refused}.`;
         if (!subject) return `Not saved: ${NOT_AN_ID}`;
