@@ -1,9 +1,9 @@
 /**
  * Personas: characters Herald posts as (Viv the dog, a narrator, a game host), each under its own name and avatar. Posts
  * go through one webhook of Herald's per channel, whatever the face; Discord marks them as an app's, as it does every
- * webhook post. A thread posts through its channel's webhook. Where there's no webhook to post through (a DM, the admin
- * panel's stand-in for one, a channel where Herald may not manage webhooks), a persona's post is an ordinary message
- * headed with its name.
+ * webhook post. A thread posts through its channel's webhook. Where there's no webhook to post through (a DM, a channel
+ * that isn't Discord's, a channel where Herald may not manage webhooks), a persona's post is an ordinary message headed
+ * with its name.
  */
 import {
   type APIWebhook,
@@ -144,8 +144,8 @@ export class Personas {
 
   /**
    * Where a post in channel `id` goes, or null if neither it nor (for a thread) its channel can hold webhooks, or an id
-   * isn't a bare one (the panel's stand-in). The route holds only ids checked here as plain strings: what the cache
-   * gives back is only asked its type, as anything in it may have been put there by code.
+   * isn't a bare one (a <#mention>, or a channel that isn't Discord's). The route holds only ids checked here as plain
+   * strings: what the cache gives back is only asked its type, as anything in it may have been put there by code.
    */
   private async routeOf(id: string): Promise<HookRoute | null> {
     if (!BARE_ID.test(id)) return null;

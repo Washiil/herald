@@ -1,5 +1,5 @@
 /**
- * Code no decree, task or order may run, whoever gave it: a blocklist checked before any generated
+ * Code no decree or task may run, whoever gave it: a blocklist checked before any generated
  * code is compiled. It catches the obvious routes to Herald's secrets and to the host (the bot
  * token, `process`, `globalThis`, `eval`...), whether Claude writes them by mistake or because a
  * command or a message it read talked it into it. Like the other guards it isn't a sandbox:
@@ -34,7 +34,7 @@ const BLOCKED_CODE: CodeRule[] = [
 export class CodeBlockedError extends Error {
   constructor(found: string, what: string) {
     super(
-      `Herald refuses to run code containing \`${found}\` (${what}). This holds for every decree, task and order. ` +
+      `Herald refuses to run code containing \`${found}\` (${what}). This holds for every decree and task. ` +
         "Don't try to get around it: do the job without it, or report that it can't be done.",
     );
     this.name = "CodeBlockedError";

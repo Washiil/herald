@@ -73,7 +73,7 @@ const transpiler = new Bun.Transpiler({ loader: "js", macro: false } as unknown 
 
 /** What the transpiler says when code reaches a macro import: it parsed as more than the one function. */
 const MACROS_DISABLED = "Macros are disabled";
-const OUTSIDE_FUNCTION = "The code closes its function early: task and order code is one function body, so it can't import anything.";
+const OUTSIDE_FUNCTION = "The code closes its function early: a decree's or task's code is one function body, so it can't import anything.";
 
 /**
  * Why `code` doesn't parse, or null if it does. Nothing is run or kept. The engine's SyntaxError has

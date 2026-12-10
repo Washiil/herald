@@ -2,7 +2,7 @@ import type { CodeEntry, Store } from "../../db/index.ts";
 import { logger } from "../../util/log.ts";
 
 /**
- * Records code a decree or order cast ran on its command row (for `code`, `history` and follow-ups)
+ * Records code a decree ran on its command row (for `code`, `history` and follow-ups)
  * and logs it: what ran at info, the code itself at debug.
  */
 export function recordCode(store: Store, commandId: number, entry: CodeEntry): void {

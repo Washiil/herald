@@ -3,7 +3,7 @@ import type { CommandRow, Store } from "../db/index.ts";
 import { reportedCommandId } from "./reports.ts";
 
 /**
- * The earlier decree (or order cast) a message follows up on: the one it replies to, or the one
+ * The earlier decree a message follows up on: the one it replies to, or the one
  * behind a Herald message it replies to. What Herald posts for a decree (a summary, an answer) is
  * a reply to the decree, and the report DM'd from a server when one failed or was declined names
  * it. Null if it replies to anything else.
