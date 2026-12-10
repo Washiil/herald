@@ -321,7 +321,7 @@ test("cancelling a request stops its Claude call", async () => {
     );
   const slow = new Claude("claude-opus-5-5", "medium", new Anthropic({ apiKey: "test", maxRetries: 0, fetch: fetch as any }));
   const controller = new AbortController();
-  const call = slow.create({ max_tokens: 10, messages: [{ role: "user", content: "hi" }] }, undefined, controller.signal);
+  const call = slow.create({ max_tokens: 10, messages: [{ role: "user", content: "hi" }] }, { signal: controller.signal });
   setTimeout(() => controller.abort(), 10);
   expect(
     await call.then(
@@ -329,9 +329,10 @@ test("cancelling a request stops its Claude call", async () => {
       (err: Error) => err.constructor.name,
     ),
   ).toBe("APIUserAbortError");
-  const run = slow.runTools({ max_tokens: 10, tools: [], messages: [{ role: "user", content: "hi" }] }, () => {}, {
-    signal: AbortSignal.timeout(10),
-  });
+  const run = slow.runTools(
+    { max_tokens: 10, tools: [], messages: [{ role: "user", content: "hi" }] },
+    { signal: AbortSignal.timeout(10) },
+  );
   expect(
     await run.then(
       () => "answered",

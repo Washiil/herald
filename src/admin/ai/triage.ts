@@ -1,8 +1,8 @@
 /** Failure triage: Claude reads what a failed decree or a failing task left behind and suggests a fix. */
-import { fence } from "../../agent/index.ts";
 import { textOf } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
 import { commandCode, formatCode } from "../../db/index.ts";
+import { fence } from "../../util/fence.ts";
 import { truncate } from "../../util/text.ts";
 import type { TriageResponse } from "../api.ts";
 import type { EventHub } from "../events.ts";
@@ -70,8 +70,7 @@ export async function triage(herald: Herald, askedBy: string, gathered: string, 
   const reply = textOf(
     await herald.agent.claude.create(
       { max_tokens: MAX_TOKENS, system: SYSTEM, messages: [{ role: "user", content: gathered }] },
-      spend.onUsage,
-      signal,
+      { onUsage: spend.onUsage, signal },
     ),
   );
   const instruction = INSTRUCTION.exec(reply);

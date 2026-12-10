@@ -136,7 +136,7 @@ function setup(store = new Store(openDb(":memory:"))) {
     },
   };
   const { claude, bodies } = fakeClaude((body) => fixture.script(body));
-  const herald = new Herald({ client, store, monarchId: MONARCH, agent: { claude, systemPrompt: "" } });
+  const herald = new Herald({ client, store, monarchId: MONARCH, agent: { claude, systemPrompt: "", monarchPrompt: "" } });
   if (!store.isCourtier(COLDEN)) store.addCourtier(COLDEN, "Colden");
   if (!store.isCourtier(ZED)) store.addCourtier(ZED, "Zed");
   const where = () => ({ chain: currentChain(), acting: acting.getStore()?.id ?? null, scope: workScope.getStore() ?? null });

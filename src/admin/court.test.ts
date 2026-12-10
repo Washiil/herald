@@ -509,7 +509,8 @@ test("a courtier's session asks with Herald's own model and effort: choosing one
 });
 
 test("the Studio's Claude knows a courtier is building, by name, and the limits their task runs under; the monarch's prompt still applies", async () => {
-  const agent = herald.agent as { monarchPrompt?: string };
+  const { agent } = herald;
+  const before = agent.monarchPrompt;
   agent.monarchPrompt = "Speak like a town crier.";
   try {
     script = () => ({ content: [text("Rings.")] });
@@ -534,7 +535,7 @@ test("the Studio's Claude knows a courtier is building, by name, and the limits 
     expect(monarchs).not.toContain(COURTIER_LIMITS);
     expect(monarchs).toEndWith("Speak like a town crier.");
   } finally {
-    delete agent.monarchPrompt;
+    agent.monarchPrompt = before;
   }
 });
 

@@ -3,10 +3,11 @@
  * conversation so far and the editor's code as it is now, and its reply streams back as it's written.
  */
 import type Anthropic from "@anthropic-ai/sdk";
-import { describeApiError, fence, TASK_DOCS, withMonarchPrompt } from "../../agent/index.ts";
+import { describeApiError, TASK_DOCS, withMonarchPrompt } from "../../agent/index.ts";
 import type { Herald } from "../../bot/herald.ts";
 import { isCourtier, type Requester } from "../../court/index.ts";
 import type { StudioKind, StudioMessageInput, StudioMessageRow, StudioSessionRow } from "../../db/index.ts";
+import { fence } from "../../util/fence.ts";
 import { truncate } from "../../util/text.ts";
 import type { AdminEvent, StudioMessage, StudioTurnEvent, StudioTurnRequest } from "../api.ts";
 import { validateCode } from "../code.ts";
@@ -82,7 +83,7 @@ ${build.here}${limits}
 ${LOOKUP_NOTE}
 
 ${codeDocs(build.docs)}`;
-  return withMonarchPrompt(base, herald.agent.monarchPrompt ?? "");
+  return withMonarchPrompt(base, herald.agent.monarchPrompt);
 }
 
 /** How an earlier message reads to Claude: its words, and (for the latest replies) its code. `by` is who builds, as stopping is told. */

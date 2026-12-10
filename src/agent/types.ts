@@ -10,7 +10,7 @@ export interface AgentSetup {
   claude: Claude;
   systemPrompt: string;
   /** The monarch's own instructions (prompt.md), already part of systemPrompt; kept apart for the panel's code copilot. */
-  monarchPrompt?: string;
+  monarchPrompt: string;
 }
 
 /** Everything a decree's tools act on. */

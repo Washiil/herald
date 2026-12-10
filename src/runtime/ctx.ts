@@ -105,7 +105,7 @@ export interface CtxInput {
 /** A ctx.ai that records its token usage against `attribution`. */
 export function trackedAi(claude: Claude, store: Store, attribution: Attribution): HeraldCtx["ai"] {
   const onUsage = usageRecorder(store, "ai", attribution);
-  return (prompt, opts) => claude.ask(prompt, opts, onUsage);
+  return (prompt, opts) => claude.ask(prompt, opts, { onUsage });
 }
 
 /**

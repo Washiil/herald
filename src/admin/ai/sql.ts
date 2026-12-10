@@ -1,7 +1,7 @@
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import type { Subprocess } from "bun";
-import { fence } from "../../agent/index.ts";
+import { fence } from "../../util/fence.ts";
 
 /** The script that runs the queries. */
 const CHILD = fileURLToPath(new URL("./sql-child.ts", import.meta.url));

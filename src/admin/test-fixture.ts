@@ -57,7 +57,7 @@ export function fixtureHerald(opts: { dbPath?: string; claude?: Claude } = {}) {
     client,
     store,
     monarchId: MONARCH,
-    agent: { claude: opts.claude ?? new Claude("claude-opus-5-5", "medium", {} as Anthropic), systemPrompt: "" },
+    agent: { claude: opts.claude ?? new Claude("claude-opus-5-5", "medium", {} as Anthropic), systemPrompt: "", monarchPrompt: "" },
   });
   return { store, client, herald };
 }

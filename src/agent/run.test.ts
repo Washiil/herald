@@ -94,7 +94,7 @@ async function decree(replies: FakeReply[]) {
   };
   const warn = spyOn(console, "warn").mockImplementation(() => {});
   try {
-    const outcome = await runAgent({ claude, systemPrompt: "" }, "ring the bell", "Server: X", deps);
+    const outcome = await runAgent({ claude, systemPrompt: "", monarchPrompt: "" }, "ring the bell", "Server: X", deps);
     return { outcome, bodies, warned: warn.mock.calls.length > 0 };
   } finally {
     warn.mockRestore();

@@ -103,8 +103,7 @@ export async function runAgent(
         tools: buildTools(deps),
         messages: [{ role: "user", content: userContent(command, context, deps, attachments) }],
       },
-      usageRecorder(deps.store, "decree", { commandId: deps.commandId }),
-      { after: watchReports(messages) },
+      { onUsage: usageRecorder(deps.store, "decree", { commandId: deps.commandId }), after: watchReports(messages) },
     );
     return outcomeOf(messages);
   } catch (err) {

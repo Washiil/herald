@@ -4,7 +4,7 @@ import type { Effort, ModelChoice } from "../config/index.ts";
 import type { UsageCallback } from "./usage.ts";
 
 /** Server-side refusal fallback: a declined request is retried on the model's default fallback. */
-export const FALLBACK = {
+const FALLBACK = {
   betas: ["server-side-fallback-2026-07-01"] as Anthropic.Beta.AnthropicBeta[],
   fallbacks: "default" as const,
 };
@@ -23,16 +23,29 @@ export function textOf(message: { content: Anthropic.Beta.BetaContentBlock[] }):
     .trim();
 }
 
-/** What Claude.create takes: a message request, with the model left to the connection. */
-export type CreateParams = Omit<Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, "model">;
-/** How Claude.streamTools reports as it goes, and what it's stopped by. */
-export interface StreamOptions {
-  /** Each piece of the reply's text as it's written. */
-  onText?: (delta: string) => void;
-  /** Each round's usage, when it ends (finished, failed or stopped part way: then as partialUsage guesses it). */
+/** Throws if Claude declined `message`, naming the category as a declined decree's outcome does (util/outcome.ts). */
+function throwIfDeclined(message: Anthropic.Beta.BetaMessage): void {
+  if (message.stop_reason !== "refusal") return;
+  throw new Error(`Claude declined (${message.stop_details?.category ?? "policy"})`);
+}
+
+/** How every Claude call reports its usage and is stopped. */
+export interface CallOptions {
+  /** Each round's usage, when it ends. */
   onUsage?: UsageCallback;
   /** Stops the call, and its billing. */
   signal?: AbortSignal;
+}
+
+/** What Claude.create takes: a message request, with the model left to the connection. */
+export type CreateParams = Omit<Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, "model">;
+/**
+ * How Claude.streamTools reports as it goes, and what it's stopped by. A round stopped part way reports its usage too, as
+ * partialUsage guesses it.
+ */
+export interface StreamOptions extends CallOptions {
+  /** Each piece of the reply's text as it's written. */
+  onText?: (delta: string) => void;
   /** A model or effort for this call only, over the connection's. */
   choice?: Partial<ModelChoice>;
 }
@@ -66,10 +79,8 @@ export type ToolRunParams = Omit<Parameters<Anthropic["beta"]["messages"]["toolR
  */
 export type AfterMessage = (message: Anthropic.Beta.BetaMessage) => "stop" | Anthropic.Beta.BetaMessageParam | undefined;
 
-/** How Claude.runTools is stopped, and what it does after each message. */
-export interface RunToolsOptions {
-  /** Stops the call, and its billing. */
-  signal?: AbortSignal;
+/** How Claude.runTools reports and is stopped, and what it does after each message. */
+export interface RunToolsOptions extends CallOptions {
   after?: AfterMessage;
 }
 
@@ -108,16 +119,23 @@ export class Claude {
     this.chosen = choice ? { model: choice.model, effort: choice.effort } : this.defaults;
   }
 
+  /**
+   * A request with the refusal fallback, and the chosen model and effort (or `choice`'s) unless `params` says otherwise.
+   */
+  private request<P extends object>(params: P, choice: Partial<ModelChoice> = {}) {
+    return { ...FALLBACK, model: choice.model ?? this.model, output_config: { effort: choice.effort ?? this.effort }, ...params };
+  }
+
   /** One plain-text Claude call with no tools. Used by generated code for heckles, summaries, etc. */
-  async ask(prompt: string, opts: AskOptions = {}, onUsage?: UsageCallback): Promise<string> {
+  async ask(prompt: string, { system, maxTokens, effort }: AskOptions = {}, opts: CallOptions = {}): Promise<string> {
     const response = await this.create(
       {
-        max_tokens: opts.maxTokens ?? 4000,
-        output_config: { effort: opts.effort ?? "low" },
-        ...(opts.system ? { system: opts.system } : {}),
+        max_tokens: maxTokens ?? 4000,
+        output_config: { effort: effort ?? "low" },
+        ...(system ? { system } : {}),
         messages: [{ role: "user", content: prompt }],
       },
-      onUsage,
+      opts,
     );
     return textOf(response);
   }
@@ -126,15 +144,10 @@ export class Claude {
    * One call to this model (at this effort, unless `params` says otherwise), reporting its usage. Throws if
    * Claude declines. `signal` stops it (and its billing) if the caller gives up.
    */
-  async create(params: CreateParams, onUsage?: UsageCallback, signal?: AbortSignal): Promise<Anthropic.Beta.BetaMessage> {
-    const response = await this.api.beta.messages.create(
-      { ...FALLBACK, model: this.model, output_config: { effort: this.effort }, ...params },
-      { signal },
-    );
+  async create(params: CreateParams, { onUsage, signal }: CallOptions = {}): Promise<Anthropic.Beta.BetaMessage> {
+    const response = await this.api.beta.messages.create(this.request(params), { signal });
     onUsage?.(response.model, response.usage);
-    if (response.stop_reason === "refusal") {
-      throw new Error(`Claude declined (${response.stop_details?.category ?? "unknown"})`);
-    }
+    throwIfDeclined(response);
     return response;
   }
 
@@ -149,12 +162,7 @@ export class Claude {
     params: ToolRunParams,
     { onText, onUsage, signal, choice = {} }: StreamOptions = {},
   ): Promise<{ final: Anthropic.Beta.BetaMessage; text: string }> {
-    const model = choice.model ?? this.model;
-    const effort = choice.effort ?? this.effort;
-    const runner = this.api.beta.messages.toolRunner(
-      { ...FALLBACK, model, output_config: { effort }, ...params, stream: true },
-      { signal },
-    );
+    const runner = this.api.beta.messages.toolRunner({ ...this.request(params, choice), stream: true }, { signal });
     const texts: string[] = [];
     let final: Anthropic.Beta.BetaMessage | undefined;
     let round: BetaMessageStream | undefined;
@@ -171,7 +179,7 @@ export class Claude {
         round = undefined;
         onUsage?.(final.model, final.usage);
         texts.push(textOf(final));
-        if (final.stop_reason === "refusal") throw new Error(`Claude declined (${final.stop_details?.category ?? "unknown"})`);
+        throwIfDeclined(final);
       }
     } catch (err) {
       const partial = round?.currentMessage;
@@ -187,18 +195,11 @@ export class Claude {
    * why it iterates rather than calling runUntilDone()). `after` sees each message before its tool calls run, and may
    * stop there or answer it (see AfterMessage). Returns the last message, if any.
    */
-  async runTools(
-    params: ToolRunParams,
-    onUsage: UsageCallback,
-    { signal, after }: RunToolsOptions = {},
-  ): Promise<Anthropic.Beta.BetaMessage | undefined> {
-    const runner = this.api.beta.messages.toolRunner(
-      { ...FALLBACK, model: this.model, output_config: { effort: this.effort }, ...params },
-      { signal },
-    );
+  async runTools(params: ToolRunParams, { onUsage, signal, after }: RunToolsOptions = {}): Promise<Anthropic.Beta.BetaMessage | undefined> {
+    const runner = this.api.beta.messages.toolRunner(this.request(params), { signal });
     let final: Anthropic.Beta.BetaMessage | undefined;
     for await (const message of runner) {
-      onUsage(message.model, message.usage);
+      onUsage?.(message.model, message.usage);
       final = message;
       const next = after?.(message);
       // Leaving the loop here means the message's tool calls never run.

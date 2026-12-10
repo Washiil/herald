@@ -1,8 +1,9 @@
 /** The code copilot: Claude proposes a change to a task's code, or explains it. Nothing is applied here. */
-import { fence, TASK_DOCS, withMonarchPrompt } from "../../agent/index.ts";
+import { TASK_DOCS, withMonarchPrompt } from "../../agent/index.ts";
 import { textOf } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
 import { isCourtier, type Requester } from "../../court/index.ts";
+import { fence } from "../../util/fence.ts";
 import type { CopilotChange, CopilotExplanation, CopilotRequest } from "../api.ts";
 import { codeDocs, courtierNote, readReply, TASK_SCOPE } from "./coding.ts";
 import { meter, UnusableReplyError } from "./shared.ts";
@@ -31,7 +32,7 @@ function systemPrompt(herald: Herald, mode: CopilotRequest["mode"], asker: Reque
   const base = `You are the code copilot in the admin panel of Herald, a Discord bot. You work on the JavaScript of one task: ${TASK_SCOPE}. ${job}${limits}
 
 ${codeDocs(TASK_DOCS)}`;
-  return withMonarchPrompt(base, herald.agent.monarchPrompt ?? "");
+  return withMonarchPrompt(base, herald.agent.monarchPrompt);
 }
 
 function userTurn(req: CopilotRequest, code: string): string {
@@ -59,8 +60,7 @@ export async function copilot(
   const reply = textOf(
     await herald.agent.claude.create(
       { max_tokens: MAX_TOKENS, system: systemPrompt(herald, req.mode, asker), messages: [{ role: "user", content: userTurn(req, code) }] },
-      spend.onUsage,
-      signal,
+      { onUsage: spend.onUsage, signal },
     ),
   );
   if (req.mode === "explain") return { explanation: reply, ...spend.spent() };
