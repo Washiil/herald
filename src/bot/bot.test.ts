@@ -99,6 +99,17 @@ test("a reply that only pings Herald is a command when it follows up on a decree
   expect(store.inbound({ limit: 10 }).map((r) => [r.text, r.handled_as])).toEqual([["tasks", "builtin"]]);
 });
 
+test("the requesters Herald makes are frozen, so code that reaches one can't change who it acts for", () => {
+  const { store, herald } = setup();
+  store.addCourtier("c1", "Colden");
+  for (const r of [herald.monarch(), herald.courtier("c1"), herald.requesterFor("c1", "x")!, herald.requesterFor("m", "Queen")!]) {
+    expect(Object.isFrozen(r)).toBe(true);
+    expect(() => {
+      (r as { role: string }).role = r.role === "monarch" ? "courtier" : "monarch";
+    }).toThrow(TypeError);
+  }
+});
+
 test("requesters: the monarch, courtiers, and nobody else", () => {
   const { store, herald, guild } = setup();
   store.addCourtier("c1", "Colden");

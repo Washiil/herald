@@ -10,6 +10,15 @@ export interface Requester {
 }
 
 /**
+ * A requester no one can change. Herald decides by requesters (who is acting, what they may cancel, whose a new task is),
+ * and generated code can reach one (ctx.requester), so every requester is made with this, as a fresh, frozen object
+ * holding only plain values.
+ */
+export function fixedRequester(r: Requester): Readonly<Requester> {
+  return Object.freeze({ id: String(r.id), role: r.role, name: String(r.name) });
+}
+
+/**
  * Tracks who the code running right now acts for. It follows awaits and timers, and task event
  * handlers are run inside it explicitly, so the guards always know whose code is calling.
  */

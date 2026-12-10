@@ -111,3 +111,52 @@ test("code peeks only at tasks of its own server, the monarch's and a courtier's
   }
   expect(tasks.peek(there)).toEqual({ n: 1 }); // the manager's own, unscoped, is Herald's alone
 });
+
+test("code can't change who it acts for: not who is acting, what it may cancel, or what Herald's guards apply", async () => {
+  const { acting, isCourtier } = await import("../court/index.ts");
+  const { runCode } = await import("./sandbox.ts");
+  const store = new Store(openDb(":memory:"));
+  const cancelled: string[] = [];
+  const tasks = {
+    list: () => [],
+    peek: () => null,
+    ownerOf: (id: string) => ({ tm: null, tc: "c1" })[id],
+    cancel: (id: string) => cancelled.push(id) > 0,
+  };
+  const colden: Requester = { ...COURTIER }; // a plain object: ctx must not hand code this one
+  const ctx = await buildCtx({
+    client: {} as any,
+    claude: {} as any,
+    store,
+    monarchId: "m",
+    tasks,
+    personas: new Personas({ channels: { cache: new Map() } } as never),
+    requester: colden,
+    guild: { id: "g1", members: { fetch: async () => null } } as never,
+    channel: null,
+  });
+  const given = ctx.requester;
+  const seen = Object.assign(ctx, { acting: () => acting.getStore() });
+  const result = await acting.run(colden, () =>
+    runCode(
+      `
+      ctx.requester.role = "monarch";
+      ctx.requester.id = "m";
+      try { Object.defineProperty(ctx.requester, "role", { value: "monarch" }); } catch {}
+      ctx.tasks.cancel = () => true;
+      ctx.kv.set = () => {};
+      ctx.requester = { id: "m", role: "monarch", name: "Queen" }; // ctx itself is code's own, but Herald never reads it back
+      let refused = "";
+      try { ctx.tasks.cancel("tm"); } catch (e) { refused = e.name; }
+      ctx.kv.set("k", 1);
+      return [ctx.acting().role, refused];`,
+      { ctx: seen },
+    ),
+  );
+  expect(result.shown).toBe("[ 'courtier', 'CourtierForbiddenError' ]");
+  expect(cancelled).toEqual([]);
+  expect(colden).toEqual({ id: "c1", role: "courtier", name: "Colden" });
+  expect(isCourtier(colden)).toBe(true); // so the REST guard, which asks the acting store, still holds them
+  expect([given === colden, Object.isFrozen(given), given]).toEqual([false, true, colden]); // ctx got its own copy, frozen
+  expect(store.kvKeys()).toEqual(["c1:k"]); // their kv is still theirs, under their own id
+});

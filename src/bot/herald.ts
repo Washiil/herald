@@ -1,6 +1,6 @@
 import type { Client, Guild, Message } from "discord.js";
 import type { AgentSetup } from "../agent/index.ts";
-import { acting, channelLineage, outsideActing, type Requester } from "../court/index.ts";
+import { acting, channelLineage, fixedRequester, outsideActing, type Requester } from "../court/index.ts";
 import type { Store, TaskRow } from "../db/index.ts";
 import { type ChannelFinder, resolveChannel } from "../discord/channels.ts";
 import { type MemberFinder, memberFinder } from "../discord/members.ts";
@@ -59,13 +59,13 @@ export class Herald {
     });
   }
 
-  // --- who is asking ---
+  // --- who is asking (frozen: Herald decides by them, and code can reach them; see fixedRequester) ---
   monarch(name = "the monarch"): Requester {
-    return { id: this.monarchId, role: "monarch", name };
+    return fixedRequester({ id: this.monarchId, role: "monarch", name });
   }
 
   courtier(userId: string): Requester {
-    return { id: userId, role: "courtier", name: this.store.getCourtier(userId)?.name ?? userId };
+    return fixedRequester({ id: userId, role: "courtier", name: this.store.getCourtier(userId)?.name ?? userId });
   }
 
   /** The monarch, a courtier, or null for anyone else. */
