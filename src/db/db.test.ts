@@ -21,6 +21,10 @@ const indexesOf = (db: Database, table: string) => names(db, "SELECT name FROM s
 const versionOf = (db: Database) => (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
 /** The version just before orders were dropped (shipped migrations never change, so neither does it). */
 const BEFORE_ORDERS_WENT = 21;
+/** The version just before statuses came. */
+const BEFORE_STATUSES = 22;
+/** The version just before tasks could issue decrees. */
+const BEFORE_TASK_DECREES = 23;
 
 test("a database from before orders went loses its orders and order sessions, and an order cast reads as a decree", () => {
   const latest = versionOf(openDb(":memory:"));
@@ -96,7 +100,7 @@ test("a fresh database has Herald's tables but no orders, and Studio sessions wi
 test("a database from before statuses gains their table, empty, and its indexes; a fresh one has it too", () => {
   const latest = versionOf(openDb(":memory:"));
   const db = new Database(":memory:");
-  migrate(db, NO_SEEDS, latest - 1);
+  migrate(db, NO_SEEDS, BEFORE_STATUSES);
   expect(tablesOf(db)).not.toContain("herald_statuses");
   db.run("INSERT INTO kv (key, value) VALUES ('kept', '1')");
   migrate(db);
@@ -111,6 +115,30 @@ test("a database from before statuses gains their table, empty, and its indexes;
   expect(new Store(db).kvGet("kept")).toBe(1);
   expect(CORE_TABLES).toContain("herald_statuses");
   expect(tablesOf(openDb(":memory:"))).toContain("herald_statuses");
+});
+
+test("a database from before tasks issued decrees gains the issuing task on decrees and the writing one on tasks, none set", () => {
+  const db = new Database(":memory:");
+  migrate(db, NO_SEEDS, BEFORE_TASK_DECREES);
+  db.run("INSERT INTO commands (at, channel_id, text, user_id) VALUES (1, 'c', 'ring', 'm')");
+  const commandId = (db.query("SELECT id FROM commands").get() as { id: number }).id;
+  db.run("INSERT INTO tasks (id, description, code, created_at, command_id) VALUES ('t1', 'bell', 'c', 1, ?)", [commandId]);
+  migrate(db);
+  expect(columnsOf(db, "commands")).toContain("task_id");
+  expect(indexesOf(db, "commands")).toContain("commands_task");
+  expect(columnsOf(db, "tasks")).toContain("written_by_task");
+  const store = new Store(db);
+  expect(store.getCommand(commandId)!.task_id).toBeNull();
+  expect(store.getTask("t1")!.written_by_task).toBeNull();
+
+  // A decree a task issued names it; a task its code made, or changed, names that task for good.
+  const issued = store.insertCommand({ channelId: "", text: "answer", userId: "c1", taskId: "t1" });
+  expect(store.getCommand(issued)).toMatchObject({ task_id: "t1", message_id: null, channel_id: "" });
+  store.insertTask({ id: "t2", description: "made", code: "c", commandId: issued, writtenByTask: "t1" });
+  expect(store.getTask("t2")!.written_by_task).toBe("t1");
+  store.updateTask("t2", { code: "c2", description: "made" });
+  store.updateTask("t1", { code: "c2", description: "bell", writtenByTask: "t9" });
+  expect([store.getTask("t2")!.written_by_task, store.getTask("t1")!.written_by_task]).toEqual(["t1", "t9"]);
 });
 
 test("a status is one row per server, member and name; setting it again keeps when it began; one whose time is up is gone at once", () => {

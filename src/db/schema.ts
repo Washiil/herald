@@ -42,6 +42,12 @@ export interface TaskRow {
   last_run_at: number | null;
   /** When it finished, errored or was cancelled; null while active. */
   ended_at: number | null;
+  /**
+   * The task whose decree (ctx.decree) last wrote this task's code, if one ever did: then this task's own ctx.decree never
+   * works, whoever changes it later, so tasks can't set off decrees in a chain. Null for code only people's decrees and the
+   * panel wrote.
+   */
+  written_by_task: string | null;
 }
 
 /** A status code put on a member in one server (ctx.status), until it's cleared or its time is up. */
@@ -63,6 +69,7 @@ export interface StatusRow {
 export interface CommandRow {
   id: number;
   at: number;
+  /** Where it was given; for a decree a task issued, the channel it acts in ("" if none). */
   channel_id: string;
   text: string;
   code: string; // JSON array of CodeEntry
@@ -70,10 +77,12 @@ export interface CommandRow {
   status: CommandStatus;
   /** Who gave the decree (null in rows from before this was recorded). */
   user_id: string | null;
-  /** The Discord message that gave it, so a reply to it is a follow-up (null in older rows). */
+  /** The Discord message that gave it, so a reply to it is a follow-up (null in older rows, and for a task's decree). */
   message_id: string | null;
   /** The server it acted on (for a DM decree, the server DM decrees act on). */
   guild_id: string | null;
+  /** The task that issued it (ctx.decree), its text written by that task's code; null for a decree someone gave. */
+  task_id: string | null;
 }
 
 /** One snippet a decree ran, as recorded in its command row. */

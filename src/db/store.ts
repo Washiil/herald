@@ -110,9 +110,12 @@ export class Store {
     commandId: number | null;
     ownerId?: string | null;
     guildId?: string | null;
+    /** The task whose decree wrote its code, if one did (see TaskRow.written_by_task). */
+    writtenByTask?: string | null;
   }): void {
     this.run(
-      "INSERT INTO tasks (id, description, code, created_at, command_id, owner_id, guild_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      `INSERT INTO tasks (id, description, code, created_at, command_id, owner_id, guild_id, written_by_task)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       t.id,
       t.description,
       t.code,
@@ -120,6 +123,7 @@ export class Store {
       t.commandId,
       t.ownerId ?? null,
       t.guildId ?? null,
+      t.writtenByTask ?? null,
     );
   }
   getTask(id: string): TaskRow | null {
@@ -139,9 +143,18 @@ export class Store {
   activeTasksOf(commandId: number): TaskRow[] {
     return this.all<TaskRow>("SELECT * FROM tasks WHERE status = 'active' AND command_id = ? ORDER BY created_at", commandId);
   }
-  /** Replaces a task's code and description, clearing the last error the old code left. */
-  updateTask(id: string, t: { code: string; description: string }): void {
-    this.run("UPDATE tasks SET code = ?, description = ?, last_error = NULL WHERE id = ?", t.code, t.description, id);
+  /**
+   * Replaces a task's code and description, clearing the last error the old code left. `writtenByTask` names the task whose
+   * decree wrote the new code, if one did; a task once so named stays so (see TaskRow.written_by_task).
+   */
+  updateTask(id: string, t: { code: string; description: string; writtenByTask?: string | null }): void {
+    this.run(
+      "UPDATE tasks SET code = ?, description = ?, last_error = NULL, written_by_task = COALESCE(?, written_by_task) WHERE id = ?",
+      t.code,
+      t.description,
+      t.writtenByTask ?? null,
+      id,
+    );
   }
   /** Changes only a task's description (its code, state and last error stay). */
   renameTask(id: string, description: string): void {
@@ -298,15 +311,18 @@ export class Store {
     userId?: string | null;
     messageId?: string | null;
     guildId?: string | null;
+    /** The task that issued it (ctx.decree), if one did. */
+    taskId?: string | null;
   }): number {
     return this.one<{ id: number }>(
-      "INSERT INTO commands (at, channel_id, text, user_id, message_id, guild_id) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+      "INSERT INTO commands (at, channel_id, text, user_id, message_id, guild_id, task_id) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
       Date.now(),
       c.channelId,
       c.text,
       c.userId ?? null,
       c.messageId ?? null,
       c.guildId ?? null,
+      c.taskId ?? null,
     )!.id;
   }
   appendCommandCode(id: number, entry: CodeEntry): void {

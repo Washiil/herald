@@ -253,6 +253,13 @@ const MIGRATIONS: Migration[] = [
   CREATE INDEX herald_statuses_expiry ON herald_statuses (expires_at) WHERE expires_at IS NOT NULL;
   CREATE INDEX herald_statuses_name ON herald_statuses (guild_id, name);
   `,
+  // A decree a task issued (ctx.decree) names that task; a task whose code such a decree wrote names it too, for good: its
+  // own ctx.decree never works, so tasks can't set off decrees in a chain.
+  `
+  ALTER TABLE commands ADD COLUMN task_id TEXT;
+  CREATE INDEX commands_task ON commands (task_id, id) WHERE task_id IS NOT NULL;
+  ALTER TABLE tasks ADD COLUMN written_by_task TEXT;
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */
