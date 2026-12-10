@@ -31,6 +31,23 @@ declare namespace Herald {
     guildId: string | null;
     /** How many of its runs in a row have failed (it's switched off after 5). */
     failures?: number;
+    /** The task and Herald events it listens to ("task:pet.fed"). */
+    hears?: string[];
+    /** The task events it has sent since it last started, the latest 16 ("task:pet.died"). */
+    emits?: string[];
+  }
+
+  /** What a handler of a task's event (task.on("task:…")) gets besides the payload. */
+  interface TaskEvent {
+    /** Its full name: "task:pet.died". */
+    name: string;
+    /** The task that sent it; null for Herald's own. */
+    taskId: string | null;
+    /** The courtier who owns that task; null for the monarch's and Herald's own. */
+    ownerId: string | null;
+    guildId: string | null;
+    /** When it was sent (ms). */
+    at: number;
   }
 
   /** Who a persona's posts come from: a name and, if given, an avatar (an image URL). */
@@ -112,11 +129,24 @@ declare namespace Herald {
     /** A JSON object kept in the database. Keep counters and progress here, never in local variables. Saved after each handler runs. */
     state: Record<string, any>;
     /**
+     * Hears another task's event, sent with task.emit: "task:" and its name. ("herald:" names are Herald's own events.)
+     * The handler gets its own copy of the payload and runs as this task's owner. Only this server's tasks are heard,
+     * never this one's own, and only while both run: events aren't stored. After 3 in a row of tasks setting each other
+     * off (timers set by a handler count as part of its chain), a further event is dropped.
+     */
+    on(event: `task:${string}` | `herald:${string}`, handler: (payload: any, event: TaskEvent) => unknown): void;
+    /**
      * Listens to a discord.js client event such as "messageCreate", "interactionCreate" (button clicks, select menus:
      * answer within 3 seconds) or "messagePollVoteAdd". Events caused by the bot itself (its personas' posts too) are
      * filtered out.
      */
     on(event: string, handler: (...args: any[]) => unknown): void;
+    /**
+     * Tells this server's other tasks that something happened: task.emit("pet.died", { owner }) is heard by
+     * task.on("task:pet.died", (payload, event) => …). `name` is 1 to 64 letters, digits, ".", "_" or "-"; the payload is
+     * JSON of at most 16 KB (ids and plain values, never discord.js objects), {} if left out. Returns before anyone hears it.
+     */
+    emit(name: string, payload?: unknown): void;
     /** Repeats `fn` every `ms` (minimum 1000ms). */
     every(ms: number, fn: () => unknown): void;
     /** Runs `fn` once at a time; if the bot was down then, as soon as it's back. Keep the time in task.state. */

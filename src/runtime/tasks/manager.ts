@@ -2,9 +2,11 @@ import * as discord from "discord.js";
 import type { TaskRow, TaskStatus } from "../../db/index.ts";
 import { describeError, errorLine, formatError } from "../../util/errors.ts";
 import { bus } from "../../util/events.ts";
-import { logger, workScope } from "../../util/log.ts";
+import { logger, workLogger, workScope } from "../../util/log.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
-import { fromOtherGuild, involvesBot } from "./events.ts";
+import { droppedLine, HERALD_EVENT, payloadJson, sentName, TaskBus } from "./bus.ts";
+import { type Chain, currentChain, inChain, START } from "./chain.ts";
+import { fromOtherGuild, involvesBot, sharesServer } from "./events.ts";
 import type { TaskPulse } from "./pulse.ts";
 import { TaskRun } from "./run.ts";
 import type { TaskApi, TaskChange, TaskManagerDeps, TaskSummary, TaskUpdate } from "./types.ts";
@@ -16,11 +18,31 @@ const FROZE_AT_BOOT = "Herald froze while starting this task last time, so it wa
 export class TaskManager<Ctx = unknown> implements TaskApi {
   private running = new Map<string, TaskRun>();
   private restoreInProgress = false;
+  /**
+   * Where tasks' events go (task.emit, and Herald's own): its own, so the Discord client can't fake one. A delivery leaves
+   * its sender's log scope and whoever is acting for it (deps.outside); the listener's run sets its own.
+   */
+  private readonly taskBus = new TaskBus((fn) => workScope.exit(() => (this.deps.outside ? this.deps.outside(fn) : fn())));
 
   constructor(private deps: TaskManagerDeps<Ctx>) {}
 
   list(guildId?: string | null): TaskSummary[] {
-    return [...this.running.values()].map((r) => ({ ...summarize(r.row), failures: r.failures })).filter(inGuild(guildId));
+    return [...this.running.values()].map((r) => ({ ...summarize(r.row), failures: r.failures, ...r.talk() })).filter(inGuild(guildId));
+  }
+
+  /**
+   * Sends Herald's own event "herald:<name>" to the running tasks of server `guildId` that listen for it (to every
+   * server's, if null), as a task's event is sent: a copy each, once, not stored, one hop along the running code's chain.
+   * Throws if the name or payload is bad. If it's dropped, the task whose code called this says so in its log, else
+   * Herald does.
+   */
+  emitHerald(name: string, payload: unknown, guildId: string | null): void {
+    const event = { name: sentName(HERALD_EVENT, name), taskId: null, ownerId: null, guildId, at: Date.now() };
+    if (this.taskBus.send(event, payloadJson(payload)) !== "dropped") return;
+    const { task } = currentChain();
+    const run = task ? this.running.get(task) : undefined;
+    if (run) run.output.write("warn", droppedLine(event.name));
+    else workLogger().warn(droppedLine(event.name));
   }
 
   /** What a running task waits on and how its latest runs went; null if it isn't running. */
@@ -222,20 +244,28 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
 
   /** Registers a task as running and runs its setup code, leaving what to do with a failure to the caller. */
   private async launch(row: TaskRow, ctx: Ctx): Promise<{ run: TaskRun; result: RunResult }> {
-    const run: TaskRun = new TaskRun(row, this.deps.client, {
+    const run: TaskRun = new TaskRun(row, this.deps.client, this.taskBus, {
       guard: (fn) => this.guard(run, fn),
       ignore: (args) => involvesBot(args, this.deps.botId(), this.deps.ownsWebhook) || fromOtherGuild(args, row.guild_id),
       save: () => this.persistState(run),
       done: () => this.stop(run, "done"),
     });
     this.running.set(row.id, run);
-    const result = await this.runAs(row, () => runCode(row.code, { ctx, task: run.handle, discord }, { onLog: run.output.write }));
+    // Setup code begins a chain: what it sends, and the timers it sets, are where the task's own chains start.
+    const result = await inChain(START, row.id, () =>
+      this.runAs(row, () => runCode(row.code, { ctx, task: run.handle, discord }, { onLog: run.output.write })),
+    );
     return { run, result };
   }
 
-  /** Wraps a task callback: skips it once stopped, runs it as the owner, saves state, times it, and counts failures. */
+  /**
+   * Wraps a task callback: skips it once stopped, runs it as the owner, saves state, times it, and counts failures. Each
+   * run is this task's code, part of the chain it's given. It keeps the async context it's called in: a Discord event's
+   * (so a courtier's code that fires one stays the courtier's, the rest guard and all), a timer's (where it was set), or
+   * a task event's, which the bus has taken out of its sender's (see taskBus).
+   */
   private guard<A extends unknown[]>(r: TaskRun, fn: (...args: A) => unknown) {
-    return async (...args: A): Promise<void> => {
+    const run = async (...args: A): Promise<void> => {
       if (r.stopped) return;
       this.deps.store.recordTaskRun(r.row.id);
       r.output.newRun();
@@ -252,6 +282,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       if (bus.listening("task.run")) bus.emit("task.run", { id: r.row.id, ms: performance.now() - started, ok: error === null, error });
       if (error !== null) this.recordFailure(r, error);
     };
+    return (chain: Chain, ...args: A): Promise<void> => inChain(chain, r.row.id, () => run(...args));
   }
 
   private runAs<T>(row: TaskRow, fn: () => T): T {
@@ -318,5 +349,5 @@ function summarize(row: TaskRow): TaskSummary {
 
 /** Keeps the tasks of server `guildId` (and any with none); keeps everything if no server is given. */
 function inGuild(guildId: string | null | undefined) {
-  return (t: TaskSummary) => !guildId || !t.guildId || t.guildId === guildId;
+  return (t: TaskSummary) => sharesServer(guildId, t.guildId);
 }

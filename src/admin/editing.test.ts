@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { acting } from "../court/index.ts";
 import { buildCtx } from "../runtime/ctx.ts";
+import { TaskBus } from "../runtime/tasks/bus.ts";
 import { TaskRun } from "../runtime/tasks/run.ts";
 import { bus, type HeraldEvents } from "../util/events.ts";
 import type { ApiError, CodeProblem, TaskEditResponse, ValidateResponse } from "./api.ts";
@@ -221,10 +222,10 @@ test("the editor's types need a session and declare every key of the real ctx an
     channel: null,
   });
   const row = { id: "tkeys", description: "d", state: "{}" } as any;
-  const handle = new TaskRun(row, new EventEmitter(), {
+  const handle = new TaskRun(row, new EventEmitter(), new TaskBus((fn) => fn()), {
     guard:
       (fn) =>
-      async (...a) =>
+      async (_chain, ...a) =>
         void (await fn(...a)),
     ignore: () => false,
     save() {},

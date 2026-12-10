@@ -2,7 +2,7 @@
 
 /** What a running task waits on and how its latest runs went: what the admin panel shows on its card. */
 export interface TaskPulse {
-  /** The Discord events it listens to. */
+  /** The events it listens to: Discord's ("messageCreate"), and other tasks' and Herald's ("task:pet.died"). */
   events: string[];
   /** Its repeating timers' periods, in ms. */
   every: number[];
@@ -10,4 +10,6 @@ export interface TaskPulse {
   nextRunAt: number | null;
   /** Its latest runs since it last started, oldest first: true for each that worked. */
   recentRuns: boolean[];
+  /** The task events it has sent since it last started (the latest few), by the names task.on takes ("task:pet.died"). */
+  emits: string[];
 }

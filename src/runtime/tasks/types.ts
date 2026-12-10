@@ -12,6 +12,10 @@ export interface TaskSummary {
   guildId: string | null;
   /** How many of its runs in a row have failed (running tasks only; it's stopped after 5). */
   failures?: number;
+  /** The task and Herald events it listens to ("task:pet.fed"), running tasks only. */
+  hears?: string[];
+  /** The task events it has sent since it started, the latest few ("task:pet.died"); running tasks only. */
+  emits?: string[];
 }
 
 /** The task controls generated code gets as ctx.tasks. */
@@ -32,7 +36,10 @@ export interface TaskHandle {
   readonly id: string;
   readonly description: string;
   state: Record<string, any>;
+  /** Listens to a Discord client event, or on the task bus to a task's ("task:…") or Herald's ("herald:…"). */
   on(event: string, handler: (...args: any[]) => unknown): void;
+  /** Tells this server's other tasks that something happened: they hear it as "task:<name>" (see bus.ts). */
+  emit(name: string, payload?: unknown): void;
   every(ms: number, fn: () => unknown): void;
   at(when: Date | number, fn: () => unknown): void;
   save(): void;
@@ -65,8 +72,17 @@ export interface TaskManagerDeps<Ctx> {
    * rebuilt from the row (at boot, or when the task's code is swapped).
    */
   taskCtx(row: TaskRow, from?: Ctx): Promise<Ctx>;
-  /** Runs a task's code (setup and every handler) on behalf of its owner, e.g. inside a courtier's guard. */
+  /**
+   * Runs a task's code (setup and every handler) on behalf of its owner, e.g. inside a courtier's guard. The monarch's
+   * may run as they are: a handler keeps whoever was acting when its Discord event fired (a courtier's code faking one
+   * stays a courtier's), and a task event's delivery has left its sender's (see `outside`).
+   */
   runAs?: <T>(row: TaskRow, fn: () => T) => T;
+  /**
+   * Runs Herald's own code outside whoever is acting. Every task event is delivered through it, as its sender is never
+   * the one acting for its listener: runAs then acts for the listener's owner.
+   */
+  outside?: <T>(fn: () => T) => T;
   /** Called when a task is shut off after repeated failures. */
   onFailure?: (row: TaskRow, error: string) => void;
 }

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { TaskPulse, TaskSummary } from "$api";
 import { every, liveCounts, liveOrder, trigger } from "./tasks.ts";
 
-const pulse = (p: Partial<TaskPulse> = {}): TaskPulse => ({ events: [], every: [], nextRunAt: null, recentRuns: [], ...p });
+const pulse = (p: Partial<TaskPulse> = {}): TaskPulse => ({ events: [], every: [], nextRunAt: null, recentRuns: [], emits: [], ...p });
 
 test("a timer's period reads in the largest unit it's a whole number of", () => {
 	expect(every(86_400_000)).toBe("every day");

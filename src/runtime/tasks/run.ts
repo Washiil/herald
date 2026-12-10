@@ -1,4 +1,6 @@
 import type { TaskRow } from "../../db/index.ts";
+import { droppedLine, heardName, onBus, payloadJson, sentName, TASK_EVENT, type TaskBus, type TaskEvent } from "./bus.ts";
+import { type Chain, currentChain } from "./chain.ts";
 import { TaskConsole } from "./console.ts";
 import type { TaskPulse } from "./pulse.ts";
 import { scheduleAt } from "./schedule.ts";
@@ -6,8 +8,12 @@ import type { Emitter, TaskHandle } from "./types.ts";
 
 /** What a running task needs from its manager: how to guard callbacks and how to save or finish. */
 export interface RunHooks {
-  /** Wraps a callback the task registers: runs it as the owner, counts failures and saves state. */
-  guard<A extends unknown[]>(fn: (...args: A) => unknown): (...args: A) => Promise<void>;
+  /**
+   * Wraps a callback the task registers: runs it as the owner, counts failures and saves state. Each call names the chain
+   * the run is part of (see chain.ts): a Discord event's is that of the code that fired it (START for one from Discord
+   * itself), a timer's that of the code that set it, and a task event's one hop on from its sender's.
+   */
+  guard<A extends unknown[]>(fn: (...args: A) => unknown): (chain: Chain, ...args: A) => Promise<void>;
   /** Whether an event's arguments were caused by the bot itself (such events are skipped). */
   ignore(args: unknown[]): boolean;
   save(): void;
@@ -17,8 +23,14 @@ export interface RunHooks {
 const MIN_INTERVAL_MS = 1000;
 /** How many of its latest runs' outcomes a task keeps, for its pulse. */
 const RECENT_RUNS = 12;
+/** How many of the event names it has sent a task keeps (the latest), for its pulse and the task lists. */
+const SENT_NAMES = 16;
 
-/** One running instance of a task: the `task` object its code sees and every listener and timer it registered. */
+/**
+ * One running instance of a task: the `task` object its code sees and every listener and timer it registered. Once it has
+ * stopped (finished, cancelled or swapped for new code), registering does nothing, so a handler still running then can't
+ * leave a listener or timer behind.
+ */
 export class TaskRun {
   readonly handle: TaskHandle;
   /** The state as last written to the database, as JSON. */
@@ -27,7 +39,8 @@ export class TaskRun {
   stopped = false;
   /** Where its code's console output goes, besides the setup's result. */
   readonly output: TaskConsole;
-  private readonly listeners: { event: string; fn: (...args: any[]) => void }[] = [];
+  /** What it listens to, on the Discord client or the task bus, and how to stop listening. */
+  private readonly listeners: { event: string; off: () => void }[] = [];
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly intervals = new Set<ReturnType<typeof setInterval>>();
   /** Its repeating timers' periods and when each was set, to work out when they fire next. */
@@ -35,10 +48,13 @@ export class TaskRun {
   /** When its one-off timers are due (each leaves once it fires). */
   private readonly due = new Set<number>();
   private readonly recent: boolean[] = [];
+  /** The task events it has sent since it started, by their full names ("task:pet.died"), the latest last. */
+  private readonly sent = new Set<string>();
 
   constructor(
     readonly row: TaskRow,
     private readonly client: Emitter,
+    private readonly bus: TaskBus,
     hooks: RunHooks,
   ) {
     this.savedState = row.state;
@@ -49,27 +65,42 @@ export class TaskRun {
       description: row.description,
       state: JSON.parse(row.state) as Record<string, any>,
       on(event, handler) {
+        if (onBus(event)) return run.hear(heardName(event), hooks.guard(handler));
+        if (run.stopped) return;
         const guarded = hooks.guard(handler);
         const fn = (...args: any[]) => {
-          if (!hooks.ignore(args)) void guarded(...args);
+          if (!hooks.ignore(args)) void guarded(currentChain(), ...args);
         };
-        run.listeners.push({ event, fn });
         run.client.on(event, fn);
+        run.listeners.push({ event, off: () => run.client.off(event, fn) });
+      },
+      emit(name, payload = {}) {
+        const full = sentName(TASK_EVENT, name);
+        const json = payloadJson(payload);
+        if (run.stopped) return;
+        run.noteSent(full);
+        const event = { name: full, taskId: row.id, ownerId: row.owner_id, guildId: row.guild_id, at: Date.now() };
+        if (run.bus.send(event, json) === "dropped") run.output.write("warn", droppedLine(full));
       },
       every(ms, fn) {
+        if (run.stopped) return;
         const period = Math.max(MIN_INTERVAL_MS, ms);
+        const guarded = hooks.guard(fn);
+        const chain = currentChain(); // its runs carry on the chain of the code that set it
         run.repeats.push({ ms: period, since: Date.now() });
-        run.intervals.add(setInterval(hooks.guard(fn), period));
+        run.intervals.add(setInterval(() => void guarded(chain), period));
       },
       at(when, fn) {
+        if (run.stopped) return;
         const guarded = hooks.guard(fn);
+        const chain = currentChain();
         const due = +when;
         run.due.add(due);
         scheduleAt(
           due,
           () => {
             run.due.delete(due);
-            void guarded();
+            void guarded(chain);
           },
           run.timers,
         );
@@ -79,10 +110,28 @@ export class TaskRun {
     };
   }
 
+  /** Listens for a task or Herald event on the bus, each delivery a run of the chain it continues (not once stopped). */
+  private hear(name: string, guarded: (chain: Chain, payload: unknown, event: TaskEvent) => Promise<void>): void {
+    if (this.stopped) return;
+    const off = this.bus.on(name, {
+      taskId: this.row.id,
+      guildId: this.row.guild_id,
+      hear: (payload, event, chain) => void guarded(chain, payload, event),
+    });
+    this.listeners.push({ event: name, off });
+  }
+
   /** Notes how a run went, keeping the latest few. */
   recordOutcome(ok: boolean): void {
     this.recent.push(ok);
     if (this.recent.length > RECENT_RUNS) this.recent.shift();
+  }
+
+  /** Notes an event name it sent, keeping the latest few. */
+  private noteSent(name: string): void {
+    this.sent.delete(name);
+    this.sent.add(name);
+    if (this.sent.size > SENT_NAMES) this.sent.delete(this.sent.values().next().value!);
   }
 
   /** What it waits on now and how its latest runs went. */
@@ -96,7 +145,17 @@ export class TaskRun {
       every: this.repeats.map((r) => r.ms),
       nextRunAt: next.length ? Math.min(...next) : null,
       recentRuns: [...this.recent],
+      emits: [...this.sent],
     };
+  }
+
+  /**
+   * The task and Herald events it listens to, and the task events it has sent lately, all by their full names (as
+   * task.on takes them): what other tasks can build on.
+   */
+  talk(): { hears: string[]; emits: string[] } {
+    const { events, emits } = this.pulse();
+    return { hears: events.filter(onBus), emits };
   }
 
   /** The current state as JSON. */
@@ -107,7 +166,7 @@ export class TaskRun {
   /** Marks the run stopped and removes every listener and timer it registered. */
   clear(): void {
     this.stopped = true;
-    for (const { event, fn } of this.listeners) this.client.off(event, fn);
+    for (const { off } of this.listeners) off();
     for (const t of this.timers) clearTimeout(t);
     for (const i of this.intervals) clearInterval(i);
   }

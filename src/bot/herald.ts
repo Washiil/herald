@@ -1,6 +1,6 @@
 import type { Client, Guild, Message } from "discord.js";
 import type { AgentSetup } from "../agent/index.ts";
-import { acting, channelLineage, type Requester } from "../court/index.ts";
+import { acting, channelLineage, outsideActing, type Requester } from "../court/index.ts";
 import type { Store, TaskRow } from "../db/index.ts";
 import { type ChannelFinder, resolveChannel } from "../discord/channels.ts";
 import { type MemberFinder, memberFinder } from "../discord/members.ts";
@@ -42,7 +42,7 @@ export class Herald {
     this.monarchId = monarchId;
     this.guildId = guildId;
     this.agent = agent;
-    this.personas = new Personas(client, (fn) => acting.exit(fn));
+    this.personas = new Personas(client, outsideActing);
     this.tasks = new TaskManager({
       client,
       store,
@@ -50,6 +50,7 @@ export class Herald {
       ownsWebhook: (id) => this.personas.owns(id),
       taskCtx: async (row, from) => forTask(from ?? (await this.restoreCtx(row)), row.id, { claude: agent.claude, store }),
       runAs: (row, fn) => (row.owner_id ? acting.run(this.courtier(row.owner_id), fn) : fn()),
+      outside: outsideActing,
       onFailure: (row, error) => {
         const text = `Task ${row.id} ("${row.description}") was switched off after repeated failures: ${error}`;
         void this.tellUser(this.monarchId, text);

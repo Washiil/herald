@@ -53,6 +53,14 @@ export function guildsInEvent(args: unknown[]): string[] {
 }
 
 /**
+ * Whether something of server `a` and something of server `b` (a task and an event, or a task list and a task) meet:
+ * the same server, or either has none (so a task with none sees every server, and so does what comes from none).
+ */
+export function sharesServer(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !a || !b || a === b;
+}
+
+/**
  * True if an event belongs to other servers only, so a task scoped to `guildId` shouldn't see it.
  * Events with no server (DMs, the bot's own user) reach every task.
  */

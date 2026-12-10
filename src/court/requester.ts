@@ -15,6 +15,11 @@ export interface Requester {
  */
 export const acting = new AsyncLocalStorage<Requester>();
 
+/** Runs `fn` outside whoever is acting, as Herald's own work: for what someone's code sets off but doesn't do itself. */
+export function outsideActing<T>(fn: () => T): T {
+  return acting.exit(fn);
+}
+
 export class CourtierForbiddenError extends Error {
   constructor(what: string) {
     super(`Courtiers may not do that (${what}). Only the monarch may.`);
