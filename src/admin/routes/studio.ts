@@ -12,6 +12,7 @@ import type {
   StudioTurnEvent,
 } from "../api.ts";
 import { codeSchema } from "../code.ts";
+import { requesterOf } from "../court.ts";
 import { studioSessions } from "../queries.ts";
 import { apiError, ndjson, param, route } from "../registry.ts";
 import { choosable } from "./settings.ts";
@@ -150,7 +151,7 @@ export const studioRoutes = [
     access: "monarch",
     body: newTask,
     // One step, so a session is never left unlinked from a task it started (which a second start would run again).
-    run: async ({ herald, params, body }): Promise<StudioStartResponse | Response> => {
+    run: async ({ herald, params, body, user }): Promise<StudioStartResponse | Response> => {
       const { store } = herald;
       const session = sessionOr404(herald, idOf(params));
       if (session instanceof Response) return session;
@@ -158,7 +159,7 @@ export const studioRoutes = [
       if (running || starting.has(session.id)) return apiError("This session's task is already running: update it instead.", 409);
       starting.add(session.id);
       try {
-        const made = await createTask(herald, body);
+        const made = await createTask(herald, body, requesterOf(herald, user!));
         if (made instanceof Response) return made;
         if (made.outcome === "failed")
           store.discardFailedTask(made.id); // nothing ran: a fixed draft starts a fresh one

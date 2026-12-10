@@ -447,7 +447,10 @@ export interface TaskEditResponse {
   running: boolean;
 }
 
-/** POST /api/tasks: a new task of the monarch's, from code, in a server (the one DM decrees act on, if left out). */
+/**
+ * POST /api/tasks: a new task, from code, in a server Herald is in (the one DM decrees act on, if left out). It's the
+ * signed-in person's: a courtier's runs as theirs, held to courtier limits.
+ */
 export interface TaskCreateRequest {
   code: string;
   description: string;

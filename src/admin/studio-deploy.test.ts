@@ -39,7 +39,7 @@ test("a setup that fails leaves the task errored, not running, with what went wr
   expect(store.getTask(finished.data.id)!.status).toBe("done");
 });
 
-test("code that can't run is refused before anything is saved, as is a missing description; and only the monarch may", async () => {
+test("code that can't run is refused before anything is saved, as is a missing description, a courtier's too", async () => {
   const before = store.activeTasks().length;
   const blocked = await call<{ problems: unknown[] }>("/api/tasks", {
     method: "POST",
@@ -51,9 +51,9 @@ test("code that can't run is refused before anything is saved, as is a missing d
   const courtier = await fetch(`${admin.url}/api/tasks`, {
     method: "POST",
     headers: { cookie: fixture.cookieFor(COURTIER), "content-type": "application/json" },
-    body: JSON.stringify({ code: RINGS, description: "Mine" }),
+    body: JSON.stringify({ code: "process.exit(1);", description: "Mine" }),
   });
-  expect(courtier.status).toBe(403);
+  expect(courtier.status).toBe(400);
   expect(store.activeTasks().length).toBe(before);
 });
 
