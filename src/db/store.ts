@@ -1,6 +1,5 @@
 import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
-import { EFFORTS, type Effort, type ModelChoice } from "../config/index.ts";
-import { bus } from "../util/events.ts";
+import { EFFORTS, type ModelChoice } from "../config/index.ts";
 import type { EndStatus } from "../util/outcome.ts";
 import { commandCode } from "./code-log.ts";
 import type {
@@ -13,7 +12,6 @@ import type {
   InboundRow,
   NoteRow,
   OutboundDmInput,
-  OutboundDmRow,
   StatusRow,
   StudioMessageInput,
   StudioMessageRow,
@@ -94,9 +92,16 @@ export class Store {
   modelChoice(): ModelChoice | null {
     const stored = this.stateGet("model_choice");
     if (!stored) return null;
-    const choice = JSON.parse(stored) as Partial<ModelChoice>;
-    const valid = typeof choice.model === "string" && choice.model !== "" && EFFORTS.includes(choice.effort as Effort);
-    return valid ? { model: choice.model!, effort: choice.effort! } : null;
+    let choice: { model?: unknown; effort?: unknown } | null;
+    try {
+      choice = JSON.parse(stored);
+    } catch {
+      return null;
+    }
+    const { model, effort } = choice ?? {};
+    const known = EFFORTS.find((e) => e === effort);
+    if (typeof model !== "string" || model === "" || !known) return null;
+    return { model, effort: known };
   }
   /** Keeps the monarch's model choice across restarts; null forgets it, going back to herald.toml's. */
   setModelChoice(choice: ModelChoice | null): void {
@@ -486,7 +491,6 @@ export class Store {
       u.cacheWriteTokens,
       u.costUsd,
     );
-    bus.emit("usage", u);
   }
   usageSince(sinceMs: number): UsageTotals {
     return this.one<UsageTotals>(
@@ -567,10 +571,6 @@ export class Store {
       m.text,
       m.files,
     )!.id;
-  }
-  /** The last `limit` DMs Herald sent `userId`, newest first. */
-  outboundDms(userId: string, limit: number): OutboundDmRow[] {
-    return this.all<OutboundDmRow>("SELECT * FROM outbound_dms WHERE user_id = ? ORDER BY id DESC LIMIT ?", userId, limit);
   }
 
   // --- Studio sessions (the admin panel's: one task's draft and its chat with Claude) ---

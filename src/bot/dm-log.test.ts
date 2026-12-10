@@ -2,12 +2,17 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { Collection } from "discord.js";
 import { acting } from "../court/index.ts";
-import { openDb, Store } from "../db/index.ts";
+import { type OutboundDmRow, openDb, Store } from "../db/index.ts";
 import { inChain, START } from "../runtime/tasks/chain.ts";
 import { bus } from "../util/events.ts";
 import { workScope } from "../util/log.ts";
 import { recordOutboundDm } from "./dm-log.ts";
 import { Herald } from "./herald.ts";
+
+/** The last `limit` DMs Herald logged to `userId`, newest first (the panel reads them with its own SQL). */
+function dmsTo(store: Store, userId: string, limit: number): OutboundDmRow[] {
+  return store.db.query("SELECT * FROM outbound_dms WHERE user_id = ? ORDER BY id DESC LIMIT ?").all(userId, limit) as OutboundDmRow[];
+}
 
 const BOT = "999";
 
@@ -53,7 +58,7 @@ test("a DM Herald sends is logged against its recipient and announced", async ()
   const off = bus.on("dm", (e) => void seen.push(e));
   await recordOutboundDm(herald, sent(herald, { files: 2 }));
   off();
-  expect(store.outboundDms("u1", 10)).toEqual([{ id: 1, at: 1000, user_id: "u1", channel_id: "c1", text: "done", files: 2 }]);
+  expect(dmsTo(store, "u1", 10)).toEqual([{ id: 1, at: 1000, user_id: "u1", channel_id: "c1", text: "done", files: 2 }]);
   expect(seen).toEqual([{ id: 1, at: 1000, userId: "u1", userName: "Una", channelId: "c1", text: "done", files: 2 }]);
 });
 
@@ -61,27 +66,27 @@ test("others' messages and Herald's messages in servers aren't logged", async ()
   const { store, herald } = setup();
   await recordOutboundDm(herald, sent(herald, { author: "u1" }));
   await recordOutboundDm(herald, sent(herald, { dm: false }));
-  expect(store.outboundDms("u1", 10)).toEqual([]);
+  expect(dmsTo(store, "u1", 10)).toEqual([]);
 });
 
 test("a DM channel that only knows Herald as its recipient is fetched to find the other one", async () => {
   const { store, fetched, herald } = setup();
   await recordOutboundDm(herald, sent(herald, { recipientId: BOT }));
   expect(fetched).toEqual(["c1"]);
-  expect(store.outboundDms("u1", 10)).toHaveLength(1);
+  expect(dmsTo(store, "u1", 10)).toHaveLength(1);
 });
 
 test("an embed-only DM is logged by its embeds' text", async () => {
   const { store, herald } = setup();
   await recordOutboundDm(herald, sent(herald, { content: "", embeds: [{ title: "Report", description: "All quiet" }, { title: null }] }));
-  expect(store.outboundDms("u1", 1)[0]?.text).toBe("Report\nAll quiet");
+  expect(dmsTo(store, "u1", 1)[0]?.text).toBe("Report\nAll quiet");
 });
 
 test("only Discord's echo of a DM is logged: one running code fired (a decree's, a task's) never is", async () => {
   const { store, herald } = setup();
   await acting.run({ id: "c1", role: "courtier", name: "Colden" }, () => recordOutboundDm(herald, sent(herald, { content: "forged" })));
   await workScope.run("task tfake", () => inChain(START, "tfake", () => recordOutboundDm(herald, sent(herald, { content: "forged" }))));
-  expect(store.outboundDms("u1", 10)).toEqual([]);
+  expect(dmsTo(store, "u1", 10)).toEqual([]);
   await recordOutboundDm(herald, sent(herald));
-  expect(store.outboundDms("u1", 10).map((d) => d.text)).toEqual(["done"]);
+  expect(dmsTo(store, "u1", 10).map((d) => d.text)).toEqual(["done"]);
 });

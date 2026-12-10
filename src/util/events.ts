@@ -1,6 +1,16 @@
 import type { LogLevel } from "./log.ts";
 import type { EndStatus } from "./outcome.ts";
 
+/** What Herald made of a message addressed to it: nothing (not from the court), a built-in or a decree. */
+export const HANDLED_AS = ["ignored", "builtin", "decree"] as const;
+export type HandledAs = (typeof HANDLED_AS)[number];
+
+/** A task still running, or how it ended. */
+export type TaskStatus = "active" | "done" | "cancelled" | "error";
+
+/** What a Claude call was paid for: a decree's own turns, a ctx.ai call, or the admin panel's AI features. */
+export type UsageSource = "decree" | "ai" | "admin";
+
 /**
  * What Herald announces as it works, for watchers such as the admin panel. Payloads hold only plain
  * ids, strings and numbers so they can be streamed as JSON as they are.
@@ -16,7 +26,7 @@ export interface HeraldEvents {
     channelId: string;
     isDm: boolean;
     text: string;
-    handledAs: "ignored" | "builtin" | "decree";
+    handledAs: HandledAs;
     commandId: number | null;
   };
   /** Herald sent someone a DM; `id` is its outbound log row. */
@@ -36,11 +46,13 @@ export interface HeraldEvents {
   };
   /** A decree ended, with what it reported and how long it took. */
   "command.end": { id: number; status: EndStatus; outcome: string; ms: number };
-  /** One Claude call was paid for: a decree turn, or ctx.ai. */
+  /** One Claude call was paid for: a decree turn, ctx.ai, or one of the admin panel's AI features. */
   usage: {
-    source: "decree" | "ai" | "admin";
+    source: UsageSource;
     commandId?: number | null;
     taskId?: string | null;
+    /** Who asked, for the admin panel's AI features. */
+    userId?: string | null;
     model: string;
     inputTokens: number;
     outputTokens: number;
@@ -51,7 +63,7 @@ export interface HeraldEvents {
   /** One run of a task's listener or timer. */
   "task.run": { id: string; ms: number; ok: boolean; error: string | null };
   /** A task started, was updated, or ended (`error` says why it errored, if it did). */
-  "task.status": { id: string; status: "active" | "done" | "cancelled" | "error"; error: string | null };
+  "task.status": { id: string; status: TaskStatus; error: string | null };
   /** A line Herald logged. */
   log: { level: LogLevel; scope: string | null; text: string; at: number };
 }

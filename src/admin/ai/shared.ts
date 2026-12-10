@@ -1,7 +1,7 @@
 /** What the admin panel's AI features share: metering their spend, and turning API failures into answers. */
 import Anthropic from "@anthropic-ai/sdk";
 import { describeApiError } from "../../agent/index.ts";
-import { type UsageCallback, type UsageLike, usageFields } from "../../ai/index.ts";
+import { type UsageCallback, usageRecorder } from "../../ai/index.ts";
 import type { Store } from "../../db/index.ts";
 import { inert } from "../../util/fence.ts";
 import type { AiSpend } from "../api.ts";
@@ -30,13 +30,12 @@ export function quotedName(name: string): string {
 
 /** Records each call's usage (source "admin") under `userId`, whoever asked, and adds up what this one request spent. */
 export function meter(store: Store, userId: string): { onUsage: UsageCallback; spent(): AiSpend } {
+  const record = usageRecorder(store, "admin", { userId });
   let cost = 0;
   let calls = 0;
   return {
-    onUsage: (model: string, usage: UsageLike) => {
-      const fields = usageFields(model, usage);
-      store.recordUsage({ source: "admin", userId, ...fields });
-      cost += fields.costUsd;
+    onUsage: (model, usage) => {
+      cost += record(model, usage).costUsd;
       calls++;
     },
     spent: () => ({ cost, calls }),

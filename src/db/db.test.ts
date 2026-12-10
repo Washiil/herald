@@ -1,8 +1,12 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { bus } from "../util/events.ts";
-import { CORE_TABLES, migrate, NO_SEEDS, openDb, Store } from "./index.ts";
+import { CORE_TABLES, migrate, NO_SEEDS, type OutboundDmRow, openDb, Store } from "./index.ts";
 import { relabelGuessedOutcomes } from "./migrations.ts";
+
+/** The last `limit` DMs Herald logged to `userId`, newest first (the panel reads them with its own SQL). */
+function dmsTo(store: Store, userId: string, limit: number): OutboundDmRow[] {
+  return store.db.query("SELECT * FROM outbound_dms WHERE user_id = ? ORDER BY id DESC LIMIT ?").all(userId, limit) as OutboundDmRow[];
+}
 
 test("migrations apply once and are idempotent", () => {
   const db = openDb(":memory:");
@@ -260,6 +264,10 @@ test("the monarch's model choice persists until forgotten, and a damaged one rea
   expect(store.modelChoice()).toBeNull();
   store.db.run('INSERT INTO herald_state (key, value) VALUES (\'model_choice\', \'{"model":"x","effort":"huge"}\')');
   expect(store.modelChoice()).toBeNull();
+  for (const damaged of ["{not json", "null"]) {
+    store.db.run("UPDATE herald_state SET value = ? WHERE key = 'model_choice'", [damaged]);
+    expect(store.modelChoice()).toBeNull();
+  }
 });
 
 test("task state and status persist", () => {
@@ -366,35 +374,15 @@ test("Herald's DMs are listed per recipient, newest first, and pruned by age wit
     commandId: null,
   });
 
-  expect(store.outboundDms("x", 10).map((m) => [m.at, m.files])).toEqual([
+  expect(dmsTo(store, "x", 10).map((m) => [m.at, m.files])).toEqual([
     [200, 1],
     [100, 0],
   ]);
-  expect(store.outboundDms("x", 1)).toHaveLength(1);
+  expect(dmsTo(store, "x", 1)).toHaveLength(1);
 
   expect(store.pruneMessages(250)).toBe(3); // two DMs and the inbound message
-  expect(store.outboundDms("x", 10)).toEqual([]);
-  expect(store.outboundDms("y", 10)).toHaveLength(1);
-});
-
-test("recorded usage is announced on the event bus", () => {
-  const store = new Store(openDb(":memory:"));
-  const seen: unknown[] = [];
-  const off = bus.on("usage", (e) => void seen.push(e));
-  const usage = {
-    source: "ai" as const,
-    taskId: "t1",
-    model: "m",
-    inputTokens: 3,
-    outputTokens: 2,
-    cacheReadTokens: 1,
-    cacheWriteTokens: 0,
-    costUsd: 0.5,
-  };
-  store.recordUsage(usage);
-  off();
-  expect(seen).toEqual([usage]);
-  expect(store.usageSince(0).calls).toBe(1);
+  expect(dmsTo(store, "x", 10)).toEqual([]);
+  expect(dmsTo(store, "y", 10)).toHaveLength(1);
 });
 
 test("a Studio session keeps its draft and chat, changes only what's given, and goes with its chat but not its task", () => {

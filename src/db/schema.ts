@@ -1,9 +1,10 @@
 /** Row shapes of Herald's own tables. Generated code keeps its own tables under the `x_` prefix. */
 
 import type { Effort } from "../config/schema.ts";
+import type { HandledAs, TaskStatus, UsageSource } from "../util/events.ts";
 import type { EndStatus } from "../util/outcome.ts";
 
-export type TaskStatus = "active" | "done" | "cancelled" | "error";
+export { HANDLED_AS, type HandledAs, type TaskStatus } from "../util/events.ts";
 /** A decree still running, or how it ended. */
 export type CommandStatus = "running" | EndStatus;
 
@@ -124,10 +125,6 @@ export interface BlockedChannelRow {
   name: string | null;
   added_at: number;
 }
-
-/** What Herald made of a message addressed to it: nothing (not from the court), a built-in or a decree. */
-export const HANDLED_AS = ["ignored", "builtin", "decree"] as const;
-export type HandledAs = (typeof HANDLED_AS)[number];
 
 /** A DM or @mention addressed to Herald, as logged. */
 export interface InboundInput {
@@ -261,7 +258,7 @@ export type StudioMessageInput = Pick<StudioMessageRow, "session_id" | "role" | 
 
 export interface UsageInput {
   /** A decree's own turns, a ctx.ai call, or the admin panel's AI features. */
-  source: "decree" | "ai" | "admin";
+  source: UsageSource;
   commandId?: number | null;
   taskId?: string | null;
   /** Who asked, for the admin panel's AI features: the signed-in person, charged for it ahead of any decree or task. */
