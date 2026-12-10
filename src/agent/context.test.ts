@@ -194,3 +194,18 @@ test("a typed decree's context is word for word what it always was, given in a s
     setSystemTime();
   }
 });
+
+test("a decree a task issued says so among recent decrees and in a follow-up, so its code's words don't read as its requester's", () => {
+  const store = new Store(openDb(":memory:"));
+  const issued = store.insertCommand({ channelId: "c", text: "answer Zed", userId: "c1", taskId: "tq3x9" });
+  store.finishCommand(issued, "ok", "Answered.");
+  const given = store.insertCommand({ channelId: "c", text: "ring a bell", userId: "c1" });
+  store.finishCommand(given, "ok", "Rang.");
+  store.insertCommand({ channelId: "c", text: "the current decree", userId: "m" });
+  expect(recentLines(store, null)).toEqual([
+    `Recent commands (oldest first):\n- #${issued} (issued by task tq3x9) "answer Zed" -> ok: Answered.\n- #${given} "ring a bell" -> ok: Rang.`,
+  ]);
+  expect(followUpLines(store.getCommand(issued), store, COLDEN)[0]).toBe(
+    `FOLLOW-UP: this command replies to decree #${issued}, "answer Zed", written by task tq3x9's code and run by the same requester. It ended ok: Answered.`,
+  );
+});
