@@ -306,7 +306,10 @@ export class Store {
   }
 
   // --- notes (what Herald remembers about people, runtime/memory.ts): per person, the most recently saved first ---
-  /** Saves a note, then keeps only the `keep` most recent about its person: the note, and how many older ones went. */
+  /**
+   * Saves a note, then keeps only `keep` about its person: the new one, whatever its time says (a clock set back, or
+   * others stored with a time still to come), and the most recent of the rest. The note, and how many older ones went.
+   */
   addNote(
     n: { userId: string; text: string; at: number; byUser: string; commandId: number | null },
     keep: number,
@@ -321,11 +324,13 @@ export class Store {
         n.commandId,
       )!;
       const dropped = this.run(
-        `DELETE FROM herald_notes WHERE user_id = ? AND id NOT IN
-         (SELECT id FROM herald_notes WHERE user_id = ? ORDER BY at DESC, id DESC LIMIT ?)`,
+        `DELETE FROM herald_notes WHERE user_id = ? AND id != ? AND id NOT IN
+         (SELECT id FROM herald_notes WHERE user_id = ? AND id != ? ORDER BY at DESC, id DESC LIMIT ?)`,
         n.userId,
+        note.id,
         n.userId,
-        keep,
+        note.id,
+        keep - 1,
       ).changes;
       return { note, dropped };
     })();

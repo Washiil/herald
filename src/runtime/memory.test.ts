@@ -52,6 +52,17 @@ test(`${NOTES_KEPT} notes are kept on each person, saving one more drops the old
   expect(store.notesOf(ZED.id).map((n) => n.text)).toEqual(["Zed's own"]); // only theirs counted
 });
 
+test("a note just saved is kept even when every kept note's time is later than now", () => {
+  const store = new Store(openDb(":memory:"));
+  const ahead = Date.now() + 86_400_000;
+  for (let i = 1; i <= NOTES_KEPT; i++)
+    store.addNote({ userId: CAP.id, text: `ahead ${i}`, at: ahead + i, byUser: CAP.id, commandId: null }, NOTES_KEPT);
+  const saved = save(store, CAP.id, "said now");
+  expect(saved).toMatchObject({ fresh: true, dropped: 1, note: { text: "said now" } });
+  const kept = store.notesOf(CAP.id).map((n) => n.text);
+  expect([kept.length, kept.at(-1), kept.includes("ahead 1")]).toEqual([20, "said now", false]);
+});
+
 test("forgetting: a courtier only notes about themselves (whoever saved them); the monarch any; a missing note is said so", () => {
   const store = new Store(openDb(":memory:"));
   const own = save(store, CAP.id, "Likes tea.").note.id;

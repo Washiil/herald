@@ -470,3 +470,15 @@ test("a person's notes: the most recently saved first, only the latest kept, an 
   expect(store.rewriteNote(999, { text: "x", at: 1, byUser: "m" })).toBeNull();
   expect([store.deleteNote(c.id), store.deleteNote(c.id), store.getNote(c.id)]).toEqual([true, false, null]);
 });
+
+test("a note just saved is kept whatever its time says; the oldest of the rest make room for it", () => {
+  const store = new Store(openDb(":memory:"));
+  const add = (text: string, at: number) => store.addNote({ userId: "u1", text, at, byUser: "u1", commandId: null }, 3);
+  add("ahead 1", 9000);
+  add("ahead 2", 9100);
+  add("ahead 3", 9200);
+  // The clock was set back, or these were stored with a time still to come: by its time, the new note is the oldest.
+  const said = add("said now", 100);
+  expect([said.dropped, store.getNote(said.note.id)?.text]).toEqual([1, "said now"]);
+  expect(store.notesOf("u1").map((n) => n.text)).toEqual(["ahead 3", "ahead 2", "said now"]);
+});
