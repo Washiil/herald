@@ -13,7 +13,7 @@ import type {
   StudioTurnEvent,
 } from "../api.ts";
 import { codeSchema } from "../code.ts";
-import { changeRefusal, goneLink, linkRefusal, mayTouchSession, requesterOf, sessionOwner, startOwner } from "../court.ts";
+import { changeRefusal, goneLink, linkRefusal, mayTouchSession, requesterOf, sessionOwner, startFor } from "../court.ts";
 import { studioSessions } from "../queries.ts";
 import { apiError, ndjson, param, route } from "../registry.ts";
 import { people } from "../views.ts";
@@ -184,19 +184,20 @@ export const studioRoutes = [
     access: "court",
     body: newTask,
     // One step, so a session is never left unlinked from a task it started (which a second start would run again). The task
-    // is whoever's code it is (see startOwner), whoever starts it: a courtier's code never runs as the monarch for being
-    // started by them, nor for being opened by them from the courtier's task.
+    // is whoever's code it is (see startFor), whoever starts it: a courtier's code never runs as the monarch for being
+    // started by them, nor for being opened by them from the courtier's task; and code a task's decree wrote stays unable to
+    // issue decrees.
     run: async ({ herald, params, body, user }): Promise<StudioStartResponse | Response> => {
       const { store } = herald;
       const session = sessionOr404(herald, idOf(params), requesterOf(herald, user!));
       if (session instanceof Response) return session;
       const running = session.task_id !== null && store.getTask(session.task_id)?.status === "active";
       if (running || starting.has(session.id)) return apiError("This session's task is already running: update it instead.", 409);
-      const owner = startOwner(herald, session);
-      if (!owner) return goneLink(session);
+      const startsAs = startFor(herald, session);
+      if (!startsAs) return goneLink(session);
       starting.add(session.id);
       try {
-        const made = await createTask(herald, body, owner);
+        const made = await createTask(herald, body, startsAs.owner, startsAs.writtenByTask);
         if (made instanceof Response) return made;
         if (made.outcome === "failed")
           store.discardFailedTask(made.id); // nothing ran: a fixed draft starts a fresh one

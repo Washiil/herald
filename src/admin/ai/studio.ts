@@ -142,7 +142,8 @@ const RECENT_FAILURES = 3;
 
 /**
  * How the task a session started is doing, for Claude's next turn: running, failing, dormant or ended, its runs, whether
- * it runs `draft` or an earlier version, its last error and its latest failed runs (from `events`, the event stream's
+ * it runs `draft` or an earlier version, whether it may issue decrees (not if a task's decree wrote it), its last error and
+ * its latest failed runs (from `events`, the event stream's
  * recent past). Short: it goes with every turn. Null if there's no such task.
  */
 export function taskStatus(herald: Herald, events: AdminEvent[], taskId: string, draft: string): string | null {
@@ -167,6 +168,11 @@ export function taskStatus(herald: Herald, events: AdminEvent[], taskId: string,
     `Task ${row.id} ("${row.description}") is ${doing}.`,
     `It has run ${row.runs} time${row.runs === 1 ? "" : "s"}${row.last_run_at ? `, last at ${new Date(row.last_run_at).toISOString()}` : ""}.`,
     row.code === draft ? "It runs the current code." : "It runs an earlier version: the current code hasn't been deployed yet.",
+    ...(row.written_by_task
+      ? [
+          `It can't issue decrees: a decree task ${row.written_by_task} issued wrote its code, so its ctx.decree always throws, whoever changes it.`,
+        ]
+      : []),
     ...(row.last_error ? [`Last error: ${truncate(row.last_error, STATUS_ERROR_CHARS)}`] : []),
     ...(failed.length ? ["Latest failed runs:", ...failed] : []),
   ].join("\n");

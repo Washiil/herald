@@ -76,13 +76,15 @@ const DISMISSED = "The task's owner is no longer in the court, so it wasn't star
  * Makes a task of `owner`'s as a decree would (TaskManager.create): checked like any code, saved as theirs, then its setup
  * runs now, as them, in `guildId`'s server (the home one if left out; court membership isn't per server, so any Herald is in);
  * a failed setup leaves it errored. A courtier's gets a courtier's ctx and runs held to courtier limits, then and after every
- * restart, as its row names them. The refusal, if it can't: also if a courtier owner isn't in the court (dismissed
- * meanwhile: a task that was already being set up is cancelled, as dismissing them would have).
+ * restart, as its row names them. `writtenByTask` carries the mark of code a task's decree wrote (from the Studio session's
+ * linked task): the new task may then issue no decrees either. The refusal, if it can't: also if a courtier owner isn't in
+ * the court (dismissed meanwhile: a task that was already being set up is cancelled, as dismissing them would have).
  */
 export async function createTask(
   herald: Herald,
   { code, description, guildId }: z.infer<typeof newTask>,
   owner: Requester,
+  writtenByTask: string | null = null,
 ): Promise<CreatedTask | Response> {
   const refused = codeRefusal(code);
   if (refused) return refused;
@@ -91,7 +93,8 @@ export async function createTask(
   const ctx = await herald.buildCtx({ requester: owner, guild: guild ?? null, channel: null });
   if (!inCourt(herald, owner)) return apiError(DISMISSED, 409);
   const ownerId = ownerIdOf(owner);
-  const { id, result } = await herald.tasks.create({ description, code, commandId: null, ctx, ownerId, guildId: guild?.id ?? null });
+  const guildOf = guild?.id ?? null;
+  const { id, result } = await herald.tasks.create({ description, code, commandId: null, ctx, ownerId, guildId: guildOf, writtenByTask });
   if (!inCourt(herald, owner)) {
     herald.tasks.cancel(id); // dismissing them cancels their active tasks, but this one may not have been saved as active yet
     return apiError(DISMISSED, 409);

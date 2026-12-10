@@ -74,6 +74,12 @@ async function callAs<T = any>(who: Who, path: string, method = "GET", body?: un
   return { status: res.status, data: (json ? await res.json() : await res.text()) as T }; // (a turn streams lines of JSON)
 }
 
+/** The text of a request's last user turn. */
+const lastUserText = (body: any): string => {
+  const content = body.messages.at(-1).content;
+  return typeof content === "string" ? content : content.map((c: any) => c.text ?? c.content ?? "").join("\n");
+};
+
 /** A Studio turn as `who`: its status and the events it streamed. */
 async function turnAs(who: Who, id: number, instruction = "make it ring", f: Fixture = fixture) {
   const res = await fetch(`${f.admin.url}/api/studio/sessions/${id}/turn`, {
@@ -200,6 +206,64 @@ test("one change at a time to a running task: another sent while one's ctx or se
   } finally {
     herald.buildCtx = build;
     for (const task of [id, other, third]) herald.tasks.cancel(task);
+  }
+});
+
+test("a task a task's decree wrote stays unable to issue decrees through every change the panel makes, and the Studio carries that on", async () => {
+  const code = "task.on('messageCreate', () => {});";
+  const marked = async (ownerId: string | null) => {
+    const requester = ownerId ? herald.courtier(ownerId) : herald.monarch();
+    const ctx = await herald.buildCtx({ requester, guild: null, channel: null });
+    return (await herald.tasks.create({ description: "written by a task", code, commandId: null, ctx, ownerId, writtenByTask: "tw" })).id;
+  };
+  const markOf = (id: string) => store.getTask(id)!.written_by_task;
+  for (const [who, ownerId] of [
+    ["owner", COURTIER],
+    ["monarch", COURTIER],
+    ["monarch", null],
+  ] as const) {
+    const id = await marked(ownerId);
+    for (const body of [
+      { code: `${code} // new`, writtenByTask: null, written_by_task: null },
+      { state: { v: 1 } },
+      { description: "renamed" },
+    ]) {
+      expect((await callAs(who, `/api/tasks/${id}`, "PUT", body)).status).toBe(200);
+      expect([who, markOf(id)]).toEqual([who, "tw"]);
+    }
+    expect((await callAs(who, `/api/tasks/${id}/restart`, "POST", {})).status).toBe(200);
+    expect(markOf(id)).toBe("tw");
+    herald.tasks.cancel(id);
+  }
+  store.insertTask({ id: "tmarkdorm", description: "dormant", code: "1", commandId: null, ownerId: COURTIER, writtenByTask: "tw" });
+  expect((await callAs("owner", "/api/tasks/tmarkdorm", "PUT", { code: "2" })).data.applied).toBe("saved");
+  expect(markOf("tmarkdorm")).toBe("tw");
+
+  // The Studio: what it starts from a marked task's code is marked too, and its session stays on marked tasks.
+  for (const [who, ownerId] of [
+    ["owner", COURTIER],
+    ["monarch", null],
+  ] as const) {
+    const id = await marked(ownerId);
+    const session = (await callAs<StudioSessionHead>(who, "/api/studio/open", "POST", { taskId: id })).data;
+    script = () => ({ content: [text("It listens.")] });
+    await turnAs(who, session.id);
+    expect(lastUserText(bodies.at(-1))).toContain("It can't issue decrees: a decree task tw issued wrote its code");
+    herald.tasks.cancel(id);
+    const again = await startAs(who, session.id);
+    expect([who, again.status]).toEqual([who, 200]);
+    expect(markOf(again.data.id!)).toBe("tw");
+    const free = await taskOf(ownerId ? "owner" : "monarch");
+    const refused = {
+      error:
+        "This session holds code a task's decree wrote, so it stays linked to tasks that can't issue decrees: to start the code as one that may, put it in a new session.",
+    };
+    for (const taskId of [null, free]) {
+      expect(await callAs(who, `/api/studio/sessions/${session.id}`, "PATCH", { taskId })).toEqual({ status: 403, data: refused });
+    }
+    const other = await marked(ownerId);
+    expect((await callAs(who, `/api/studio/sessions/${session.id}`, "PATCH", { taskId: other })).status).toBe(200);
+    for (const task of [free, other]) herald.tasks.cancel(task);
   }
 });
 
