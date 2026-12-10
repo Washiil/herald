@@ -4,6 +4,7 @@ import { costBuiltins } from "./cost.ts";
 import { courtBuiltins } from "./court.ts";
 import { decreeBuiltins } from "./decrees.ts";
 import { helpBuiltin } from "./help.ts";
+import { memoryBuiltins } from "./memory.ts";
 import { statusBuiltins } from "./statuses.ts";
 import { taskBuiltins } from "./tasks.ts";
 import { type Builtin, type BuiltinEnv, type BuiltinReply, MONARCH_ONLY } from "./types.ts";
@@ -22,6 +23,7 @@ export const BUILTINS: Builtin[] = [
   ...channelBuiltins,
   ...decreeBuiltins,
   ...statusBuiltins,
+  ...memoryBuiltins,
   ...costBuiltins,
 ];
 
