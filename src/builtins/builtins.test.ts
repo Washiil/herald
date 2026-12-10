@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
+import { Statuses } from "../runtime/statuses.ts";
 import { TaskManager } from "../runtime/tasks/index.ts";
 import { BUILTINS, type BuiltinEnv, handleBuiltin } from "./index.ts";
 
@@ -18,9 +19,11 @@ function setup(requester: Requester = MONARCH, members: any[] = []) {
   const store = new Store(openDb(":memory:", { blockedChannels: ["200000000000000001", "200000000000000002"] }));
   const client = new EventEmitter();
   const tasks = new TaskManager({ client, store, botId: () => "bot", taskCtx: async (_row, from) => from ?? {} });
+  const statuses = new Statuses({ store, announce: () => {} });
   const env: BuiltinEnv = {
     store,
     tasks,
+    statuses,
     requester,
     findMember: async (q) => members.filter((m) => m.id === q || m.user.username.toLowerCase().includes(q.toLowerCase())),
     findChannel: (q) => {
@@ -31,7 +34,7 @@ function setup(requester: Requester = MONARCH, members: any[] = []) {
     },
   };
   const run = async (command: string, as?: Requester) => (await handleBuiltin(command, as ? { ...env, requester: as } : env))?.text;
-  return { store, tasks, env, run, client };
+  return { store, tasks, statuses, env, run, client };
 }
 
 test("natural-language decrees are not treated as built-ins", async () => {
@@ -221,4 +224,33 @@ test("tasks, stop all and history cover only the server the command acts on", as
   store.insertCommand({ channelId: "c2", text: "decree in g2", guildId: "g2" });
   expect(await run("history")).toContain("decree in g1");
   expect(await run("history")).not.toContain("decree in g2");
+});
+
+test("status shows your statuses in this server, or someone's; only a bare status, or one with a mention or an id, is it", async () => {
+  const { env, statuses } = setup(COURTIER);
+  const here = { ...env, guildId: "g1" };
+  const say = async (command: string, where: BuiltinEnv = here) => (await handleBuiltin(command, where))?.text;
+  expect(await say("status")).toBe("You have no statuses here.");
+
+  statuses.set("g1", "c1", "cursed", null, "m");
+  statuses.set("g1", "c1", "infected", 60_000, "m");
+  statuses.set("g2", "c1", "elsewhere", null, "m");
+  // The oldest first (in the same moment, by name), each with when it began and when it ends.
+  expect(await say("STATUS")).toMatch(
+    /^\*\*Statuses of <@c1>\*\*\n`cursed` · since <t:\d+:R> · until cleared\n`infected` · since <t:\d+:R> · ends <t:\d+:R>$/,
+  );
+
+  const zed = "123456789012345678";
+  statuses.set("g1", zed, "jester", null, "c1");
+  for (const asked of [`status <@${zed}>`, `status <@!${zed}>`, `status ${zed}`]) expect(await say(asked)).toContain("`jester`");
+  expect(await say("status <@223456789012345678>")).toBe("<@223456789012345678> has no statuses here.");
+  expect(await say("status", env)).toBe("Statuses belong to a server, and there's none to look in.");
+  // A stored end that isn't a date (from before ends were kept to real dates) is said so, not printed as nonsense.
+  env.store.putStatus({ guildId: "g1", userId: zed, name: "odd", at: Date.now(), expiresAt: 1e300, byUser: "m", byTask: null });
+  expect(await say(`status ${zed}`)).toContain("`odd` · since <t:");
+  expect(await say(`status ${zed}`)).toContain("ends at a time that can't be read");
+  // Anything more is a decree.
+  for (const decree of ["status report on the server please", "status of the bells", "statuses", "status @zed", `status ${zed} please`]) {
+    expect(await handleBuiltin(decree, here)).toBeNull();
+  }
 });

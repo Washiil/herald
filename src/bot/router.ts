@@ -64,10 +64,11 @@ export async function onMessage(herald: Herald, message: Message): Promise<void>
 
 /** Carries out a command from the monarch or a courtier, recording what it's handled as before any slow work. */
 async function obey(herald: Herald, message: Message, command: string, requester: Requester, record: Recorder): Promise<void> {
-  const { store, tasks } = herald;
+  const { store, tasks, statuses } = herald;
   const builtin = await handleBuiltin(command || "help", {
     store,
     tasks,
+    statuses,
     requester,
     findMember: herald.memberFinderFor(message),
     findChannel: herald.channelFinderFor(message),

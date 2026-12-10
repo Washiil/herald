@@ -2,6 +2,7 @@ import type { Requester } from "../court/index.ts";
 import type { Store } from "../db/index.ts";
 import type { ChannelFinder } from "../discord/channels.ts";
 import type { MemberFinder } from "../discord/members.ts";
+import type { Statuses } from "../runtime/statuses.ts";
 import type { TaskManager } from "../runtime/tasks/index.ts";
 
 export interface BuiltinReply {
@@ -13,6 +14,8 @@ export interface BuiltinReply {
 export interface BuiltinEnv {
   store: Store;
   tasks: TaskManager;
+  /** The statuses on members (ctx.status). */
+  statuses: Statuses;
   requester: Requester;
   /** Fuzzy member lookup in the server Herald acts on. */
   findMember: MemberFinder;
