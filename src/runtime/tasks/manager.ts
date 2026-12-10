@@ -336,17 +336,25 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
 
   /**
    * Delivers Herald's post, made as `posted`, one hop on: not to the task that posted it, nor past the hop limit, and not
-   * at all if who posted it is unknown (null).
+   * at all if who posted it is unknown (null), which is noted in Herald's log at debug level, by ids alone, so a task that
+   * didn't answer can be looked into.
    */
   private hearPost(r: TaskRun, message: unknown, posted: Chain | null, deliver: (chain: Chain) => void): void {
-    if (!posted || r.stopped || posted.task === r.row.id) return;
+    if (r.stopped) return;
+    if (!posted) {
+      logger(`task ${r.row.id}`).debug(
+        `Herald's post (message ${messageId(message)}) wasn't heard: Herald doesn't know which code posted it`,
+      );
+      return;
+    }
+    if (posted.task === r.row.id) return;
     const depth = posted.depth + 1;
     if (depth <= MAX_HOPS) {
       deliver({ task: null, origin: posted.task, depth });
       return;
     }
     if (!this.deps.posts?.firstDrop(message)) return;
-    const line = droppedLine(`A post (message ${String((message as { id?: unknown }).id)}) to tasks hearing Herald's`);
+    const line = droppedLine(`A post (message ${messageId(message)}) to tasks hearing Herald's`);
     const poster = posted.task ? this.running.get(posted.task) : undefined;
     if (poster) poster.output.write("warn", line);
     else workLogger().warn(line);
@@ -443,6 +451,12 @@ async function outcomeOf<A extends unknown[]>(fn: (...args: A) => unknown, args:
  */
 export function isFailing(t: Pick<TaskSummary, "failures">): boolean {
   return !!t.failures;
+}
+
+/** A message's id for a log line: a Discord id, or "?" for anything else (a faked one's id is the faker's text). */
+function messageId(message: unknown): string {
+  const id = (message as { id?: unknown } | null)?.id;
+  return typeof id === "string" && /^\d{1,20}$/.test(id) ? id : "?";
 }
 
 function summarize(row: TaskRow): TaskSummary {

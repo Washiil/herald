@@ -4,7 +4,7 @@ import { makeURLSearchParams, REST, Routes } from "discord.js";
 import { acting, installRestGuard, outsideActing } from "../../court/index.ts";
 import { openDb, Store } from "../../db/index.ts";
 import { bus } from "../../util/events.ts";
-import { workScope } from "../../util/log.ts";
+import { setLogLevel, workScope } from "../../util/log.ts";
 import { droppedLine } from "./bus.ts";
 import { beginChain, type Chain, currentChain, START } from "./chain.ts";
 import { TaskManager } from "./index.ts";
@@ -241,6 +241,35 @@ test("a post Herald can't trace is never heard: not with nothing in flight, nor 
   gateway({ id: "700000000000000002", author: { id: "bot", bot: true }, content: "unknown" });
   await settle(120); // the cap passes
   expect(seen).toEqual([]);
+});
+
+test("a post Herald can't trace is noted at debug level for each task that would have heard it, by ids alone", async () => {
+  const { start, gateway } = setup(60);
+  const lines: { level: string; scope: string | null; text: string }[] = [];
+  const off = bus.on("log", (e) => void lines.push({ level: e.level, scope: e.scope, text: e.text }));
+  setLogLevel("debug");
+  try {
+    const hearing = await start(HEARS_HERALD);
+    await start(LISTENER()); // doesn't hear Herald: nothing to say
+    gateway({ id: "700000000000000001", author: { id: "bot", bot: true }, content: "secret words" });
+    gateway({ id: "not an id\nFAKE LINE", author: { id: "bot", bot: true }, content: "more" });
+    await settle();
+    expect(lines.filter((l) => l.text.includes("wasn't heard"))).toEqual([
+      {
+        level: "debug",
+        scope: `task ${hearing}`,
+        text: "Herald's post (message 700000000000000001) wasn't heard: Herald doesn't know which code posted it",
+      },
+      {
+        level: "debug",
+        scope: `task ${hearing}`,
+        text: "Herald's post (message ?) wasn't heard: Herald doesn't know which code posted it",
+      },
+    ]);
+  } finally {
+    setLogLevel("info");
+    off();
+  }
 });
 
 test("a decree's post is still heard at depth 1, being known: Herald notes every post, a task's or not", async () => {
