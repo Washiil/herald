@@ -6,13 +6,12 @@ import { Claude } from "./ai/index.ts";
 import { keepInboxPruned, onReady } from "./bot/boot.ts";
 import { recordOutboundDm } from "./bot/dm-log.ts";
 import { Herald } from "./bot/herald.ts";
+import { installHooks } from "./bot/hooks.ts";
 import { onMessage } from "./bot/router.ts";
 import { exitOnSignals, type Stopper, shutdown } from "./bot/shutdown.ts";
 import { ConfigError, loadConfig, ROOT } from "./config/index.ts";
-import { installChannelBlockGuard, installListenerGuard, installRestGuard } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
 import { createClient, explainDisallowedIntents } from "./discord/client.ts";
-import { installModerationLog } from "./discord/moderation-log.ts";
 import { errorMessage } from "./util/errors.ts";
 import { log, logUncaught, setLogLevel } from "./util/log.ts";
 
@@ -51,23 +50,8 @@ const herald = new Herald({
   agent: { claude, systemPrompt: systemPrompt(monarchPrompt), monarchPrompt },
 });
 
-const isBlockedChannel = (id: string) => herald.isBlockedChannel(id);
-// Every ban, kick and timeout is logged with the decree or task behind it (before the guard, so refusals aren't).
-installModerationLog(client.rest);
-// Every Discord API call made while a courtier is acting is checked against their allowlist,
-// and no call from anyone may touch a blocked channel.
-// Posts through Herald's persona webhooks count as posts in their channels, and courtiers may make them, as they may
-// answer interactions through Herald's application webhook.
-installRestGuard(client.rest, {
-  heraldId: () => client.user?.id,
-  isBlockedChannel,
-  webhooks: herald.personas,
-  applicationId: () => client.application?.id,
-});
-// Events from blocked channels never reach a listener: commands there are ignored and tasks never see them.
-installChannelBlockGuard(client, isBlockedChannel);
-// ...including from event listeners and collectors a courtier's code registers, which Discord fires out of context.
-installListenerGuard();
+// The moderation log, post origins and guards on discord.js (in the order that keeps a refused request out of the logs).
+installHooks(herald);
 
 client.on(Events.MessageCreate, (message) => onMessage(herald, message));
 client.on(Events.MessageCreate, (message) => recordOutboundDm(herald, message));
