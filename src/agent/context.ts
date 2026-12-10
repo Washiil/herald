@@ -86,7 +86,7 @@ function issuerLines(issuer: IssuingTask | null | undefined, store: Store): stri
     ? `courtier ${inert(store.getCourtier(issuer.ownerId)?.name ?? issuer.ownerId)} (id ${issuer.ownerId})`
     : "the monarch";
   return [
-    `ISSUED BY A TASK: task ${issuer.id} ("${clip(inert(issuer.description), MAX_RECENT_TEXT)}"), whose owner is ${owner}, issued this decree from its code (ctx.decree). Its text, the command after this context, was written by that code, not typed by the requester below; it runs as the requester, with their powers and limits.`,
+    `ISSUED BY A TASK: task ${issuer.id} ("${inert(clip(issuer.description, MAX_RECENT_TEXT))}"), whose owner is ${owner}, issued this decree from its code (ctx.decree). Its text, the command after this context, was written by that code, not typed by the requester below; it runs as the requester, with their powers and limits.`,
     "Your report goes back to the task's code, to no one else: post anything that should be seen before you report. A task this decree creates can never issue decrees, and updating a task from this decree bars it from ever issuing decrees, whoever changes it later; nothing this decree sets off can issue one either.",
   ];
 }
@@ -230,24 +230,31 @@ function stateLines(store: Store, activeTasks: TaskSummary[], statusesInUse: Con
 }
 
 /**
- * An earlier decree's text, quoted, cut to `max` if given. A declined decree's text is left out:
- * Claude's safety classifiers read the whole request, so repeating it would get later decrees declined too.
+ * An earlier decree's text, quoted (inert), cut to `max` if given: in the context, and wherever a tool shows one. A
+ * declined decree's text is left out: Claude's safety classifiers read the whole request, so repeating it would get later
+ * decrees declined too.
  */
-function quoted(row: Pick<CommandRow, "text" | "outcome">, max?: number): string {
+export function quoted(row: Pick<CommandRow, "text" | "outcome">, max?: number): string {
   if (isDeclined(row.outcome)) return "(text left out: it was declined)";
-  const text = inert(row.text);
-  return `"${max ? clip(text, max) : text}"`;
+  return `"${inert(max ? clip(row.text, max) : row.text)}"`;
 }
 
 /**
- * The code an earlier decree ran, fenced as data, line breaks and all so it stays readable: the code and what each
- * snippet was said to do were written by Claude for whoever gave that decree, so none of it can pass for one of
- * Herald's own lines or fences. Each snippet's description goes on one line (inert), as its header is Herald's. Cut to
- * MAX_FOLLOW_UP_CODE before fencing, so a cut tag is escaped as any other.
+ * Code fenced as data, `about` saying whose (Herald's own words), line breaks and all so it stays readable: it was written
+ * by Claude or a person for someone, so none of it can pass for one of Herald's own lines or fences. Cut to `max`, if
+ * given, before fencing, so a cut tag is escaped as any other.
  */
-function quotedCode(commandId: number, snippets: CodeEntry[]): string {
+export function quotedCode(code: string, about: string, max?: number): string {
+  return fence("data", max ? truncate(code, max) : code, attr("about", about));
+}
+
+/**
+ * The code an earlier decree ran, as one listing fenced as data (quotedCode). Each snippet's description, which Claude
+ * wrote, goes on one line (inert), as its header is Herald's.
+ */
+export function quotedDecreeCode(commandId: number, snippets: CodeEntry[], max?: number): string {
   const listing = formatCode(snippets.map((s) => ({ ...s, description: inert(s.description) })));
-  return fence("data", truncate(listing, MAX_FOLLOW_UP_CODE), attr("about", `the code decree #${commandId} ran`));
+  return quotedCode(listing, `the code decree #${commandId} ran`, max);
 }
 
 /**
@@ -268,7 +275,8 @@ export function followUpLines(row: CommandRow | null | undefined, store: Store, 
     lines.push(`Tasks #${row.id} started that are still active: ${tasks.map((t) => `${t.id} (${inert(t.description)})`).join(", ")}`);
   const snippets = commandCode(row);
   if (!snippets.length) lines.push(`#${row.id} ran no code.`);
-  else if (isMonarch(requester) || row.user_id === requester.id) lines.push(`Code #${row.id} ran:\n${quotedCode(row.id, snippets)}`);
+  else if (isMonarch(requester) || row.user_id === requester.id)
+    lines.push(`Code #${row.id} ran:\n${quotedDecreeCode(row.id, snippets, MAX_FOLLOW_UP_CODE)}`);
   else lines.push(`#${row.id}'s code is only shown to the monarch and whoever gave it.`);
   return lines;
 }
@@ -289,7 +297,7 @@ export function recentLines(store: Store, guild: Pick<Guild, "id"> | null): stri
     .reverse(); // skip the current command
   if (!recent.length) return [];
   const line = (c: (typeof recent)[number]) =>
-    `- #${c.id}${issuedNote(c)} ${quoted(c, MAX_RECENT_TEXT)} -> ${c.status}${c.outcome ? `: ${inert(c.outcome).slice(0, MAX_RECENT_TEXT)}` : ""}`;
+    `- #${c.id}${issuedNote(c)} ${quoted(c, MAX_RECENT_TEXT)} -> ${c.status}${c.outcome ? `: ${inert(clip(c.outcome, MAX_RECENT_TEXT))}` : ""}`;
   return [`Recent commands (oldest first):\n${recent.map(line).join("\n")}`];
 }
 

@@ -76,6 +76,7 @@ async function obey(herald: Herald, message: Message, command: string, requester
     tasks,
     statuses,
     requester,
+    monarchId: herald.monarchId,
     findMember: memberFinder(guild),
     findChannel: (query) => resolveChannel(guild, query),
     guildId: guild?.id,

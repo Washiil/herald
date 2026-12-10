@@ -126,7 +126,7 @@ async function agentWork(
   });
   if (extras?.attachments.lines.length) context += `\nAttachments:\n${extras.attachments.lines.join("\n")}`;
   const guildId = ctx.guild?.id ?? null;
-  const deps = { ctx, requester, store, tasks, commandId, guildId, issuedBy: scene.issuer?.id ?? null };
+  const deps = { ctx, requester, monarchId: herald.monarchId, store, tasks, commandId, guildId, issuedBy: scene.issuer?.id ?? null };
   return runAgent(herald.agent, command, context, deps, extras?.attachments.blocks);
 }
 

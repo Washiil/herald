@@ -19,6 +19,8 @@ export interface AgentDeps {
   ctx: HeraldCtx;
   /** Who gave the decree: frozen (see fixedRequester). */
   requester: Requester;
+  /** The monarch's user id, from Herald's settings: notes about them are theirs alone (runtime/memory.ts). */
+  monarchId: string;
   /** The server the decree acts on, as it was before any of its code ran: a task it creates belongs there. */
   guildId: string | null;
   store: Store;

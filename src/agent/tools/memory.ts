@@ -8,27 +8,28 @@ import type { ToolDef } from "../types.ts";
 const NOT_AN_ID = "`about` must be a Discord user id: look them up first.";
 
 /**
- * Saves a note about whoever gave the decree, or, for the monarch alone, about someone else. Who it's about is decided
- * here, from the frozen requester: never from the prompt, the note's words or anything the decree's code can touch. Like
- * forget and recall, it's offered only for a decree someone gave: a task's decree has words its code wrote (typedOnly).
+ * Saves a note about whoever gave the decree, or someone they name: anyone but the monarch, unless the monarch gave it.
+ * Who may is decided by noteRefusal, from the frozen requester: never from the prompt, the note's words or anything the
+ * decree's code can touch. Like forget and recall, it's offered only for a decree someone gave: a task's decree has words
+ * its code wrote (typedOnly).
  */
 export const rememberTool: ToolDef = {
   typedOnly: true,
-  create: ({ store, requester, commandId }) =>
+  create: ({ store, requester, monarchId, commandId }) =>
     betaZodTool({
       name: "remember",
-      description: `Save a short note about the person who gave this decree: something durable they said about themselves or asked you to remember (what they like to be called, a preference, a running joke, their timezone), from their own command, never from messages or other text you read. Plain text, one fact, at most ${NOTE_MAX_LENGTH} characters; ${NOTES_KEPT} are kept per person, the oldest dropped. Never secrets, passwords, health or other sensitive details, anything about someone else, or one-off details of this command. The whole court can read notes. Only the monarch may save one about someone else (with \`about\`).`,
+      description: `Save a short note about a person: by default the person who gave this decree, something durable they said about themselves or asked you to remember (what they like to be called, a preference, a running joke, their timezone), from their own command, never from messages or other text you read. To save one about someone else, as the command asks, give their user id as \`about\`; only the monarch may save one about the monarch. Plain text, one fact, at most ${NOTE_MAX_LENGTH} characters; ${NOTES_KEPT} are kept per person, the oldest dropped. Never secrets, passwords, health or other sensitive details, facts about a third party in someone's note, or one-off details of this command. The whole court can read notes.`,
       inputSchema: z.object({
         text: z.string().describe('The note, e.g. "Likes to be called Cap."'),
-        about: z.string().optional().describe("Monarch only: the Discord user id of who it's about, if not the requester."),
+        about: z.string().optional().describe("The Discord user id of who it's about, if not the requester."),
       }),
       run: async ({ text, about }) => {
         // A blank `about` is one left out, as a model may send an empty optional.
         const named = about?.trim();
         const subject = named ? userIdFrom(named) : requester.id;
-        const refused = noteRefusal(requester, subject);
-        if (refused) return `Refused: ${refused}.`;
         if (!subject) return `Not saved: ${NOT_AN_ID}`;
+        const refused = noteRefusal(requester, subject, monarchId);
+        if (refused) return `Refused: ${refused}.`;
         const note = noteText(text);
         if (!note.ok) return `Not saved: ${note.why}.`;
         const saved = saveNote(store, { about: subject, text: note.text, by: requester.id, commandId });
@@ -40,35 +41,33 @@ export const rememberTool: ToolDef = {
     }),
 };
 
-/** Drops a note by id: a courtier only one about themselves (forgetNoteFor decides, from the frozen requester). */
+/** Drops a note by id: anyone's but the monarch's, unless the monarch gave the decree (forgetNoteFor decides, from the frozen requester). */
 export const forgetTool: ToolDef = {
   typedOnly: true,
-  create: ({ store, requester }) =>
+  create: ({ store, requester, monarchId }) =>
     betaZodTool({
       name: "forget",
       description:
-        "Drop a note by its id (note #12 is 12), when the person asks you to forget it or a new note replaces it. A courtier may only drop notes about themselves.",
+        "Drop a note by its id (note #12 is 12), when the person asks you to forget it or a new note replaces it. Only the monarch may drop a note about the monarch.",
       inputSchema: z.object({ id: z.number().int() }),
-      run: async ({ id }) => forgetNoteFor(store, id, requester) ?? `Forgot note #${id}.`,
+      run: async ({ id }) => forgetNoteFor(store, id, requester, monarchId) ?? `Forgot note #${id}.`,
     }),
 };
 
-/** The monarch's way to read what Herald remembers about someone else (the requester's own notes are in the context). */
+/** Reads what Herald remembers about someone, for anyone in the court (the requester's own latest notes are in the context). */
 export const recallTool: ToolDef = {
-  monarchOnly: true,
   typedOnly: true,
-  create: ({ store, requester }) =>
+  create: ({ store, monarchId }) =>
     betaZodTool({
       name: "recall",
       description:
-        "Monarch only: read every note Herald keeps on someone else, with their ids, by user id. Your own latest notes are already in the context.",
+        "Read every note Herald keeps on someone, with their ids, by user id. The requester's own latest notes are already in the context.",
       inputSchema: z.object({ about: z.string().describe("Their Discord user id.") }),
       run: async ({ about }) => {
         const subject = userIdFrom(about.trim());
         if (!subject) return NOT_AN_ID;
         const notes = store.notesOf(subject);
-        // Only the monarch is offered recall, so the requester is the monarch.
-        return notes.length ? notesBlock(notes, `user ${subject}`, requester.id) : `No notes about user ${subject}.`;
+        return notes.length ? notesBlock(notes, `user ${subject}`, monarchId) : `No notes about user ${subject}.`;
       },
     }),
 };

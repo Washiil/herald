@@ -17,6 +17,8 @@ export interface BuiltinEnv {
   /** The statuses on members (ctx.status). */
   statuses: Statuses;
   requester: Requester;
+  /** The monarch's user id, from Herald's settings. */
+  monarchId: string;
   /** Fuzzy member lookup in the server Herald acts on. */
   findMember: MemberFinder;
   /** Channel lookup in the server Herald acts on. */
@@ -35,7 +37,17 @@ export interface Builtin {
   pattern: RegExp;
   /** Refuse anyone but the monarch before running. */
   monarchOnly?: boolean;
-  run(match: RegExpMatchArray, env: BuiltinEnv): BuiltinReply | string | Promise<BuiltinReply | string>;
+  /**
+   * Answers the command; null when it turns out not to be this built-in (a word that only looks like a task id, as in
+   * "code toast" or "stop tests", with no task of that id), so it goes on to the next built-in, or to Claude as a decree.
+   */
+  run(match: RegExpMatchArray, env: BuiltinEnv): BuiltinReply | string | null | Promise<BuiltinReply | string | null>;
 }
 
 export const MONARCH_ONLY = "Only the monarch may do that.";
+
+/**
+ * A task id as typed after a command (`code`, `stop`), as a pattern fragment whose one group is the id: bare, or as
+ * `tasks` prints it (in backticks) or quoted, with or without a #, so a pasted id isn't taken for a decree.
+ */
+export const TASK_ID = "[`'\"]?#?(t[a-z0-9]{4})[`'\"]?";

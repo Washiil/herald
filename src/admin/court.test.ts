@@ -10,10 +10,9 @@ import { join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { COURTIER_LIMITS } from "../agent/index.ts";
 import { Claude } from "../ai/index.ts";
-import { dismissCourtier } from "../builtins/court.ts";
-import { acting } from "../court/index.ts";
+import { acting, dismissCourtier } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
-import { escapeFenceTags } from "../util/fence.ts";
+import { escapeFenceTags, FENCED_CODE_ESCAPES } from "../util/fence.ts";
 import { refuseSql } from "./ai/sql.ts";
 import type {
   AskResponse,
@@ -728,9 +727,7 @@ test("code with < or > beside a fence tag's name reaches Claude escaped, with a 
   const turn = asked.messages.at(-1).content as string;
   expect(turn).toStartWith(`<data about="the current code">\n${escaped}\n</data>`); // the hostile line can't close the fence
   expect(turn.match(/<\/data>/g)).toHaveLength(1);
-  expect(asked.system[0].text).toContain(
-    "In it, a < or > beside one of the names Herald's tags use (data, context, command, notes, attachment) is written &lt; or &gt;, so the code can't end the tag: they stand for < and >, and the code you write has < and > as they are.",
-  );
+  expect(asked.system[0].text).toContain(`In it, ${FENCED_CODE_ESCAPES}`);
   expect(store.studioMessages(session.id).at(-1)!.code).toBe(code); // the code as it was, not as it was shown
 
   const id = await taskOf("monarch");

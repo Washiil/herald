@@ -35,6 +35,7 @@ export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<B
     if (!match) continue;
     if (builtin.monarchOnly && !isMonarch(env.requester)) return { text: MONARCH_ONLY };
     const reply = await builtin.run(match, env);
+    if (reply === null) continue;
     return typeof reply === "string" ? { text: reply } : reply;
   }
   return null;

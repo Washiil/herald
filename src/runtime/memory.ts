@@ -1,10 +1,11 @@
 /**
- * What Herald remembers about people: a few short notes on each person, kept across servers, of durable things they said
- * about themselves (what they like to be called, their preferences, a running joke, their timezone) or the monarch said
- * about them. Decrees save and drop them (the remember and forget tools), the monarch edits them in the panel, and code
- * reads them (ctx.memory.of). A person's latest notes go into the context of every decree they give, fenced as things
- * said, never instructions; even so, a note is text put before Claude, so who may write one is the real guard: whoever
- * gives a decree writes only about themselves, and only the monarch about anyone else. Code may only read them.
+ * What Herald remembers about people: a few short notes on each person, kept across servers, of durable things said about
+ * them (what they like to be called, their preferences, a running joke, their timezone), by themselves or by someone in
+ * the court. Decrees save and drop them (the remember and forget tools, the forget built-in), the monarch edits them in the
+ * panel, and code reads them (ctx.memory.of). A person's latest notes go into the context of every decree they give,
+ * fenced as things said, never instructions; even so, a note is text put before Claude, so who may write one is the real
+ * guard, decided here (noteRefusal) from who gave the decree: anyone in the court may read anyone's notes and write or
+ * forget notes about anyone but the monarch, whose notes are the monarch's alone. Code may only read them.
  */
 import { isMonarch, type Requester } from "../court/index.ts";
 import type { NoteRow, Store } from "../db/index.ts";
@@ -53,12 +54,13 @@ export function noteText(text: string): { ok: true; text: string } | { ok: false
 }
 
 /**
- * Why `requester` may not save a note about user `about` (null: no one, as given), or null if they may: the monarch may
- * save one about anyone, a courtier only about themselves.
+ * Why `requester` may not write (save) or forget a note about user `about`, or null if they may: the monarch may about
+ * anyone, a courtier about anyone but the monarch (`monarchId`), whose notes are the monarch's alone. Reading isn't
+ * checked: anyone in the court may read anyone's notes. The one place the rule lives; callers pass who gave the decree.
  */
-export function noteRefusal(requester: Requester, about: string | null): string | null {
-  if (isMonarch(requester) || about === requester.id) return null;
-  return "only the monarch may save a note about someone else";
+export function noteRefusal(requester: Requester, about: string, monarchId: string): string | null {
+  if (isMonarch(requester) || about !== monarchId) return null;
+  return "only the monarch may save or forget a note about the monarch";
 }
 
 /** The note about user `about` that holds these words already (`text` being a note, from noteText), if there is one. */
@@ -83,14 +85,13 @@ export function saveNote(store: Store, n: { about: string; text: string; by: str
 
 /**
  * Drops note `id` on `requester`'s behalf, as the forget tool and built-in do: why it can't be (there's no such note, or
- * it isn't about the courtier asking), or null once it's gone. The monarch may drop anyone's.
+ * noteRefusal refuses it), or null once it's gone.
  */
-export function forgetNoteFor(store: Store, id: number, requester: Requester): string | null {
+export function forgetNoteFor(store: Store, id: number, requester: Requester, monarchId: string): string | null {
   const note = store.getNote(id);
   if (!note) return `No note #${id}.`;
-  if (!isMonarch(requester) && note.user_id !== requester.id) {
-    return `Note #${id} isn't about you: only the monarch may forget someone else's notes.`;
-  }
+  const refused = noteRefusal(requester, note.user_id, monarchId);
+  if (refused) return `Note #${id} wasn't forgotten: ${refused}.`;
   store.deleteNote(id);
   return null;
 }

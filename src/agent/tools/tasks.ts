@@ -3,9 +3,10 @@ import { z } from "zod";
 import { cancelTaskFor, ownerIdOf, taskPermission, taskRefusal } from "../../court/index.ts";
 import { formatResult, type RunResult } from "../../runtime/sandbox.ts";
 import { errorMessage } from "../../util/errors.ts";
-import { ownerNote } from "../context.ts";
+import { inert } from "../../util/fence.ts";
+import { ownerNote, quotedCode } from "../context.ts";
 import type { ToolDef } from "../types.ts";
-import { recordCode } from "./record.ts";
+import { plainCode, recordCode } from "./record.ts";
 
 /** A setup run's console output, as a line to append to a tool's answer. */
 function consoleNote(result: RunResult): string {
@@ -22,8 +23,9 @@ export const createTaskTool: ToolDef = {
         description: z.string().describe("A short description shown in the task list, e.g. 'React 🔔 to Z's messages'."),
         code: z.string().describe("The setup script."),
       }),
-      run: async ({ description, code }) => {
+      run: async ({ description, code: given }) => {
         const { ctx, tasks, commandId, requester, guildId, issuedBy } = deps;
+        const code = plainCode(given);
         recordCode(deps.store, deps.commandId, { tool: "create_task", description, code });
         const ownerId = ownerIdOf(requester);
         const { id, result } = await tasks.create({ description, code, commandId, ctx, ownerId, guildId, writtenByTask: issuedBy });
@@ -45,14 +47,16 @@ export const readTaskTool: ToolDef = {
         const refused = taskRefusal(taskPermission(tasks, id, requester, "read"), id);
         if (refused) return refused;
         const row = store.getTask(id)!;
+        // Its description, state and error come from code or a decree, so each stays on one line, and its code is fenced:
+        // none can pass for Herald's own lines, as in the context.
         return [
-          `Task ${id}: ${row.description}${ownerNote(row.owner_id)}`,
-          `task.state: ${row.state}`,
-          ...(row.last_error ? [`Last error: ${row.last_error}`] : []),
+          `Task ${id}: ${inert(row.description)}${ownerNote(row.owner_id)}`,
+          `task.state: ${inert(row.state)}`,
+          ...(row.last_error ? [`Last error: ${inert(row.last_error)}`] : []),
           ...(row.written_by_task
             ? [`It can't issue decrees (its ctx.decree throws): a decree task ${row.written_by_task} issued wrote its code.`]
             : []),
-          `Setup code:\n${row.code}`,
+          `Setup code:\n${quotedCode(row.code, `task ${id}'s setup code`)}`,
         ].join("\n");
       },
     }),
@@ -73,8 +77,9 @@ export const updateTaskTool: ToolDef = {
           .optional()
           .describe("task.state keys to set before the new setup runs; other keys keep their values."),
       }),
-      run: async ({ id, code, description, state }) => {
+      run: async ({ id, code: given, description, state }) => {
         const { tasks, requester } = deps;
+        const code = plainCode(given);
         const refused = taskRefusal(taskPermission(tasks, id, requester), id);
         if (refused) return refused;
         recordCode(deps.store, deps.commandId, { tool: "update_task", description: `${id}: ${description ?? "new code"}`, code });

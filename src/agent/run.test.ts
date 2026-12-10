@@ -86,6 +86,7 @@ async function decree(replies: FakeReply[]) {
   const deps: AgentDeps = {
     ctx: {} as AgentDeps["ctx"],
     requester: { id: "m", role: "monarch", name: "Queen" },
+    monarchId: "m",
     store,
     tasks: {} as AgentDeps["tasks"],
     commandId: store.insertCommand({ channelId: "c", text: "ring the bell", userId: "m" }),

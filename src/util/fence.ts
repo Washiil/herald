@@ -6,6 +6,14 @@
 /** The tags Herald fences text in. */
 const TAG_NAMES = "context|command|data|notes|attachment";
 
+/**
+ * What Claude is told about code Herald fences (in <data>), as escapeFenceTags escapes it, so the code it hands back has
+ * plain `<` and `>` (what it hands back is unescaped anyway): shared by the decree prompt and the panel's code features,
+ * after "In it, " or the like.
+ */
+export const FENCED_CODE_ESCAPES =
+  "a < followed by one of the names Herald's tags use (data, context, command, notes, attachment), even after spaces or a /, is written &lt;, and the first > after it (unless another < comes first) is written &gt;, however far along the line it is: so `i < data.length; i++) f(() => 1)` reads `i &lt; data.length; i++) f(() =&gt; 1)`. That keeps the code from ending the tag; &lt; and &gt; there stand for < and >. Write the code you hand back normally, with plain < and >.";
+
 /** The start of a fence tag, after its `<`: spaces and a slash allowed before its name. */
 const TAG_START = `\\s*\\/?\\s*(?:${TAG_NAMES})\\b`;
 

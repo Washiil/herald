@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import type { Requester } from "../court/index.ts";
+import { dismissCourtier, type Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { saveNote } from "../runtime/memory.ts";
 import { Statuses } from "../runtime/statuses.ts";
 import { TaskManager } from "../runtime/tasks/index.ts";
-import { dismissCourtier } from "./court.ts";
 import { BUILTINS, type BuiltinEnv, handleBuiltin } from "./index.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
@@ -27,6 +26,7 @@ function setup(requester: Requester = MONARCH, members: any[] = []) {
     tasks,
     statuses,
     requester,
+    monarchId: MONARCH.id,
     findMember: async (q) => members.filter((m) => m.id === q || m.user.username.toLowerCase().includes(q.toLowerCase())),
     findChannel: (q) => {
       const id = q.match(/^<#(\d+)>$/)?.[1] ?? (/^\d{15,}$/.test(q) ? q : null);
@@ -62,6 +62,11 @@ test("tasks and stop", async () => {
   const { id } = await tasks.create({ description: "bell", code: `task.on("messageCreate", () => {})`, commandId: null, ctx: {} });
   expect(await run("TASKS")).toContain(id);
   expect(await run(`stop ${id}`)).toContain("cancelled");
+  // As `tasks` prints an id (in backticks), or quoted: still the built-in, never a decree.
+  for (const pasted of ["`ID`", '"ID"', "#ID"]) {
+    const { id: again } = await tasks.create({ description: "bell", code: `task.on("x", () => {})`, commandId: null, ctx: {} });
+    expect(await run(`stop ${pasted.replace("ID", again)}`)).toBe(`Task \`${again}\` cancelled.`);
+  }
   await tasks.create({ description: "a", code: `task.on("x", () => {})`, commandId: null, ctx: {} });
   expect(await run("stop all")).toBe("Cancelled 1 task(s) in this server.");
 });
@@ -110,35 +115,48 @@ test("courtiers may stop only their own tasks and not use monarch-only commands"
   for (const cmd of ["stop all", "history", "cost", "code", "code 1", "code #1", "add z to the court", "remove z from the court"]) {
     expect(await run(cmd, COURTIER)).toBe("Only the monarch may do that.");
   }
+  // A word that's neither a decree's number nor any task's id is a decree, for a courtier as for the monarch.
+  for (const decree of ["code snake", "code tetris-clone", "code `pong`", "code toast", "stop tests"]) {
+    expect(await run(decree, COURTIER)).toBeUndefined();
+    expect(await run(decree)).toBeUndefined();
+  }
   // Any task's code, though, the monarch's and ended ones too; a decree's stays the monarch's.
   expect(await run(`code ${theirs.id}`, COURTIER)).toContain(`Task \`${theirs.id}\` (active): theirs`);
   tasks.cancel(theirs.id);
   expect(await run(`code \`${theirs.id}\``, COURTIER)).toContain('task.on("x", () => {})');
-  expect(await run("code t0000", COURTIER)).toBe("No task with id t0000. See `tasks` for this server's.");
+  expect(await run(`stop ${theirs.id}`, COURTIER)).toBe(`No active task with id ${theirs.id}.`); // ended, but a task's id
   expect(await run("court", COURTIER)).toBe("The court is empty.");
 });
 
 test("adding and removing courtiers by name, with ambiguity and their tasks cleaned up", async () => {
+  const [zed, zedediah, botty, uma] = ["300000000000000001", "300000000000000002", "300000000000000003", "300000000000000004"];
   const members = [
-    member("z1", "zed", "Zed"),
-    member("z2", "zedediah", "Zedediah"),
-    member("b1", "botty", "Botty", true),
-    member("u1", "uma"),
+    member(zed, "zed", "Zed"),
+    member(zedediah, "zedediah", "Zedediah"),
+    member(botty, "botty", "Botty", true),
+    member(uma, "uma"),
   ];
   const { store, tasks, run } = setup(MONARCH, members);
   expect(await run("add nobody to the court")).toContain("can't find anyone");
   expect(await run("add botty to the court")).toBe("Bots cannot join the court.");
-  expect(await run("add zed to the court")).toBe("Zed (<@z1>) joins the court."); // exact username wins over "zedediah"
+  expect(await run("add zed to the court")).toBe(`Zed (<@${zed}>) joins the court.`); // exact username wins over "zedediah"
   expect(await run("add ze to the court")).toContain('"ze" could be Zed (@zed), Zedediah (@zedediah)');
   expect(await run("add @uma into court")).toContain("joins the court");
   expect(await run("add uma to the court")).toBe("uma is already in the court.");
-  expect(store.isCourtier("z1")).toBe(true);
-  expect(await run("court")).toContain("<@z1> (Zed)");
+  expect(store.isCourtier(zed)).toBe(true);
+  expect(await run("court")).toContain(`<@${zed}> (Zed)`);
 
-  await tasks.create({ description: "zed's", code: `task.on("x", () => {})`, commandId: null, ctx: {}, ownerId: "z1" });
+  await tasks.create({ description: "zed's", code: `task.on("x", () => {})`, commandId: null, ctx: {}, ownerId: zed });
   expect(await run("remove Zed from the court")).toBe("Zed has been removed from the court. Cancelled 1 of their task(s).");
-  expect(store.isCourtier("z1")).toBe(false);
+  expect(store.isCourtier(zed)).toBe(false);
   expect(await run("remove zed from the court")).toBe("Zed isn't in the court.");
+
+  // One who has left the server is found by mention or id, under the name the court knows them by.
+  const gone = "300000000000000009";
+  store.addCourtier(gone, "Ghost");
+  expect(await run(`remove <@${gone}> from the court`)).toBe("Ghost has been removed from the court.");
+  store.addCourtier(gone, "Ghost");
+  expect(await run(`remove ${gone} from the court`)).toBe("Ghost has been removed from the court.");
 });
 
 test("code shows the latest command that ran code; history lists commands", async () => {
@@ -152,7 +170,7 @@ test("code shows the latest command that ran code; history lists commands", asyn
   const long = store.insertCommand({ channelId: "c", text: "big" });
   store.appendCommandCode(long, { tool: "run_code", description: "big", code: "x".repeat(3000) });
   expect((await handleBuiltin(`code ${long}`, env))!.file?.name).toBe(`command-${long}.js`);
-  expect(await run("code nothing-here")).toContain('Nothing called "nothing-here"');
+  expect(await run("code nothing-here")).toBeUndefined(); // not a decree's number: a decree
   expect(await run("code a game that uses reactions")).toBeUndefined(); // more than one word goes to Claude
   const history = (await run("history"))!;
   expect(history).toContain("kick Z");
@@ -163,7 +181,7 @@ test("code shows a task's current code, and the code an old order cast ran, kept
   const { store, run } = setup();
   store.insertTask({ id: "tabcd", description: "heckle everyone", code: "task.on('messageCreate', heckle)", commandId: null });
   expect(await run("code tabcd")).toContain("task.on('messageCreate', heckle)");
-  expect(await run("code joke")).toBe('Nothing called "joke". Give a decree number (see `history`) or a task id (see `tasks`).');
+  expect(await run("code joke")).toBeUndefined();
   const old = store.insertCommand({ channelId: "c", text: "joke", userId: "m" });
   store.appendCommandCode(old, { tool: "order", description: "joke", code: "await ctx.channel.send('knock knock')" });
   expect(await run(`code ${old}`)).toContain("// 1. order: joke\nawait ctx.channel.send('knock knock')");
@@ -226,6 +244,10 @@ test("tasks, stop all and history cover only the server the command acts on", as
   store.insertCommand({ channelId: "c2", text: "decree in g2", guildId: "g2" });
   expect(await run("history")).toContain("decree in g1");
   expect(await run("history")).not.toContain("decree in g2");
+  // A decree's code too, asked for by number: another server's isn't found from here.
+  const there2 = store.insertCommand({ channelId: "c2", text: "code in g2", guildId: "g2" });
+  store.appendCommandCode(there2, { tool: "run_code", description: "x", code: "return 1" });
+  expect(await run(`code ${there2}`)).toBe("No such decree.");
 });
 
 test("status shows your statuses in this server, or someone's; only a bare status, or one with a mention or an id, is it", async () => {
@@ -239,12 +261,13 @@ test("status shows your statuses in this server, or someone's; only a bare statu
   statuses.set("g2", "c1", "elsewhere", null, "m");
   // The oldest first (in the same moment, by name), each with when it began and when it ends.
   expect(await say("STATUS")).toMatch(
-    /^\*\*Statuses of <@c1>\*\*\n`cursed` · since <t:\d+:R> · until cleared\n`infected` · since <t:\d+:R> · ends <t:\d+:R>$/,
+    /^\*\*Your statuses here\*\*\n`cursed` · since <t:\d+:R> · until cleared\n`infected` · since <t:\d+:R> · ends <t:\d+:R>$/,
   );
 
   const zed = "123456789012345678";
   statuses.set("g1", zed, "jester", null, "c1");
   for (const asked of [`status <@${zed}>`, `status <@!${zed}>`, `status ${zed}`]) expect(await say(asked)).toContain("`jester`");
+  expect(await say(`status ${zed}`)).toStartWith(`**Statuses of <@${zed}> here**\n`);
   expect(await say("status <@223456789012345678>")).toBe("<@223456789012345678> has no statuses here.");
   expect(await say("status", env)).toBe("Statuses belong to a server, and there's none to look in.");
   // A stored end that isn't a date (from before ends were kept to real dates) is said so, not printed as nonsense.
@@ -257,34 +280,45 @@ test("status shows your statuses in this server, or someone's; only a bare statu
   }
 });
 
-test("memory shows what Herald remembers about you, or, for the monarch, anyone; forget drops a note; anything more is a decree", async () => {
-  const { env, store } = setup(COURTIER);
+test("memory shows what Herald remembers about you or anyone; forget drops any note but one about the monarch, hers alone; anything more is a decree", async () => {
+  const queen: Requester = { id: "100000000000000001", role: "monarch", name: "Queen" };
+  const { env: base, store } = setup(COURTIER);
+  const env = { ...base, monarchId: queen.id };
   const say = async (command: string, as?: Requester) => (await handleBuiltin(command, as ? { ...env, requester: as } : env))?.text;
   const note = (about: string, text: string, by = about) => saveNote(store, { about, text, by, commandId: null }).note.id;
   expect(await say("memory")).toBe("I don't remember anything about you.");
   const zed = "123456789012345678";
   const tea = note("c1", "Likes tea.");
-  const jester = note("c1", "Is the court's jester.", "m");
+  const jester = note("c1", "Is the court's jester.", queen.id);
   const zeds = note(zed, "Likes coffee.");
+  const queens = note(queen.id, "Rules.");
   // The most recent first, each with its id and age, and who said it when it wasn't them.
   expect(await say("MEMORY")).toMatch(
-    /^\*\*What I remember about you\*\*\n`#2` Is the court's jester\. · <t:\d+:R> · from <@m>\n`#1` Likes tea\. · <t:\d+:R>\nDrop one with `forget <note id>`\.$/,
+    new RegExp(
+      `^\\*\\*What I remember about you\\*\\*\\n\`#2\` Is the court's jester\\. · <t:\\d+:R> · from <@${queen.id}>\\n\`#1\` Likes tea\\. · <t:\\d+:R>\\nDrop one with \`forget <note id>\`\\.$`,
+    ),
   );
 
-  // Someone else's are the monarch's alone to look up.
+  // Anyone's, for the court; how to drop one only where the requester may.
   for (const asked of [`memory <@${zed}>`, `memory <@!${zed}>`, `memory ${zed}`]) {
-    expect(await say(asked)).toBe("Only the monarch may do that.");
-    expect(await say(asked, MONARCH)).toStartWith(`**What I remember about <@${zed}>**\n\`#3\` Likes coffee. · <t:`);
+    for (const as of [COURTIER, queen]) {
+      const shown = (await say(asked, as))!;
+      expect(shown).toStartWith(`**What I remember about <@${zed}>**\n\`#3\` Likes coffee. · <t:`);
+      expect(shown).toEndWith("Drop one with `forget <note id>`.");
+    }
   }
-  expect(await say("memory 223456789012345678", MONARCH)).toBe("I don't remember anything about <@223456789012345678>.");
+  expect(await say(`memory ${queen.id}`)).toMatch(/^\*\*What I remember about <@100000000000000001>\*\*\n`#4` Rules\. · <t:\d+:R>$/);
+  expect(await say(`memory ${queen.id}`, queen)).toEndWith("Drop one with `forget <note id>`.");
+  expect(await say("memory 223456789012345678", queen)).toBe("I don't remember anything about <@223456789012345678>.");
 
-  // A courtier forgets only notes about them (whoever saved them); the monarch anyone's.
-  expect(await say(`forget #${zeds}`)).toBe("Note #3 isn't about you: only the monarch may forget someone else's notes.");
-  expect(store.getNote(zeds)).not.toBeNull();
+  // A courtier forgets any note but one about the monarch (whoever saved it); the monarch anyone's.
+  expect(await say(`forget #${queens}`)).toBe("Note #4 wasn't forgotten: only the monarch may save or forget a note about the monarch.");
+  expect(store.getNote(queens)).not.toBeNull();
+  expect(await say(`forget ${zeds}`)).toBe("Forgot note #3.");
   expect(await say(`forget ${jester}`)).toBe("Forgot note #2.");
   expect(await say(`FORGET note #${tea}`)).toBe("Forgot note #1.");
   expect(await say("forget 1")).toBe("No note #1.");
-  expect(await say(`forget ${zeds}`, MONARCH)).toBe("Forgot note #3.");
+  expect(await say(`forget ${queens}`, queen)).toBe("Forgot note #4.");
 
   for (const decree of [
     "forget that",

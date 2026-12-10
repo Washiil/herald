@@ -41,11 +41,10 @@ test("a note reads as it's stored and shows something: bidi controls dropped, in
   expect(noteText("zero\u200Bwidth")).toEqual({ ok: true, text: "zero\u200Bwidth" });
 });
 
-test("the monarch may save a note about anyone; a courtier only about themselves, never anyone else, the monarch above all", () => {
-  expect(noteRefusal(QUEEN, QUEEN.id)).toBeNull();
-  expect(noteRefusal(QUEEN, CAP.id)).toBeNull();
-  expect(noteRefusal(CAP, CAP.id)).toBeNull();
-  for (const about of [QUEEN.id, ZED.id, null]) expect(noteRefusal(CAP, about)).toBe("only the monarch may save a note about someone else");
+test("the monarch may write or forget a note about anyone; a courtier about anyone but the monarch", () => {
+  for (const about of [QUEEN.id, CAP.id, ZED.id]) expect(noteRefusal(QUEEN, about, QUEEN.id)).toBeNull();
+  for (const about of [CAP.id, ZED.id, "400000000000000004"]) expect(noteRefusal(CAP, about, QUEEN.id)).toBeNull();
+  expect(noteRefusal(CAP, QUEEN.id, QUEEN.id)).toBe("only the monarch may save or forget a note about the monarch");
 });
 
 test(`${NOTES_KEPT} notes are kept on each person, saving one more drops the oldest; the same words aren't saved twice`, () => {
@@ -77,20 +76,23 @@ test("a note just saved is kept even when every kept note's time is later than n
   expect([kept.length, kept.at(-1), kept.includes("ahead 1")]).toEqual([20, "said now", false]);
 });
 
-test("forgetting: a courtier only notes about themselves (whoever saved them); the monarch any; a missing note is said so", () => {
+test("forgetting: a courtier any note but one about the monarch (whoever saved it); the monarch any; a missing note is said so", () => {
   const store = new Store(openDb(":memory:"));
   const own = save(store, CAP.id, "Likes tea.").note.id;
   const fromQueen = save(store, CAP.id, "Is the court's jester.", QUEEN.id).note.id;
   const zeds = save(store, ZED.id, "Likes coffee.").note.id;
   const queens = save(store, QUEEN.id, "Rules.").note.id;
+  const aboutQueen = save(store, QUEEN.id, "Is in CET.", ZED.id).note.id;
 
-  for (const id of [zeds, queens]) {
-    expect(forgetNoteFor(store, id, CAP)).toBe(`Note #${id} isn't about you: only the monarch may forget someone else's notes.`);
+  for (const id of [queens, aboutQueen]) {
+    expect(forgetNoteFor(store, id, CAP, QUEEN.id)).toBe(
+      `Note #${id} wasn't forgotten: only the monarch may save or forget a note about the monarch.`,
+    );
     expect(store.getNote(id)).not.toBeNull();
   }
-  expect([forgetNoteFor(store, own, CAP), forgetNoteFor(store, fromQueen, CAP)]).toEqual([null, null]);
-  expect(forgetNoteFor(store, own, CAP)).toBe(`No note #${own}.`);
-  expect([forgetNoteFor(store, zeds, QUEEN), forgetNoteFor(store, queens, QUEEN)]).toEqual([null, null]);
+  expect([own, fromQueen, zeds].map((id) => forgetNoteFor(store, id, CAP, QUEEN.id))).toEqual([null, null, null]);
+  expect(forgetNoteFor(store, own, CAP, QUEEN.id)).toBe(`No note #${own}.`);
+  expect([queens, aboutQueen].map((id) => forgetNoteFor(store, id, QUEEN, QUEEN.id))).toEqual([null, null]);
   expect(store.notesOf(CAP.id).concat(store.notesOf(ZED.id), store.notesOf(QUEEN.id))).toEqual([]);
 });
 
