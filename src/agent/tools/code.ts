@@ -1,5 +1,4 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
-import * as discord from "discord.js";
 import { z } from "zod";
 import { formatResult, runCode } from "../../runtime/sandbox.ts";
 import type { ToolDef } from "../types.ts";
@@ -17,7 +16,7 @@ export const runCodeTool: ToolDef = {
       }),
       run: async ({ description, code }) => {
         recordCode(deps.store, deps.commandId, { tool: "run_code", description, code });
-        const result = await runCode(code, { ctx: deps.ctx, discord });
+        const result = await runCode(code, { ctx: deps.ctx });
         return formatResult(result);
       },
     }),

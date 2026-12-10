@@ -1,5 +1,4 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import * as discord from "discord.js";
 import { type Chain, currentChain, firedByCode, inChain, START } from "../../court/index.ts";
 import type { TaskRow, TaskStatus } from "../../db/index.ts";
 import { describeError, errorLine, formatError } from "../../util/errors.ts";
@@ -316,7 +315,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     // never a handler run, whoever sets it up (handlerOf).
     const result = await this.handling.exit(() =>
       inChain(this.chainOf(row, currentChain()), row.id, () =>
-        this.runAs(row, () => runCode(row.code, { ctx, task: run.handle, discord }, { onLog: run.output.write })),
+        this.runAs(row, () => runCode(row.code, { ctx, task: run.handle }, { onLog: run.output.write })),
       ),
     );
     if (!result.ok || run.stopped) return { run, result }; // (a setup that called task.done() saved as it stopped)

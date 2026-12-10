@@ -28,7 +28,7 @@ test("reports thrown errors and syntax errors", async () => {
 test("times out long-running code", async () => {
   const r = await runCode(`await new Promise(() => {});`, { ctx: {} }, { timeoutMs: 20 });
   expect(r.ok).toBe(false);
-  expect(r.timedOut).toBe(true);
+  expect(r.error?.name).toBe("TimeoutError");
 });
 
 test("refuses blocked code before running it", async () => {

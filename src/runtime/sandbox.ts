@@ -1,3 +1,4 @@
+import * as discord from "discord.js";
 import { checkCode } from "../court/index.ts";
 import { describeError, type ErrorInfo, errorLine } from "../util/errors.ts";
 import { show, truncate } from "../util/text.ts";
@@ -22,17 +23,16 @@ export interface RunResult {
   shown?: string;
   logs: string[];
   error?: ErrorInfo;
-  timedOut?: boolean;
   ms: number;
 }
 
+/** What generated code is handed besides `discord` (discord.js itself, bound here) and its console. */
 export interface RunBindings {
   ctx: unknown;
   task?: unknown;
-  discord?: unknown;
 }
 
-export const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_LOG_LINES = 200;
 
 /** The console methods generated code gets. */
@@ -127,23 +127,23 @@ function positionIn(code: string, position: BuildMessage["position"]): { line?: 
 export async function runCode(
   code: string,
   bindings: RunBindings,
-  opts: { timeoutMs?: number; logs?: string[]; onLog?: (level: ConsoleLevel, line: string) => void } = {},
+  opts: { timeoutMs?: number; onLog?: (level: ConsoleLevel, line: string) => void } = {},
 ): Promise<RunResult> {
   const started = performance.now();
-  const logs = opts.logs ?? [];
+  const logs: string[] = [];
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const elapsed = () => Math.round(performance.now() - started);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const fn = compile(code);
-    const run = fn(bindings.ctx, bindings.task, bindings.discord, captureConsole(logs, opts.onLog), undefined, undefined, undefined);
+    const run = fn(bindings.ctx, bindings.task, discord, captureConsole(logs, opts.onLog), undefined, undefined, undefined);
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new TimeoutError(timeoutMs)), timeoutMs);
     });
     const value = await Promise.race([run, timeout]);
     return { ok: true, shown: show(value), logs, ms: elapsed() };
   } catch (err) {
-    return { ok: false, logs, error: describeError(err), timedOut: err instanceof TimeoutError, ms: elapsed() };
+    return { ok: false, logs, error: describeError(err), ms: elapsed() };
   } finally {
     clearTimeout(timer);
   }
