@@ -29,6 +29,7 @@ function setup() {
     tasks,
     commandId: store.insertCommand({ channelId: "c", text: "decree", userId: requester.id }),
     guildId: "g1",
+    issuedBy: null,
   });
   /** Calls a tool by name as `requester`. */
   const call = (requester: Requester, name: string, input: object) => {

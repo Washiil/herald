@@ -23,10 +23,10 @@ export const createTaskTool: ToolDef = {
         code: z.string().describe("The setup script."),
       }),
       run: async ({ description, code }) => {
-        const { ctx, tasks, commandId, requester, guildId } = deps;
+        const { ctx, tasks, commandId, requester, guildId, issuedBy } = deps;
         recordCode(deps.store, deps.commandId, { tool: "create_task", description, code });
         const ownerId = ownerIdOf(requester);
-        const { id, result } = await tasks.create({ description, code, commandId, ctx, ownerId, guildId });
+        const { id, result } = await tasks.create({ description, code, commandId, ctx, ownerId, guildId, writtenByTask: issuedBy });
         if (!result.ok) return `Task setup FAILED, so the task is not running.\n${formatResult(result)}`;
         if (!tasks.has(id)) return `Task ${id} ran its setup and already finished.`;
         return `Task ${id} is active.${consoleNote(result)}`;
@@ -49,6 +49,9 @@ export const readTaskTool: ToolDef = {
           `Task ${id}: ${row.description}${ownerNote(row.owner_id)}`,
           `task.state: ${row.state}`,
           ...(row.last_error ? [`Last error: ${row.last_error}`] : []),
+          ...(row.written_by_task
+            ? [`It can't issue decrees (its ctx.decree throws): a decree task ${row.written_by_task} issued wrote its code.`]
+            : []),
           `Setup code:\n${row.code}`,
         ].join("\n");
       },
@@ -75,7 +78,8 @@ export const updateTaskTool: ToolDef = {
         const refused = taskRefusal(tasks, id, requester);
         if (refused) return refused;
         recordCode(deps.store, deps.commandId, { tool: "update_task", description: `${id}: ${description ?? "new code"}`, code });
-        const update = await tasks.update(id, { code, description, state }).catch((err) => errorMessage(err));
+        const change = { code, description, state, writtenByTask: deps.issuedBy };
+        const update = await tasks.update(id, change).catch((err) => errorMessage(err));
         if (typeof update === "string") return `Update FAILED before anything changed: ${update}`;
         if (!update) return `Task ${id} isn't running (it may be dormant in safe mode), so it wasn't changed.`;
         if (update.rolledBack)

@@ -1,6 +1,8 @@
-import type { Message } from "discord.js";
-import { describeContext, runAgent } from "../agent/index.ts";
+import type Anthropic from "@anthropic-ai/sdk";
+import type { Guild, Message, TextBasedChannel } from "discord.js";
+import { describeContext, type IssuingTask, runAgent } from "../agent/index.ts";
 import { acting, type Requester } from "../court/index.ts";
+import type { CommandRow } from "../db/index.ts";
 import { collectAttachments } from "../discord/attachments.ts";
 import { errorMessage } from "../util/errors.ts";
 import { bus } from "../util/events.ts";
@@ -17,34 +19,55 @@ const REACT: Record<"pending" | EndStatus, string> = { pending: "⏳", ...END_IC
 /** Told the id of a decree's command row as soon as it exists, before any slow work. */
 export type OnCommand = (commandId: number) => void;
 
+/** Where a decree acts and what Herald records of where it came from. */
+export interface DecreeScene {
+  /** The channel its command row records: where a typed decree was given, where a task's acts ("" if nowhere). */
+  channelId: string;
+  guild: Guild | null;
+  /** Where it acts: a typed decree's message's channel, or the channel a task's decree acts in (null if none). */
+  channel: TextBasedChannel | null;
+  /**
+   * The message Herald reacts on as it runs and ends, and the decree's ctx.message: a typed decree's own, or the one a
+   * task's is about (null if none).
+   */
+  message: Message | null;
+  /** The task that issued it (ctx.decree); null for a decree someone gave in a message. */
+  issuer: IssuingTask | null;
+}
+
+/** A decree's work, run as its requester: how it ended. */
+type Work = (commandId: number) => Promise<Outcome>;
+
 /**
- * The life of a decree given in a message: its command row (and the events saying it started and ended), its work run
- * "as" the requester, so courtier limits apply, and how it ended. Throwing counts as failure with the error's message. In
- * a server the channel only ever sees reactions (⏳, then ✅, ❌ or 🚫), and why it failed or was declined goes to the
- * requester by DM; in a DM, that's replied right there. Anything the work is meant to say is posted by the generated code
- * itself.
+ * The life of a decree: its command row (and the events saying it started and ended), its work run "as" the requester,
+ * so courtier limits apply, and how it ended. Throwing counts as failure with the error's message. If it has a message,
+ * that only ever gets reactions (⏳, then ✅, ❌ or 🚫). Anything the work is meant to say is posted by the generated code
+ * itself. A typed decree's message is recorded as what gave it, so a reply to it follows it up; a task's decree records
+ * the task instead.
  */
 async function carryOut(
   herald: Herald,
-  message: Message,
+  scene: DecreeScene,
   command: string,
   requester: Requester,
-  work: (commandId: number) => Promise<Outcome>,
+  work: Work,
   onCommand?: OnCommand,
-): Promise<void> {
+): Promise<{ commandId: number; result: Outcome }> {
   const { store } = herald;
+  const { message, issuer } = scene;
   const started = performance.now();
   const row = {
-    channelId: message.channelId,
+    channelId: scene.channelId,
     text: command,
     userId: requester.id,
-    messageId: message.id,
-    guildId: herald.guildFor(message)?.id ?? null,
+    messageId: issuer ? null : (message?.id ?? null),
+    guildId: scene.guild?.id ?? null,
+    taskId: issuer?.id ?? null,
   };
   const commandId = store.insertCommand(row);
   onCommand?.(commandId);
   bus.emit("command.start", { id: commandId, ...row });
-  const pending = await message.react(REACT.pending).catch(() => null);
+  const pending = await message?.react(REACT.pending).catch(() => null);
   const result = await workScope.run(`cmd ${commandId}`, () =>
     acting.run(requester, async (): Promise<Outcome> => {
       try {
@@ -57,43 +80,90 @@ async function carryOut(
   store.finishCommand(commandId, result.status, result.text);
   bus.emit("command.end", { id: commandId, status: result.status, outcome: result.text, ms: performance.now() - started });
   await pending?.users.remove(herald.client.user!.id).catch(() => {});
-  await message.react(REACT[result.status]).catch(() => {});
-  if (result.status === "ok") return;
-  await tellPrivately(message, requester, privateReport(commandId, message, command, result.status, result.text));
+  await message?.react(REACT[result.status]).catch(() => {});
+  return { commandId, result };
 }
 
-/** Runs a decree through Claude. */
-export function handleDecree(
+/** What only a typed decree brings: the decree it follows up on, and its attachments. */
+interface TypedExtras {
+  repliedTo: CommandRow | null;
+  attachments: { lines: string[]; blocks: Anthropic.Beta.BetaContentBlockParam[] };
+}
+
+/** A decree's work through Claude: its ctx, the context it's told, and the agent loop with the requester's tools. */
+async function agentWork(
+  herald: Herald,
+  scene: DecreeScene,
+  command: string,
+  requester: Requester,
+  commandId: number,
+  typed?: () => Promise<TypedExtras>,
+): Promise<Outcome> {
+  const { store, tasks, statuses } = herald;
+  const ctx = await herald.buildCtx({
+    requester,
+    guild: scene.guild,
+    channel: scene.channel,
+    message: scene.message,
+    attribution: { commandId },
+  });
+  const extras = await typed?.();
+  let context = describeContext({
+    channel: scene.channel,
+    message: scene.message,
+    issuer: scene.issuer,
+    guild: ctx.guild,
+    store,
+    isBlocked: (id) => herald.isBlockedChannel(id),
+    activeTasks: tasks.list(ctx.guild?.id),
+    statusesInUse: ctx.guild ? statuses.inUse(ctx.guild.id) : [],
+    requester,
+    monarch: { id: herald.monarchId, name: ctx.monarch ? `${ctx.monarch.displayName} (@${ctx.monarch.user.username})` : "the monarch" },
+    repliedTo: extras?.repliedTo,
+  });
+  if (extras?.attachments.lines.length) context += `\nAttachments:\n${extras.attachments.lines.join("\n")}`;
+  const guildId = ctx.guild?.id ?? null;
+  const deps = { ctx, requester, store, tasks, commandId, guildId, issuedBy: scene.issuer?.id ?? null };
+  return runAgent(herald.agent, command, context, deps, extras?.attachments.blocks);
+}
+
+/**
+ * Runs a decree given in a message through Claude. In a server, why it failed or was declined goes to the requester by
+ * DM; in a DM, that's replied right there.
+ */
+export async function handleDecree(
   herald: Herald,
   message: Message,
   command: string,
   requester: Requester,
   onCommand?: OnCommand,
 ): Promise<void> {
-  const work = async (commandId: number): Promise<Outcome> => {
-    const ctx = await herald.ctxForMessage(message, requester, commandId);
-    const attachments = await collectAttachments(message);
-    const repliedTo = await repliedDecree(message, herald.store);
-    let context = describeContext({
-      channel: message.channel,
-      message,
-      guild: ctx.guild,
-      store: herald.store,
-      isBlocked: (id) => herald.isBlockedChannel(id),
-      activeTasks: herald.tasks.list(ctx.guild?.id),
-      statusesInUse: ctx.guild ? herald.statuses.inUse(ctx.guild.id) : [],
-      requester,
-      monarch: { id: herald.monarchId, name: ctx.monarch ? `${ctx.monarch.displayName} (@${ctx.monarch.user.username})` : "the monarch" },
-      repliedTo,
-    });
-    if (attachments.lines.length) context += `\nAttachments:\n${attachments.lines.join("\n")}`;
-    return runAgent(
-      herald.agent,
-      command,
-      context,
-      { ctx, requester, store: herald.store, tasks: herald.tasks, commandId, guildId: ctx.guild?.id ?? null },
-      attachments.blocks,
-    );
+  const scene: DecreeScene = {
+    channelId: message.channelId,
+    guild: herald.guildFor(message),
+    channel: message.channel,
+    message,
+    issuer: null,
   };
-  return carryOut(herald, message, command, requester, work, onCommand);
+  const typed = async (): Promise<TypedExtras> => {
+    const attachments = await collectAttachments(message);
+    return { repliedTo: await repliedDecree(message, herald.store), attachments };
+  };
+  const work: Work = (commandId) => agentWork(herald, scene, command, requester, commandId, typed);
+  const { commandId, result } = await carryOut(herald, scene, command, requester, work, onCommand);
+  if (result.status === "ok") return;
+  await tellPrivately(message, requester, privateReport(commandId, message, command, result.status, result.text));
+}
+
+/**
+ * Runs a decree a task issued (ctx.decree) through Claude, as a typed one is run, and says how it ended: no DM to anyone,
+ * no inbound log, no attachments or follow-up. Call it as no one (outsideActing): it runs as `requester`.
+ */
+export function carryOutTaskDecree(
+  herald: Herald,
+  scene: DecreeScene & { issuer: IssuingTask },
+  command: string,
+  requester: Requester,
+): Promise<{ commandId: number; result: Outcome }> {
+  return carryOut(herald, scene, command, requester, (commandId) => agentWork(herald, scene, command, requester, commandId));
 }

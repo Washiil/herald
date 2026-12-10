@@ -7,6 +7,7 @@
  */
 import type { StatusRow, Store } from "../db/index.ts";
 import { workScope } from "../util/log.ts";
+import { idOf } from "../util/snowflake.ts";
 import { beginChain, currentChain } from "./tasks/chain.ts";
 import { scheduleAt } from "./tasks/schedule.ts";
 
@@ -17,8 +18,6 @@ import { scheduleAt } from "./tasks/schedule.ts";
 const MIN_STATUS_MS = 1000;
 const MAX_STATUS_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 const NAME = /^[a-z0-9_-]{1,32}$/;
-/** A Discord user id, as a member, a user or an id gives it. */
-const USER_ID = /^\d{15,25}$/;
 
 /** A status as code sees it: its name, when it began, and when it ends (null if only clearing ends it). */
 export interface StatusView {
@@ -40,10 +39,7 @@ export interface StatusDeps {
 
 /** A user id from what code gave for a member (a GuildMember, a User or an id), read once: throws if it isn't one. */
 export function userIdOf(member: unknown): string {
-  const id =
-    typeof member === "string" ? member : typeof member === "object" && member !== null ? (member as { id?: unknown }).id : undefined;
-  if (typeof id === "string" && USER_ID.test(id)) return id;
-  throw new Error("ctx.status takes a member, a user or a user id.");
+  return idOf(member, "ctx.status takes a member, a user or a user id.");
 }
 
 /** Whether `name` is a status's name: 1 to 32 lowercase letters, digits, "-" or "_". */

@@ -7,6 +7,7 @@ import type { Store } from "../db/index.ts";
 import { allMembers, type MemberFinder, memberFinder } from "../discord/members.ts";
 import { fetchMessages } from "../discord/messages.ts";
 import type { Persona, PersonaFace, Personas } from "../discord/personas.ts";
+import type { EndStatus } from "../util/outcome.ts";
 import { type Statuses, type StatusView, statusMs, statusName, userIdOf } from "./statuses.ts";
 import type { TaskApi } from "./tasks/index.ts";
 
@@ -33,7 +34,34 @@ export interface HeraldCtx {
   persona(face: PersonaFace): Persona;
   /** Statuses on ctx.guild's members (see runtime/statuses.ts). Anyone's code may set or clear anyone's. */
   status: StatusControls;
+  /**
+   * Issues a decree, as if `as` had typed it, and resolves when it ends (see bot/task-decrees.ts). Only a task's own
+   * handlers and timers may: anywhere else (a decree's code, a task's setup) it throws.
+   */
+  decree(text: string, options?: DecreeOptions): Promise<DecreeResult>;
 }
+
+/** What ctx.decree takes besides its text; each is read once, as an id. */
+export interface DecreeOptions {
+  /** Who it runs as: a GuildMember, a User or a user id in the court. Left out, the task's owner. */
+  as?: unknown;
+  /** The message it's about: Herald reacts on it, and it's the decree's ctx.message. */
+  message?: unknown;
+  /** The channel it acts in, without a message: a channel or its id. Left out, the task's own channel. */
+  channel?: unknown;
+}
+
+/** How a decree a task issued ended: as a typed one does, with the report's note, and its command row. */
+export interface DecreeResult {
+  status: EndStatus;
+  note: string;
+  commandId: number;
+}
+
+/** ctx.decree in every ctx but a task's own (forTask): a decree's code can't issue a decree. */
+const noDecree: HeraldCtx["decree"] = async () => {
+  throw new Error("A decree can't issue a decree: ctx.decree works only in a task's handlers and timers.");
+};
 
 /** ctx.status: what code may do with statuses, in its own server. `member` is a GuildMember, a User or a user id. */
 export interface StatusControls {
@@ -70,9 +98,16 @@ export function trackedAi(claude: Claude, store: Store, attribution: Attribution
   return (prompt, opts) => claude.ask(prompt, opts, onUsage);
 }
 
-/** The same ctx, with ctx.ai spend charged to a task instead of the decree that created it. */
-export function forTask(ctx: HeraldCtx, taskId: string, { claude, store }: Pick<CtxInput, "claude" | "store">): HeraldCtx {
-  return { ...ctx, ai: trackedAi(claude, store, { taskId }) };
+/**
+ * The same ctx for a task's code: ctx.ai spend charged to the task instead of the decree that created it, and the task's
+ * own ctx.decree (`decree`), never one the ctx it's made from held.
+ */
+export function forTask(
+  ctx: HeraldCtx,
+  taskId: string,
+  { claude, store, decree }: Pick<CtxInput, "claude" | "store"> & { decree: HeraldCtx["decree"] },
+): HeraldCtx {
+  return { ...ctx, ai: trackedAi(claude, store, { taskId }), decree };
 }
 
 /**
@@ -106,6 +141,7 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
     tasks: inServer(input.tasks, guild?.id),
     persona: (face) => input.personas.as(face),
     status: statusControls(input.statuses, guild?.id ?? null, requester.id),
+    decree: noDecree,
     requester,
   };
   return isCourtier(requester) ? restrictForCourtier(ctx, ctx.tasks, requester) : ctx;

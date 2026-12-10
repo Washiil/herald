@@ -15,12 +15,22 @@ const MAX_STATUSES = 20;
 /** How much of a recent decree's text and outcome goes into the context. */
 const MAX_RECENT_TEXT = 200;
 
+/** The task that issued a decree (ctx.decree), as its context names it. */
+export interface IssuingTask {
+  id: string;
+  description: string;
+  /** The courtier who owns it; null for the monarch's. */
+  ownerId: string | null;
+}
+
 /** What the context block is built from. */
 export interface ContextInput {
-  /** Where the decree acts: a typed decree's message's channel. */
+  /** Where the decree acts (a typed decree's message's channel); null only for a task's decree with none. */
   channel: TextBasedChannel | null;
-  /** The message that gave the decree, if any. */
+  /** The message that gave a typed decree, or the one a task's decree is about (null if none). */
   message: Message | null;
+  /** The task that issued the decree; left out for a decree someone gave. */
+  issuer?: IssuingTask | null;
   guild: Guild | null;
   store: Store;
   /** Whether Herald must stay out of a channel (it, its parent or its category is blocked). */
@@ -44,23 +54,45 @@ export function requesterLines(requester: Requester, monarch: ContextInput["mona
   ];
 }
 
-/** Where the decree acts: its channel, or the DM it was given in. */
-function channelLines({ channel }: ContextInput): string[] {
+/**
+ * Where the decree acts: its channel, or the DM it was given in. For a decree a task issued, what its ctx.channel and
+ * ctx.message are too, as they aren't a command's.
+ */
+function channelLines({ channel, message, issuer }: ContextInput): string[] {
   if (!channel)
     return ["Channel: none. ctx.channel and ctx.message are null: post anything this decree should say in a channel, by its id."];
   if (channel.isDMBased())
     return [
       `This command was sent by DM. ctx.channel and ctx.message are the DM with the requester (id ${channel.id}); ctx.guild is the server above.`,
     ];
-  return [`Channel: #${channel.name} (id ${channel.id})`];
+  const line = `Channel: #${channel.name} (id ${channel.id})`;
+  if (!issuer) return [line];
+  if (!message) return [line, "ctx.channel is that channel. ctx.message is null: no message is behind this decree."];
+  return [
+    line,
+    `ctx.message is the message this decree is about, message ${message.id} in that channel, by @${message.author.username} (id ${message.author.id}); ctx.channel is its channel. Herald reacts on it as the decree runs and ends.`,
+  ];
 }
 
-/** Where the decree was given and by whom. */
+/** Which task issued a decree, whose it is, and what that changes; nothing for a decree someone gave. */
+function issuerLines(issuer: IssuingTask | null | undefined, store: Store): string[] {
+  if (!issuer) return [];
+  const owner = issuer.ownerId
+    ? `courtier ${store.getCourtier(issuer.ownerId)?.name ?? issuer.ownerId} (id ${issuer.ownerId})`
+    : "the monarch";
+  return [
+    `ISSUED BY A TASK: task ${issuer.id} ("${clip(issuer.description, MAX_RECENT_TEXT)}"), whose owner is ${owner}, issued this decree from its code (ctx.decree). Its text, in <command>, was written by that code, not typed by the requester below; it runs as the requester, with their powers and limits.`,
+    "Your report goes back to the task's code, to no one else: post anything that should be seen before you report. A task this decree creates can never issue decrees, and updating a task from this decree bars it from ever issuing decrees, whoever changes it later; nothing this decree sets off can issue one either.",
+  ];
+}
+
+/** Where the decree was given, by whom, and for a task's decree, which task issued it. */
 function whereLines(input: ContextInput): string[] {
   const { guild, requester, monarch, store, isBlocked } = input;
   const lines = [
     guild ? `Server: ${guild.name} (id ${guild.id})` : "Server: none (Herald isn't in a server it can act on)",
     ...channelLines(input),
+    ...issuerLines(input.issuer, store),
     ...requesterLines(requester, monarch),
     `Now: ${new Date().toISOString()}`,
   ];
@@ -156,8 +188,10 @@ function quoted(row: Pick<CommandRow, "text" | "outcome">, max?: number): string
 export function followUpLines(row: CommandRow | null | undefined, store: Store, requester: Requester): string[] {
   if (!row) return [];
   const by = row.user_id === requester.id ? "by the same requester" : row.user_id ? `by user ${row.user_id}` : "by an unknown requester";
+  // (Only a message made to look like a failure report leads here to a task's decree: its message isn't recorded.)
+  const given = row.task_id ? `written by task ${row.task_id}'s code and run ${by}` : `given ${by}`;
   const lines = [
-    `FOLLOW-UP: this command replies to decree #${row.id}, ${quoted(row)}, given ${by}. It ended ${row.status}${row.outcome ? `: ${row.outcome}` : "."}`,
+    `FOLLOW-UP: this command replies to decree #${row.id}, ${quoted(row)}, ${given}. It ended ${row.status}${row.outcome ? `: ${row.outcome}` : "."}`,
   ];
   const tasks = store.activeTasksOf(row.id);
   if (tasks.length)
@@ -170,6 +204,14 @@ export function followUpLines(row: CommandRow | null | undefined, store: Store, 
   return lines;
 }
 
+/**
+ * " (issued by task tX)" for a decree a task issued, so text its code wrote doesn't read as something its requester
+ * asked for; "" for a decree someone gave.
+ */
+function issuedNote(row: Pick<CommandRow, "task_id">): string {
+  return row.task_id ? ` (issued by task ${row.task_id})` : "";
+}
+
 /** The decrees before this one in the same server, oldest first. */
 export function recentLines(store: Store, guild: Pick<Guild, "id"> | null): string[] {
   const recent = store
@@ -178,16 +220,19 @@ export function recentLines(store: Store, guild: Pick<Guild, "id"> | null): stri
     .reverse(); // skip the current command
   if (!recent.length) return [];
   const line = (c: (typeof recent)[number]) =>
-    `- #${c.id} ${quoted(c, MAX_RECENT_TEXT)} -> ${c.status}${c.outcome ? `: ${c.outcome.slice(0, MAX_RECENT_TEXT)}` : ""}`;
+    `- #${c.id}${issuedNote(c)} ${quoted(c, MAX_RECENT_TEXT)} -> ${c.status}${c.outcome ? `: ${c.outcome.slice(0, MAX_RECENT_TEXT)}` : ""}`;
   return [`Recent commands (oldest first):\n${recent.map(line).join("\n")}`];
 }
 
-/** Summarizes the situation for the model: where it is, who was mentioned, and what's been happening. */
+/**
+ * Summarizes the situation for the model: where it is, who was mentioned, and what's been happening. A typed decree's
+ * mentions are its command's; a task's decree has no command message, so none are listed.
+ */
 export function describeContext(input: ContextInput): string {
-  const { message, store, activeTasks, statusesInUse, requester, repliedTo } = input;
+  const { message, issuer, store, activeTasks, statusesInUse, requester, repliedTo } = input;
   return [
     ...whereLines(input),
-    ...(message ? mentionLines(message) : []),
+    ...(message && !issuer ? mentionLines(message) : []),
     ...stateLines(store, activeTasks, statusesInUse),
     ...recentLines(store, input.guild),
     ...followUpLines(repliedTo, store, requester),

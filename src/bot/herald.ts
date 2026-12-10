@@ -10,6 +10,7 @@ import { Statuses } from "../runtime/statuses.ts";
 import { TaskManager } from "../runtime/tasks/index.ts";
 import { PostOrigins } from "../runtime/tasks/posts.ts";
 import { tellUser } from "./notify.ts";
+import { TaskDecrees } from "./task-decrees.ts";
 
 /** What a ctx needs beyond Herald's own state. */
 export type CtxRequest = Omit<CtxInput, "client" | "claude" | "store" | "monarchId" | "tasks" | "personas" | "statuses">;
@@ -43,6 +44,8 @@ export class Herald {
    * hop limit. Noted by a hook on the REST layer (installPostOrigins, at startup).
    */
   readonly posts = new PostOrigins();
+  /** The decrees tasks issue (ctx.decree): who each runs as, and one at a time per task. */
+  readonly taskDecrees = new TaskDecrees(this);
   private readonly guildId: string | undefined;
 
   constructor({ client, store, monarchId, guildId, agent }: HeraldOptions) {
@@ -58,7 +61,8 @@ export class Herald {
       botId: () => client.user?.id,
       ownsWebhook: (id) => this.personas.owns(id),
       posts: this.posts,
-      taskCtx: async (row, from) => forTask(from ?? (await this.restoreCtx(row)), row.id, { claude: agent.claude, store }),
+      taskCtx: async (row, from) =>
+        forTask(from ?? (await this.restoreCtx(row)), row.id, { claude: agent.claude, store, decree: this.taskDecrees.issuerFor(row.id) }),
       runAs: (row, fn) => (row.owner_id ? acting.run(this.courtier(row.owner_id), fn) : fn()),
       outside: outsideActing,
       onFailure: (row, error) => {
@@ -141,11 +145,6 @@ export class Herald {
   }
 
   // --- ctx for generated code ---
-  /** The ctx for code run on behalf of `message`, in the server it acts on, with ctx.ai charged to `commandId`. */
-  ctxForMessage(message: Message, requester: Requester, commandId: number): Promise<HeraldCtx> {
-    return this.buildCtx({ requester, guild: this.guildFor(message), channel: message.channel, message, attribution: { commandId } });
-  }
-
   buildCtx(input: CtxRequest): Promise<HeraldCtx> {
     return buildCtx({
       client: this.client,
@@ -159,9 +158,14 @@ export class Herald {
     });
   }
 
+  /** The channel a task was created in, its creating decree's; null for one made in the panel, or by a decree with none. */
+  taskChannelId(row: TaskRow): string | null {
+    return (row.command_id ? this.store.getCommand(row.command_id)?.channel_id : null) || null;
+  }
+
   /** Rebuilds a task's ctx at boot, pointing at the channel where it was created (and its own server, if it had none). */
   private async restoreCtx(row: TaskRow): Promise<HeraldCtx> {
-    const channelId = row.command_id ? this.store.getCommand(row.command_id)?.channel_id : undefined;
+    const channelId = this.taskChannelId(row);
     const fetched = channelId ? await this.client.channels.fetch(channelId).catch(() => null) : null;
     const channel = fetched?.isTextBased() ? fetched : null;
     const own = row.guild_id ? this.client.guilds.cache.get(row.guild_id) : undefined;

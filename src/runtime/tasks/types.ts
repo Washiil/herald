@@ -67,6 +67,8 @@ export interface TaskChange {
   description?: string;
   /** Keys to set in task.state before the new setup runs; keys not named keep their values. */
   state?: Record<string, unknown>;
+  /** The task whose decree wrote the new code, if one did: the task may then issue no decrees, for good (see TaskRow.written_by_task). */
+  writtenByTask?: string | null;
 }
 
 /** How an update went: the new setup's result, and whether a failed update put the old code back. */

@@ -90,6 +90,7 @@ async function decree(replies: FakeReply[]) {
     tasks: {} as AgentDeps["tasks"],
     commandId: store.insertCommand({ channelId: "c", text: "ring the bell", userId: "m" }),
     guildId: null,
+    issuedBy: null,
   };
   const warn = spyOn(console, "warn").mockImplementation(() => {});
   try {

@@ -21,8 +21,19 @@ export interface HeraldEvents {
   };
   /** Herald sent someone a DM; `id` is its outbound log row. */
   dm: { id: number; at: number; userId: string; userName: string | null; channelId: string; text: string; files: number };
-  /** A decree began; `id` is its command row. */
-  "command.start": { id: number; channelId: string; text: string; userId: string; messageId: string; guildId: string | null };
+  /**
+   * A decree began; `id` is its command row. `messageId` is the message that gave it, null for one a task issued, which
+   * names its `taskId` instead (null for a decree someone gave).
+   */
+  "command.start": {
+    id: number;
+    channelId: string;
+    text: string;
+    userId: string;
+    messageId: string | null;
+    guildId: string | null;
+    taskId: string | null;
+  };
   /** A decree ended, with what it reported and how long it took. */
   "command.end": { id: number; status: EndStatus; outcome: string; ms: number };
   /** One Claude call was paid for: a decree turn, or ctx.ai. */

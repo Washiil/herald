@@ -176,7 +176,7 @@ test("a decree announces when it starts and how it ended", async () => {
   for (const off of offs) off();
   const id = store.recentCommands(1)[0]!.id;
   expect(seen).toEqual([
-    { id, channelId: "c1", text: "roll dice", userId: "m", messageId: undefined, guildId: "g1" },
+    { id, channelId: "c1", text: "roll dice", userId: "m", messageId: null, guildId: "g1", taskId: null },
     { id, status: "error", outcome: "No dice.", ms: expect.any(Number) },
   ]);
 });

@@ -52,6 +52,13 @@ declare namespace Herald {
     at: number;
   }
 
+  /** How a decree a task issued (ctx.decree) ended: its status, the note Claude reported, and its # number. */
+  interface DecreeResult {
+    status: "ok" | "error" | "declined";
+    note: string;
+    commandId: number;
+  }
+
   /** A status on a member (ctx.status): its name, when it began, and when it ends (null: when it's cleared). */
   interface StatusView {
     name: string;
@@ -146,6 +153,20 @@ declare namespace Herald {
       /** The user ids that have it. */
       who(name: string): string[];
     };
+    /**
+     * Issues a decree from a task's handler or timer, as if `as` (a member, a user or an id; the task's owner if left out)
+     * had typed `text` (1 to 4000 characters): the same Claude run, tools and powers, recorded and charged as theirs. It
+     * costs what a typed decree costs, so use ctx.ai for words. Resolves when it ends, with how it ended (a failed or
+     * declined one too); throws only when it won't start one: outside a task's handlers and timers while they run (its
+     * setup, what a handler leaves running after it returns, a decree's code), while this task has one running already,
+     * for anyone not in the court, for anyone but the owner in a courtier's task, past the hop limit, or in anything a
+     * task's decree set off: decrees can't set off decrees, by any route, and a task a task's decree made or changed
+     * never issues one (a task that reads stored data and issues decrees on its own timer isn't such a chain: each of
+     * those is its own, one at a time). `message` is the message it's about (Herald reacts on it; it's the decree's ctx.message);
+     * `channel` is where it acts without one (else the task's own channel). Never put other people's words in a decree
+     * run as the monarch: run it `as` the member who asked, if they're in the court, and otherwise not at all.
+     */
+    decree(text: string, opts?: { as?: Discord | string; message?: Discord; channel?: Discord | string }): Promise<DecreeResult>;
     /** This server's active tasks. */
     tasks: {
       list(): TaskSummary[];

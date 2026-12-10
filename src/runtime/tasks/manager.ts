@@ -91,6 +91,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     ownerId?: string | null;
     /** The server it belongs to; it only sees that server's events. */
     guildId?: string | null;
+    /** The task whose decree wrote its code, if one did: it may then issue no decrees (see TaskRow.written_by_task). */
+    writtenByTask?: string | null;
   }): Promise<{ id: string; result: RunResult }> {
     const id = this.newId();
     this.deps.store.insertTask({
@@ -100,6 +102,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       commandId: input.commandId,
       ownerId: input.ownerId,
       guildId: input.guildId,
+      writtenByTask: input.writtenByTask,
     });
     const row = this.deps.store.getTask(id)!;
     const result = await this.start(row, await this.deps.taskCtx(row, input.ctx));
@@ -242,13 +245,14 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       code: change.code,
       description: change.description ?? old.row.description,
       state: JSON.stringify({ ...(isPlainObject(kept) ? kept : {}), ...change.state }),
+      written_by_task: change.writtenByTask ?? old.row.written_by_task, // once written by a task's decree, always so
     };
     const ctx = await this.deps.taskCtx(next); // before halting, so a failure here changes nothing
     this.halt(old);
 
     const { run, result } = await this.launch(next, ctx);
     if (result.ok) {
-      this.deps.store.updateTask(id, { code: next.code, description: next.description });
+      this.deps.store.updateTask(id, { code: next.code, description: next.description, writtenByTask: next.written_by_task });
       this.announceActive(run, null);
       return { result, rolledBack: false };
     }

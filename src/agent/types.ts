@@ -24,6 +24,11 @@ export interface AgentDeps {
   store: Store;
   tasks: TaskManager<HeraldCtx>;
   commandId: number;
+  /**
+   * The task that issued this decree (ctx.decree), if one did: a task the decree creates or changes is then marked as
+   * written by it, and can never issue decrees itself.
+   */
+  issuedBy: string | null;
 }
 
 // Each tool has its own input type, so the list holds them loosely, as the SDK's own tool runner does.
