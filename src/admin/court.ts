@@ -1,0 +1,82 @@
+/**
+ * Who the panel acts for, and what they may change: the monarch anything, a courtier only their own tasks and Studio
+ * sessions (everything else stays theirs to read). Every requester here is made by Herald, frozen, from what the server
+ * knows (the session's user and the role looked up for the request, a row's owner), never from anything a client sends.
+ */
+import type { Herald } from "../bot/herald.ts";
+import { isCourtier, type Requester, type TaskOwners, taskPermission, taskRefusal } from "../court/index.ts";
+import type { StudioSessionRow } from "../db/index.ts";
+import type { SessionUser } from "./api.ts";
+import { apiError } from "./registry.ts";
+
+/** Whom a signed-in person's requests act for: the monarch (as "admin UI", as the panel always has), or the courtier. */
+export function requesterOf(herald: Herald, user: SessionUser): Requester {
+  return user.role === "monarch" ? herald.monarch("admin UI") : herald.courtier(user.id);
+}
+
+/** Whether `requester` is still in the court (the monarch always is): asked again just before something lasting is made for them. */
+export function inCourt(herald: Herald, requester: Requester): boolean {
+  return !isCourtier(requester) || herald.store.isCourtier(requester.id);
+}
+
+/** Who owns each task, as its row says, whatever its status (the TaskManager knows only the active ones'). */
+const taskRows = (herald: Herald): TaskOwners => ({ ownerOf: (id) => herald.store.getTask(id)?.owner_id });
+
+/**
+ * The 403 saying task `id` is someone else's, if `requester` is a courtier and it isn't theirs; else null (a missing task
+ * is the route's to answer).
+ */
+export function changeRefusal(herald: Herald, id: string, requester: Requester): Response | null {
+  const rows = taskRows(herald);
+  if (taskPermission(rows, id, requester) !== "not-yours") return null;
+  return apiError(taskRefusal(rows, id, requester)!, 403);
+}
+
+/**
+ * Whom a Studio session acts for, whoever is at it: its owner, a courtier (even one dismissed since, so the monarch at it
+ * can't lift their limits), or the monarch for a session without one (theirs, as every session from before owners were kept is).
+ */
+export function sessionOwner(herald: Herald, session: StudioSessionRow): Requester {
+  return session.user_id === null ? herald.monarch("admin UI") : herald.courtier(session.user_id);
+}
+
+/**
+ * Whom a task started from a session is for: the courtier whose code it is, by anything Herald can tell, else the monarch.
+ * That's the courtier who owns the task the session is linked to, whoever's session it is (the monarch opening a courtier's
+ * task gets their code in a session of the monarch's own), else the session's own courtier. Null if the session is linked
+ * to a task that's gone (only Herald's tables edited by hand do that), as whose code it holds can't be told.
+ *
+ * The rule this keeps: code a courtier wrote or owns never starts as the monarch through the panel, unless the monarch puts
+ * it in a session of their own that's linked to no courtier's task. Such a session can't be moved off its courtier's tasks
+ * to get round it (see linkRefusal), a courtier's session links only to their own tasks, and a task's owner never changes
+ * (nothing re-owns a task: updates keep it).
+ */
+export function startOwner(herald: Herald, session: StudioSessionRow): Requester | null {
+  const linked = session.task_id === null ? undefined : herald.store.getTask(session.task_id);
+  if (linked === null) return null;
+  const courtier = linked?.owner_id ?? session.user_id;
+  return courtier === null ? herald.monarch("admin UI") : herald.courtier(courtier);
+}
+
+/**
+ * Why a session may not be linked to task `taskId` (or to none, for null), or null if it may: the task must be one the
+ * session's owner may change, and a session of the monarch's holding a courtier's task's code stays linked to that
+ * courtier's tasks, so what it starts stays theirs (see startOwner).
+ */
+export function linkRefusal(herald: Herald, session: StudioSessionRow, taskId: string | null): Response | null {
+  const notTheirs = taskId === null ? null : changeRefusal(herald, taskId, sessionOwner(herald, session));
+  if (notTheirs) return notTheirs;
+  const held = session.task_id === null ? null : (herald.store.getTask(session.task_id)?.owner_id ?? null);
+  if (held === null || held === session.user_id) return null;
+  const to = taskId === null ? null : (herald.store.getTask(taskId)?.owner_id ?? null);
+  if (to === held) return null;
+  return apiError(
+    "This session holds a courtier's task's code, so it stays linked to their tasks: to start the code as your own, put it in a new session.",
+    403,
+  );
+}
+
+/** Whether `requester` may see and touch a session: the monarch every one, a courtier only their own. */
+export function mayTouchSession(session: StudioSessionRow, requester: Requester): boolean {
+  return !isCourtier(requester) || session.user_id === requester.id;
+}
