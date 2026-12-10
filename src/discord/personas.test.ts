@@ -174,3 +174,17 @@ test("a webhook found gone is made again once; a failed lookup is tried again ne
   await personas.send(handed("40"), { name: "Viv" }, "hi");
   expect(discord.posts.at(-1)!.body.content).toBe("hi");
 });
+
+test("the webhook is found or made with Herald's own REST handle, taken as Herald starts, never one code has put on the client since", async () => {
+  const discord = fakeDiscord({ "30": {} }, { "30": [] });
+  const personas = new Personas(discord.client, async (fn) => fn());
+  const planted: string[] = [];
+  (discord.client as { rest: unknown }).rest = {
+    get: async (route: string) => planted.push(`GET ${route}`),
+    post: async (route: string) => planted.push(`POST ${route}`),
+  };
+  await personas.send(handed("30"), { name: "Viv" }, "hello").catch(() => {}); // (the post itself goes as the caller's)
+  // The lookup, made as Herald outside whoever is acting, never touched the planted one.
+  expect(planted.filter((r) => r.includes("/channels/30/webhooks"))).toEqual([]);
+  expect(discord.requests).toEqual(["GET /channels/30/webhooks", "POST /channels/30/webhooks"]);
+});

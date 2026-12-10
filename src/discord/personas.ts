@@ -107,11 +107,18 @@ export class Personas {
   private readonly hooks = new Map<string, Promise<Webhook>>();
   /** The channel each of Herald's webhooks posts in, by webhook id, as Discord gave it. */
   private readonly channels = new Map<string, string>();
+  /**
+   * Herald's REST handle, taken once, as Herald starts: the webhook is found or made with it as Herald itself, outside
+   * whoever is acting, so it must never be anything code could have put on the client since (ctx.client.rest = ...).
+   */
+  private readonly rest: Client["rest"];
 
   constructor(
     private readonly client: Client,
     private readonly trusted: Trusted = (fn) => fn(),
-  ) {}
+  ) {
+    this.rest = client.rest;
+  }
 
   /** Whether a webhook is one of Herald's. */
   owns(webhookId: string): boolean {
@@ -181,7 +188,7 @@ export class Personas {
   private hookFor(holder: string): Promise<Webhook> {
     const known = this.hooks.get(holder);
     if (known) return known;
-    const { rest } = this.client;
+    const { rest } = this;
     const me = this.client.user?.id;
     const hook = this.trusted(() => findOrMake(rest, holder, me)).then((data) => {
       this.channels.set(data.id, data.channel_id ?? holder);
