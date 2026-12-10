@@ -8,8 +8,10 @@
 
 interface CodeRule {
   pattern: RegExp;
-  /** What the pattern would reach, for the refusal. */
+  /** What the pattern would reach, for the refusal; rules sharing one are listed together in the decree prompt. */
   what: string;
+  /** What the pattern catches, as the decree prompt lists it (blockedCodeList), so Claude knows what not to write. */
+  names: string;
   /**
    * Match the raw text. By default rules see the code with the contents of strings, templates and
    * comments blanked, so words in prompts and messages ("process", "global") don't trip them.
@@ -18,25 +20,45 @@ interface CodeRule {
 }
 
 const BLOCKED_CODE: CodeRule[] = [
-  { pattern: /\.\s*token\b/, what: "reading Herald's bot token" },
-  { pattern: /\[\s*(["'`])token\1\s*\]/, what: "reading Herald's bot token", inText: true },
+  { pattern: /\.\s*token\b/, what: "reading Herald's bot token", names: ".token" },
+  { pattern: /\[\s*(["'`])token\1\s*\]/, what: "reading Herald's bot token", names: '["token"]', inText: true },
   {
     pattern: /\b(DISCORD_TOKEN|ANTHROPIC_API_KEY|HERALD_ADMIN_TOKEN|HERALD_ADMIN_COURTIER_TOKEN|DISCORD_CLIENT_SECRET)\b/,
     what: "naming Herald's secrets",
+    names: "their environment variables' names, even in a string",
     inText: true,
   },
-  { pattern: /\bprocess\b/, what: "the host process (environment variables, exiting)" },
-  { pattern: /\b(globalThis|global)\b/, what: "the global scope" },
+  { pattern: /\bprocess\b/, what: "the host process (environment variables, exiting)", names: "process" },
+  { pattern: /\b(globalThis|global)\b/, what: "the global scope", names: "globalThis, global" },
   // `self` too, but only bare: `m.self` and `{ self: ... }` are anyone's own.
-  { pattern: /(?<![.$\w])self\b(?!\s*:)/, what: "the global scope" },
-  { pattern: /\bBun\b|\brequire\s*\(|\bimport\s*\(|\bimport\.meta\b/, what: "loading modules or the runtime" },
-  { pattern: /\beval\s*\(|\bFunction\s*\(|\bconstructor\b|\bShadowRealm\b/, what: "compiling new code at runtime" },
+  { pattern: /(?<![.$\w])self\b(?!\s*:)/, what: "the global scope", names: "self" },
+  {
+    pattern: /\bBun\b|\brequire\s*\(|\bimport\s*\(|\bimport\.meta\b/,
+    what: "loading modules or the runtime",
+    names: "Bun, require, import(), import.meta",
+  },
+  {
+    pattern: /\beval\s*\(|\bFunction\s*\(|\bconstructor\b|\bShadowRealm\b/,
+    what: "compiling new code at runtime",
+    names: "eval, Function, .constructor, ShadowRealm",
+  },
   // Bun runs their callbacks with no async context, outside the guards (context-guard.ts binds them anyway).
   {
     pattern: /\b(Worker|MessageChannel|MessagePort|BroadcastChannel|FinalizationRegistry|WeakRef)\b/,
     what: "workers, message channels and finalizers, whose callbacks would run outside Herald's guards",
+    names: "Worker, MessageChannel, MessagePort, BroadcastChannel, FinalizationRegistry, WeakRef",
   },
 ];
+
+/**
+ * Everything BLOCKED_CODE refuses, for the decree prompt: each thing it would reach, then what it catches, as in
+ * "the global scope — globalThis, global, self", joined by semicolons. Built from the rules, so it can't drift from them.
+ */
+export function blockedCodeList(): string {
+  const byWhat = new Map<string, string[]>();
+  for (const rule of BLOCKED_CODE) byWhat.set(rule.what, [...(byWhat.get(rule.what) ?? []), rule.names]);
+  return [...byWhat].map(([what, names]) => `${what} — ${names.join(", ")}`).join("; ");
+}
 
 /** Why code containing `found` (which would reach `what`) won't run, for whoever wrote it: Claude, or a person in the panel. */
 export function blockedMessage(found: string, what: string): string {
