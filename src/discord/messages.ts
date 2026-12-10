@@ -23,7 +23,7 @@ export async function fetchMessages(channel: TextBasedChannel, opts: { since?: D
   return out.reverse();
 }
 
-export interface ChunkPayload {
+interface ChunkPayload {
   content: string;
   files: AttachmentBuilder[];
 }

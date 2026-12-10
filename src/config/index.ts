@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { z } from "zod";
+import { errorMessage } from "../util/errors.ts";
 import type { LogLevel } from "../util/log.ts";
 import { loadEnv } from "./env.ts";
 import { type Effort, type Settings, settingsSchema } from "./schema.ts";
@@ -153,7 +154,7 @@ export function parseConfig(toml: string, env: Env, root = ROOT): Config {
   try {
     raw = Bun.TOML.parse(toml);
   } catch (err) {
-    throw new ConfigError(`herald.toml isn't valid TOML: ${err instanceof Error ? err.message : String(err)}`);
+    throw new ConfigError(`herald.toml isn't valid TOML: ${errorMessage(err)}`);
   }
   const parsed = settingsSchema.safeParse(raw);
   const problems = parsed.success ? [] : parsed.error.issues.flatMap(describeIssue);

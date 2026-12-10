@@ -7,6 +7,7 @@
  * comes round misses that delivery, as it misses Discord's events during a swap. Each delivery runs outside its
  * sender's async context, so whoever acts for the listener is its own owner (TaskManager's runAs), never the sender.
  */
+import { errorMessage } from "../../util/errors.ts";
 import { type Chain, MAX_HOPS, nextHop } from "./chain.ts";
 import { sharesServer } from "./events.ts";
 
@@ -70,7 +71,7 @@ export function payloadJson(payload: unknown): string {
   try {
     json = JSON.stringify(payload);
   } catch (err) {
-    throw new Error(`An event's payload must be JSON: ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error(`An event's payload must be JSON: ${errorMessage(err)}`);
   }
   if (json === undefined) throw new Error("An event's payload must be JSON: objects, arrays, strings, numbers, booleans or null.");
   const bytes = Buffer.byteLength(json);

@@ -1,7 +1,6 @@
 import { Database } from "bun:sqlite";
 import { NO_SEEDS, type Seeds } from "./seeds.ts";
 
-/** Each entry upgrades the schema by one version; never edit a shipped entry, append a new one. */
 /** A schema step: SQL to run, or a function for data changes (given the seeds a fresh database starts with). */
 type Migration = string | ((db: Database, seeds: Seeds) => void);
 
@@ -36,6 +35,7 @@ export function relabelGuessedOutcomes(db: Database): void {
   }
 }
 
+/** Each entry upgrades the schema by one version; never edit a shipped entry, append a new one. */
 const MIGRATIONS: Migration[] = [
   `
   CREATE TABLE tasks (
