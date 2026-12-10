@@ -54,6 +54,7 @@
 			title={`Cancel task ${task.id}?`}
 			description={`“${task.description}” stops for good: its listeners and timers are removed and it won't come back after a restart.`}
 			confirm="Cancel the task"
+			dismiss="Keep it"
 			onconfirm={() => cancel.mutate(undefined)}
 		/>
 	{/if}

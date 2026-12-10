@@ -1,6 +1,7 @@
 <script lang="ts">
 	import X from "@lucide/svelte/icons/x";
 	import type { StatusCleared, UserStatus } from "$api";
+	import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
 	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -12,6 +13,9 @@
 	 * code set it. The monarch can clear one, which ends it for the server's tasks as any clearing does.
 	 */
 	let { userId, statuses }: { userId: string; statuses: UserStatus[] } = $props();
+	/** The status asked about clearing (kept while the dialog closes, so its title doesn't blank). */
+	let clearing = $state<UserStatus | null>(null);
+	let confirming = $state(false);
 	const servers = $derived(new Set(statuses.map((s) => s.guildId)).size);
 	const clear = action({
 		run: (s: UserStatus) => api.send<StatusCleared>("DELETE", `/api/users/${userId}/statuses/${encodeURIComponent(s.guildId)}/${s.name}`),
@@ -37,7 +41,10 @@
 						variant="ghost"
 						class="ml-auto"
 						disabled={clear.isPending}
-						onclick={() => clear.mutate(s)}
+						onclick={() => {
+							clearing = s;
+							confirming = true;
+						}}
 						aria-label={`Clear ${s.name}`}
 						title="Clear"><X /></Button
 					>
@@ -46,3 +53,11 @@
 		{/each}
 	</ul>
 {/if}
+
+<ConfirmDialog
+	bind:open={confirming}
+	title={`Clear ${clearing?.name ?? ""}?`}
+	description="It ends now, for the server's tasks too, as any clearing does; only code can set it again."
+	confirm="Clear"
+	onconfirm={() => clearing && clear.mutate(clearing)}
+/>

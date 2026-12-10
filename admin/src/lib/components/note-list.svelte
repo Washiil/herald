@@ -2,6 +2,7 @@
 	import Pencil from "@lucide/svelte/icons/pencil";
 	import X from "@lucide/svelte/icons/x";
 	import type { NoteDeleted, NoteRequest, UserNote } from "$api";
+	import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
 	import EntityLink from "#lib/components/entity-link.svelte";
 	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
@@ -23,6 +24,9 @@
 	/** The note being edited, and its words so far. */
 	let editingId = $state<number | null>(null);
 	let draft = $state("");
+	/** The note asked about deleting (kept while the dialog closes, so its title doesn't blank). */
+	let deleting = $state<UserNote | null>(null);
+	let confirming = $state(false);
 
 	const path = (id?: number) => `/api/users/${userId}/notes${id === undefined ? "" : `/${id}`}`;
 	const add = action({
@@ -105,7 +109,10 @@
 									size="icon-sm"
 									variant="ghost"
 									disabled={remove.isPending}
-									onclick={() => remove.mutate(note)}
+									onclick={() => {
+										deleting = note;
+										confirming = true;
+									}}
 									aria-label={`Delete note #${note.id}`}
 									title="Delete"><X /></Button
 								>
@@ -117,3 +124,11 @@
 		</ul>
 	{/if}
 </div>
+
+<ConfirmDialog
+	bind:open={confirming}
+	title={`Delete note #${deleting?.id ?? ""}?`}
+	description={`Herald forgets “${deleting?.text ?? ""}” for good.`}
+	confirm="Delete"
+	onconfirm={() => deleting && remove.mutate(deleting)}
+/>

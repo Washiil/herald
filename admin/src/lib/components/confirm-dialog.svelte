@@ -7,8 +7,17 @@
 		title,
 		description,
 		confirm = "Confirm",
+		dismiss = "Cancel",
 		onconfirm,
-	}: { open?: boolean; title: string; description: string; confirm?: string; onconfirm: () => void } = $props();
+	}: {
+		open?: boolean;
+		title: string;
+		description: string;
+		confirm?: string;
+		/** The button that backs out: worth renaming where `confirm` is itself a cancelling (Cancel the task). */
+		dismiss?: string;
+		onconfirm: () => void;
+	} = $props();
 </script>
 
 <AlertDialog.Root bind:open>
@@ -18,7 +27,7 @@
 			<AlertDialog.Description>{description}</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+			<AlertDialog.Cancel>{dismiss}</AlertDialog.Cancel>
 			<AlertDialog.Action
 				class="bg-destructive text-white hover:bg-destructive/90"
 				onclick={() => {
