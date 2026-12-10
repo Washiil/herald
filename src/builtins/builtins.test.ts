@@ -15,7 +15,7 @@ function member(id: string, username: string, displayName = username, bot = fals
 }
 
 function setup(requester: Requester = MONARCH, members: any[] = []) {
-  const store = new Store(openDb(":memory:", { orders: [], blockedChannels: ["200000000000000001", "200000000000000002"] }));
+  const store = new Store(openDb(":memory:", { blockedChannels: ["200000000000000001", "200000000000000002"] }));
   const client = new EventEmitter();
   const tasks = new TaskManager({ client, store, botId: () => "bot", taskCtx: async (_row, from) => from ?? {} });
   const env: BuiltinEnv = {

@@ -11,10 +11,8 @@ import type {
   InboundInput,
   InboundQuery,
   InboundRow,
-  OrderRow,
   OutboundDmInput,
   OutboundDmRow,
-  StudioKind,
   StudioMessageInput,
   StudioMessageRow,
   StudioSessionChanges,
@@ -41,9 +39,7 @@ const STUDIO_SESSION_COLUMNS: Record<keyof StudioSessionChanges, string> = {
   title: "title",
   draft: "draft",
   base: "base",
-  kind: "kind",
   taskId: "task_id",
-  orderName: "order_name",
   guildId: "guild_id",
   model: "model",
   effort: "effort",
@@ -217,7 +213,7 @@ export class Store {
   getCommand(id: number): CommandRow | null {
     return this.one<CommandRow>("SELECT * FROM commands WHERE id = ?", id);
   }
-  /** The decree or order cast given by a Discord message. */
+  /** The decree given by a Discord message. */
   commandByMessage(messageId: string): CommandRow | null {
     return this.one<CommandRow>("SELECT * FROM commands WHERE message_id = ?", messageId);
   }
@@ -272,37 +268,6 @@ export class Store {
   }
   courtiers(): CourtierRow[] {
     return this.all<CourtierRow>("SELECT * FROM courtiers ORDER BY added_at");
-  }
-
-  // --- orders ---
-  /**
-   * Saves an order, replacing any with the same name. Returns true if it replaced one. Whoever saves
-   * the code owns it (`ownerId`: a courtier's id, or null for the monarch), even when replacing.
-   */
-  saveOrder(o: { name: string; description: string; code: string; ownerId?: string | null }): boolean {
-    const existed = !!this.getOrder(o.name);
-    this.run(
-      `INSERT INTO orders (name, description, code, created_at, owner_id) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(name) DO UPDATE SET description = excluded.description, code = excluded.code, owner_id = excluded.owner_id`,
-      o.name,
-      o.description,
-      o.code,
-      Date.now(),
-      o.ownerId ?? null,
-    );
-    return existed;
-  }
-  getOrder(name: string): OrderRow | null {
-    return this.one<OrderRow>("SELECT * FROM orders WHERE name = ?", name.toLowerCase());
-  }
-  orders(): OrderRow[] {
-    return this.all<OrderRow>("SELECT * FROM orders ORDER BY name");
-  }
-  deleteOrder(name: string): boolean {
-    return this.run("DELETE FROM orders WHERE name = ?", name.toLowerCase()).changes > 0;
-  }
-  markOrderUsed(name: string): void {
-    this.run("UPDATE orders SET uses = uses + 1, last_used_at = ? WHERE name = ?", Date.now(), name);
   }
 
   // --- blocked channels ---
@@ -426,29 +391,18 @@ export class Store {
     return this.all<OutboundDmRow>("SELECT * FROM outbound_dms WHERE user_id = ? ORDER BY id DESC LIMIT ?", userId, limit);
   }
 
-  // --- Studio sessions (the admin panel's: one task's or order's draft and its chat with Claude) ---
+  // --- Studio sessions (the admin panel's: one task's draft and its chat with Claude) ---
   /**
-   * A new session: building a task (the default) or an order, linked to an existing one or to none yet. `base` is that
-   * one's live code (null without one), which `draft` starts out matching or not.
+   * A new session, linked to a task or to none yet: `base` is its task's live code (null without a task), which `draft`
+   * starts out matching or not.
    */
   createStudioSession(
-    s: {
-      kind?: StudioKind;
-      taskId?: string | null;
-      orderName?: string | null;
-      title: string;
-      guildId: string | null;
-      draft: string;
-      base: string | null;
-    },
+    s: { taskId?: string | null; title: string; guildId: string | null; draft: string; base: string | null },
     at = Date.now(),
   ): StudioSessionRow {
     return this.one<StudioSessionRow>(
-      `INSERT INTO studio_sessions (kind, task_id, order_name, title, guild_id, draft, base, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-      s.kind ?? "task",
+      `INSERT INTO studio_sessions (task_id, title, guild_id, draft, base, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
       s.taskId ?? null,
-      s.orderName ?? null,
       s.title,
       s.guildId,
       s.draft,
@@ -460,10 +414,9 @@ export class Store {
   getStudioSession(id: number): StudioSessionRow | null {
     return this.one<StudioSessionRow>("SELECT * FROM studio_sessions WHERE id = ?", id);
   }
-  /** The session last touched that's linked to task `id`, or to order `id` (by name). */
-  latestStudioSession(kind: StudioKind, id: string): StudioSessionRow | null {
-    const column = kind === "task" ? "task_id" : "order_name";
-    return this.one<StudioSessionRow>(`SELECT * FROM studio_sessions WHERE ${column} = ? ORDER BY updated_at DESC, id DESC LIMIT 1`, id);
+  /** The session last touched that's linked to task `taskId`. */
+  latestStudioSession(taskId: string): StudioSessionRow | null {
+    return this.one<StudioSessionRow>("SELECT * FROM studio_sessions WHERE task_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1", taskId);
   }
   /** Applies the changes given (keys left out stay as they are) and marks the session touched. False if there's no such session. */
   updateStudioSession(id: number, changes: StudioSessionChanges, at = Date.now()): boolean {

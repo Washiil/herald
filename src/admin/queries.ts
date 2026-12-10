@@ -262,7 +262,7 @@ export function schemaOf(db: Database): string {
 export function studioSessions(db: Database, limit: number): StudioSessionsResponse {
   return db
     .query(
-      `SELECT s.id, s.kind, s.task_id, s.order_name, s.title, s.guild_id, s.model, s.effort, s.created_at, s.updated_at,
+      `SELECT s.id, s.kind, s.task_id, s.title, s.guild_id, s.model, s.effort, s.created_at, s.updated_at,
               COUNT(m.id) AS messages, COALESCE(SUM(m.cost_usd), 0) AS cost
        FROM studio_sessions s LEFT JOIN studio_messages m ON m.session_id = s.id
        GROUP BY s.id ORDER BY s.updated_at DESC, s.id DESC LIMIT ?`,

@@ -38,7 +38,7 @@ log.info(
 );
 
 const client = createClient();
-const store = new Store(openDb(config.dbPath, { orders: [], blockedChannels: config.blockedByDefault }));
+const store = new Store(openDb(config.dbPath, { blockedChannels: config.blockedByDefault }));
 const claude = new Claude(config.model, config.effort);
 // The monarch may have switched the model from the admin panel; that choice outlives restarts.
 claude.choose(store.modelChoice());

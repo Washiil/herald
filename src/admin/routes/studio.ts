@@ -76,7 +76,7 @@ export const studioRoutes = [
     body: z.object({ taskId: z.string().min(1).max(64) }),
     run: ({ herald, body }): StudioSessionHead | Response => {
       const { store } = herald;
-      const latest = store.latestStudioSession("task", body.taskId);
+      const latest = store.latestStudioSession(body.taskId);
       if (latest) return head(latest);
       const task = store.getTask(body.taskId);
       if (!task) return apiError("No such task.", 404);

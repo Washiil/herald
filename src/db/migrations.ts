@@ -99,11 +99,8 @@ const MIGRATIONS: Migration[] = [
     last_used_at INTEGER
   );
   `,
-  // Seed the default orders once; forgetting one later sticks.
-  (db, seeds) => {
-    const insert = db.query("INSERT OR IGNORE INTO orders (name, description, code, created_at) VALUES (?, ?, ?, ?)");
-    for (const o of seeds.orders) insert.run(o.name, o.description, o.code, Date.now());
-  },
+  // Seeded the default orders (dropped since); kept, empty, so later versions keep their numbers.
+  () => {},
 
   `
   CREATE TABLE blocked_channels (
@@ -231,6 +228,16 @@ const MIGRATIONS: Migration[] = [
   `,
   // Decrees whose outcome was read from Claude's words: refusals declined, misread successes ok.
   relabelGuessedOutcomes,
+  // Orders go: their table, the Studio's order sessions with their chats, and a session's link to an order by name. A message
+  // that cast an order was logged with its command row, as a decree's is, so it now reads as one.
+  `
+  DROP TABLE orders;
+  DELETE FROM studio_messages WHERE session_id IN (SELECT id FROM studio_sessions WHERE kind = 'order');
+  DELETE FROM studio_sessions WHERE kind = 'order';
+  DROP INDEX studio_sessions_order;
+  ALTER TABLE studio_sessions DROP COLUMN order_name;
+  UPDATE inbound_messages SET handled_as = 'decree' WHERE handled_as = 'order';
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

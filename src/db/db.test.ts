@@ -99,12 +99,12 @@ test("commands record code and outcome; custom tables are listed", () => {
 });
 
 test("the configured blocked channels are seeded once; blocking and unblocking persist", () => {
-  const store = new Store(openDb(":memory:", { orders: [], blockedChannels: ["100000000000000001", "100000000000000002"] }));
+  const store = new Store(openDb(":memory:", { blockedChannels: ["100000000000000001", "100000000000000002"] }));
   expect([...store.blockedChannelIds()]).toEqual(["100000000000000001", "100000000000000002"]);
   expect(store.blockChannel("42", "staff")).toBe(true);
   expect(store.blockChannel("42", "staff")).toBe(false);
   expect(store.unblockChannel("100000000000000001")).toBe(true);
-  migrate(store.db, { orders: [], blockedChannels: ["100000000000000001"] }); // re-running migrations doesn't bring an unblocked default back
+  migrate(store.db, { blockedChannels: ["100000000000000001"] }); // re-running migrations doesn't bring an unblocked default back
   expect(store.blockedChannels().map((r) => [r.channel_id, r.name])).toEqual([
     ["100000000000000002", null],
     ["42", "staff"],
@@ -140,16 +140,6 @@ test("decrees and tasks are scoped to a server, and older rows can be given one"
   expect(store.getCommand(old)!.guild_id).toBe("g1");
   expect([store.getTask("t1")!.guild_id, store.getTask("t2")!.guild_id]).toEqual(["g1", "home"]);
   expect(store.unscopedCommandChannels()).toEqual([]);
-});
-
-test("an order is owned by whoever saved its code last; seeded orders are the monarch's", () => {
-  const store = new Store(openDb(":memory:", { orders: [{ name: "summary", description: "d", code: "c" }], blockedChannels: [] }));
-  expect(store.getOrder("summary")!.owner_id).toBeNull();
-  expect(store.saveOrder({ name: "joke", description: "tell a joke", code: "a", ownerId: "c1" })).toBe(false);
-  expect(store.getOrder("joke")!.owner_id).toBe("c1");
-  store.markOrderUsed("joke");
-  expect(store.saveOrder({ name: "joke", description: "tell a better joke", code: "b" })).toBe(true);
-  expect(store.getOrder("joke")).toMatchObject({ code: "b", owner_id: null, uses: 1 });
 });
 
 test("inbound messages are listed newest first by any mix of filters, and pruned by age", () => {
@@ -229,7 +219,6 @@ test("a Studio session keeps its draft and chat, changes only what's given, and 
     id: s.id,
     kind: "task",
     task_id: "t1",
-    order_name: null,
     title: "ring",
     guild_id: "g1",
     model: null,
@@ -276,14 +265,8 @@ test("a task's latest Studio session is the one touched last", () => {
   const first = store.createStudioSession({ taskId: "t1", title: "", guildId: null, draft: "", base: null }, 1000);
   const second = store.createStudioSession({ taskId: "t1", title: "", guildId: null, draft: "", base: null }, 2000);
   store.createStudioSession({ taskId: null, title: "", guildId: null, draft: "", base: null }, 3000);
-  expect(store.latestStudioSession("task", "t1")!.id).toBe(second.id);
+  expect(store.latestStudioSession("t1")!.id).toBe(second.id);
   store.updateStudioSession(first.id, { draft: "edited" }, 4000);
-  expect(store.latestStudioSession("task", "t1")!.id).toBe(first.id);
-  expect(store.latestStudioSession("task", "t2")).toBeNull();
-});
-
-test("a Studio session made before orders came to the Studio builds a task", () => {
-  const db = openDb(":memory:");
-  db.run("INSERT INTO studio_sessions (title, draft, created_at, updated_at) VALUES ('old', '', 1, 1)");
-  expect(new Store(db).getStudioSession(1)).toMatchObject({ kind: "task", order_name: null });
+  expect(store.latestStudioSession("t1")!.id).toBe(first.id);
+  expect(store.latestStudioSession("t2")).toBeNull();
 });

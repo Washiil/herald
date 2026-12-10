@@ -483,7 +483,7 @@ export interface StudioOpenRequest {
  * PATCH /api/studio/sessions/:id: only what changed (answers with its head). `base` is the task's live code as the draft last
  * matched it; a null model or effort goes back to Herald's own.
  */
-export type StudioSessionPatch = Omit<StudioSessionChanges, "kind" | "orderName">;
+export type StudioSessionPatch = StudioSessionChanges;
 
 /** What one AI request spent, recorded in usage with source "admin". */
 export interface AiSpend {
