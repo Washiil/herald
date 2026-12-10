@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { inWork, outsideWork } from "../runtime/tasks/chain.ts";
+import { logUncaught, workScope } from "../util/log.ts";
 import { bound, installContextGuard } from "./context-guard.ts";
 
 type Listener = ((...args: unknown[]) => unknown) & { listener?: Listener };
@@ -61,14 +62,33 @@ export function emitterPrototype(emitter: object): object {
   return proto;
 }
 
+/** An event's name for a log line, made where it's registered: a string quoted (its first 64 characters), else its kind. */
+function eventName(event: unknown): string {
+  return typeof event === "string" ? JSON.stringify(event.slice(0, 64)) : `a ${typeof event}`;
+}
+
 /**
  * `listener` bound to the context it's registered in, if that's someone's work (inWork): every store, so a courtier's runs
- * as them, and a decree's or task's in its scope and chain, whoever fires the event. `.listener` lets `off(original)` and
- * `listeners()` see the original. Anything registered outside someone's work, and a wrapper already made, is left as it is.
+ * as them, and a decree's or task's in its scope and chain, whoever fires the event. If it throws, that's caught and
+ * logged (inertly, under that work's scope), so one bad listener of the code's can't stop the event's other listeners:
+ * an emitter calls them in turn and stops at the first throw. (One that returns a promise which rejects goes, as before,
+ * to the process's unhandled rejections, which Herald logs inertly; it stops nothing.) `.listener` lets `off(original)`
+ * and `listeners()` see the original. Anything registered outside someone's work (Herald's own, discord.js's), and a
+ * wrapper already made, is left as it is.
  */
-function bindToWork(listener: Listener): Listener {
+function bindToWork(listener: Listener, event: unknown): Listener {
   if (typeof listener !== "function" || !inWork() || (listener as Partial<Wrapper>)[WRAPPED]) return listener;
-  const wrapper = bound(listener) as Wrapper;
+  const call = bound(listener);
+  const scope = workScope.getStore();
+  const what = `A ${eventName(event)} listener threw (the event's other listeners still heard it)`;
+  const wrapper = function (this: unknown, ...args: unknown[]) {
+    try {
+      return call.apply(this, args);
+    } catch (err) {
+      logUncaught(what, err, scope);
+      return undefined;
+    }
+  } as Wrapper;
   wrapper[WRAPPED] = listener;
   wrapper.listener = listener.listener ?? listener;
   return wrapper;
@@ -88,7 +108,7 @@ export function installListenerGuard(proto: object = EventEmitter.prototype, reg
     const original = target[name];
     if (typeof original !== "function") continue;
     target[name] = function (this: unknown, event: string | symbol, listener: Listener) {
-      return original.call(this, event, bindToWork(listener));
+      return original.call(this, event, bindToWork(listener, event));
     };
   }
   for (const name of REMOVE) {

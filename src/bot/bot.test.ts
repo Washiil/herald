@@ -555,3 +555,36 @@ test("code can't take Herald off Discord by plain calls: removing the client's l
   expect(store.recentCommands(10).map((c) => c.text)).toEqual(["wave"]);
   herald.tasks.pauseAll();
 });
+
+test("a bug in a listener of a decree's code stops nothing else: Herald's router and tasks started later still hear, and a task's own failing handler still counts", async () => {
+  const buggy = `ctx.client.prependListener("messageCreate", (m) => m.nope.x); ctx.client.on("messageCreate", (m) => m.nope.y);`;
+  const { store, client, herald } = setup((n) => (n === 0 ? ran(buggy) : reported("done", "Done.")));
+  class OwnRest extends REST {}
+  client.rest = new OwnRest();
+  installHooks(herald);
+  listenAsHerald(client, "messageCreate", (m: any) => onMessage(herald, m)); // as index.ts does
+  await onMessage(herald, fakeMessage(`<@${BOT}> listen badly`).message);
+  const [decree] = store.recentCommands(1);
+  const out: string[] = [];
+  const ctx = { client, out };
+  const create = (code: string) => herald.tasks.create({ description: "t", code, commandId: null, ctx: ctx as any, guildId: "g1" });
+  await create(`task.on("messageCreate", (m) => ctx.out.push(m.content));`);
+  const { id: failing } = await create(`task.on("messageCreate", () => { throw new Error("its own bug"); });`);
+  const lines: { scope: string | null; text: string }[] = [];
+  const off = bus.on("log", (line) => void lines.push({ scope: line.scope, text: line.text }));
+  const error = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    client.emit("messageCreate", fakeMessage(`<@${BOT}> wave`).message);
+    await new Promise((r) => setTimeout(r, 50));
+  } finally {
+    off();
+    error.mockRestore();
+  }
+  expect(out).toEqual([`<@${BOT}> wave`]); // the task started after the bad listeners still hears
+  expect(store.recentCommands(10).map((c) => c.text)).toEqual(["wave", "listen badly"]); // and the router, after a prepended one
+  expect(lines.filter((l) => l.text.includes("listener threw")).map((l) => l.scope)).toEqual([`cmd ${decree!.id}`, `cmd ${decree!.id}`]);
+  // The task's own handler is still the task's: its failure counted and logged as its, not as a stray listener's.
+  expect(herald.tasks.list().find((t) => t.id === failing)!.failures).toBe(1);
+  expect(lines.filter((l) => l.scope === `task ${failing}`).map((l) => l.text)).toEqual([expect.stringContaining("its own bug")]);
+  herald.tasks.pauseAll();
+});

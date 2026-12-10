@@ -3,6 +3,8 @@ import { EventEmitter } from "node:events";
 import { ChannelType, Client, Collection, MessageCollector, REST, Routes, Webhook } from "discord.js";
 import { openDb } from "../db/index.ts";
 import { Personas } from "../discord/personas.ts";
+import { bus } from "../util/events.ts";
+import { workScope } from "../util/log.ts";
 import {
   acting,
   blockedChannelIn,
@@ -688,4 +690,72 @@ test("Herald's own listeners are kept: removing all of an emitter's leaves them,
   plain.on("x", () => {});
   plain.removeAllListeners();
   expect(plain.eventNames()).toEqual([]);
+});
+
+test("a code's listener that throws stops none of the event's others, appended or prepended: it's logged once, inertly, under its work's scope", () => {
+  const e = new EventEmitter();
+  const heard: string[] = [];
+  const lines: { level: string; scope: string | null; text: string }[] = [];
+  const off = bus.on("log", (line) => void lines.push({ level: line.level, scope: line.scope, text: line.text }));
+  const touched: string[] = [];
+  const hostile = new Proxy(
+    {},
+    {
+      get: (_target, key) => {
+        touched.push(String(key));
+        return () => "ran";
+      },
+    },
+  );
+  try {
+    listenAsHerald(e, "messageCreate", () => heard.push("Herald's router"));
+    workScope.run("cmd 12", () =>
+      acting.run(COURTIER, () => {
+        e.prependListener("messageCreate", (m: { nope: { x: unknown } }) => m.nope.x); // before Herald's
+        e.on("messageCreate", () => {
+          throw hostile;
+        });
+      }),
+    );
+    listenAsHerald(e, "messageCreate", () => heard.push("a task started later"));
+    expect(() => e.emit("messageCreate", {})).not.toThrow();
+  } finally {
+    off();
+  }
+  expect(heard).toEqual(["Herald's router", "a task started later"]);
+  const threw = lines.filter((l) => l.text.includes("listener threw"));
+  expect(threw.map((l) => [l.level, l.scope])).toEqual([
+    ["error", "cmd 12"],
+    ["error", "cmd 12"],
+  ]);
+  expect(threw[0]!.text).toStartWith(`A "messageCreate" listener threw (the event's other listeners still heard it): TypeError:`);
+  expect(threw[1]!.text).toBe(`A "messageCreate" listener threw (the event's other listeners still heard it): [a Proxy]`);
+  expect(touched).toEqual([]); // nothing of the thrown value ran
+});
+
+test("a collector's collect handler of the code's that throws is logged, and the collector's other handlers still collect", async () => {
+  const client = new Client({ intents: [] });
+  const seen: string[] = [];
+  const lines: string[] = [];
+  const off = bus.on("log", (line) => void (line.text.includes("listener threw") && lines.push(`${line.scope}: ${line.text}`)));
+  const collector = workScope.run("cmd 13", () =>
+    acting.run(COURTIER, () => {
+      const c = new MessageCollector({ client, id: "chan" } as never);
+      c.on("collect", () => {
+        throw new Error("a bug in the code");
+      });
+      c.on("collect", () => seen.push(acting.getStore()?.role ?? "nobody"));
+      return c;
+    }),
+  );
+  gatewayEmit(client, "messageCreate", { id: "m1", channelId: "chan" });
+  await Bun.sleep(5);
+  off();
+  collector.stop();
+  expect(seen).toEqual(["courtier"]);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toStartWith(
+    `cmd 13: A "collect" listener threw (the event's other listeners still heard it): Error: a bug in the code\n`,
+  );
+  await disconnect(client);
 });

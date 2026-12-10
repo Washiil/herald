@@ -45,11 +45,12 @@ function logText(message: string, details: unknown[]): string {
 export const log = logger();
 
 /**
- * Logs something thrown or rejected that nothing caught (`what` says which). Generated code may have made it, and whose
- * code is unknown by then, so it's described without running any of it (inertText), and only that text is logged.
+ * Logs something thrown or rejected that nothing caught (`what` says which), under log scope `scope` if given (the work
+ * whose code it likely was). Generated code may have made it, and whose code is unknown by then, so it's described without
+ * running any of it (inertText), and only that text is logged.
  */
-export function logUncaught(what: string, reason: unknown): void {
-  log.error(`${what}: ${inertText(reason)}`);
+export function logUncaught(what: string, reason: unknown, scope?: string): void {
+  logger(scope).error(`${what}: ${inertText(reason)}`);
 }
 
 /**
