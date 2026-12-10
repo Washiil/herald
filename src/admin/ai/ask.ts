@@ -3,14 +3,14 @@ import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { textOf } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
-import type { Requester } from "../../court/index.ts";
+import { isCourtier, type Requester } from "../../court/index.ts";
 import { errorMessage } from "../../util/errors.ts";
 import type { AskResponse, AskTurn, Chart } from "../api.ts";
 import { schemaOf, userFacts } from "../queries.ts";
 import type { AdminServices } from "../registry.ts";
 import { userSummary } from "../views.ts";
 import { meter, quotedName } from "./shared.ts";
-import { describeResult, type QueryResult } from "./sql.ts";
+import { COURTIER_HIDDEN_TABLES, describeResult, type QueryResult, SCHEMA_READERS } from "./sql.ts";
 
 /** Claude rounds (queries and the answer) per question. */
 const MAX_ROUNDS = 6;
@@ -37,8 +37,27 @@ function peopleOf(herald: Herald): string {
     .join("\n");
 }
 
-function systemPrompt(schema: string, monarchId: string, people: string): string {
-  return `You answer the monarch's questions about Herald, their Discord bot, from its SQLite database. Look things up with query_sql (one read-only SELECT per call; WITH is fine), then answer briefly in markdown with the numbers that matter. If a chart would help, call suggest_chart for the shown result.
+/**
+ * What the prompt says about whoever asks: the monarch, about their own bot, or a courtier by name, who can't read the
+ * Studio's tables (their schema is left out, and the notes say so).
+ */
+function askerNotes(asker: Requester): { asks: string; studio: string } {
+  if (!isCourtier(asker)) {
+    return {
+      asks: "the monarch's questions about Herald, their Discord bot,",
+      studio:
+        "studio_sessions and studio_messages are this panel's Studio, where the monarch and the court build tasks with Claude (a session's user_id is the courtier's whose it is; null for the monarch's). A message's cost_usd is already in usage, so never add it to spend.",
+    };
+  }
+  return {
+    asks: `questions from ${quotedName(asker.name)} (id ${asker.id}), a courtier, about Herald, the monarch's Discord bot,`,
+    studio: `The panel's Studio sessions and chats (${COURTIER_HIDDEN_TABLES.join(" and ")}) are each person's own and closed to courtiers: they're left out of the schema above, and a query that names them, or lists the schema itself (${SCHEMA_READERS.join(", ")}), is refused, so don't try. If the question needs them, say only the monarch can see them.`,
+  };
+}
+
+function systemPrompt(schema: string, monarchId: string, people: string, asker: Requester): string {
+  const { asks, studio } = askerNotes(asker);
+  return `You answer ${asks} from its SQLite database. Look things up with query_sql (one read-only SELECT per call; WITH is fine), then answer briefly in markdown with the numbers that matter. If a chart would help, call suggest_chart for the shown result.
 
 The schema (table: columns):
 ${schema}
@@ -50,7 +69,7 @@ Notes:
 - commands holds every decree. Its status is running, ok, error (it failed) or declined (refused by rule: courtier limits, blocked channels or code, the monarch's standing instructions, or something Claude won't do). Failed means status = 'error' only: a declined decree didn't fail. outcome is how it ended, in words.
 - inbound_messages logs every DM and @mention Herald got; handled_as is ignored, builtin or decree.
 - outbound_dms logs every DM Herald sent (user_id is who it went to; files counts its attachments). Both are pruned after a while.
-- studio_sessions and studio_messages are this panel's Studio, where the monarch builds tasks with Claude. A message's cost_usd is already in usage, so never add it to spend.
+- ${studio}
 - Tables starting x_ were made by the bot's generated code.
 - People are stored by Discord id. Always call them by name, from this list (the names the admin panel uses), never by a bare id; if someone isn't listed, say "an unknown user". Don't add a column of ids to tables you write.
 ${people}
@@ -67,9 +86,16 @@ function conversation(history: AskTurn[], question: string): { role: "user" | "a
   return [...earlier, { role: "user", content: question }];
 }
 
+/** The schema's lines (see schemaOf) but those of the tables a courtier can't read. */
+const withoutHidden = (schema: string) =>
+  schema
+    .split("\n")
+    .filter((line) => !COURTIER_HIDDEN_TABLES.some((table) => line.startsWith(`${table}:`)))
+    .join("\n");
+
 /**
  * Answers `asker`'s `question` (following on from `history`), keeping the last successful query's result as the table to
- * show. Its spend is charged to whoever asked.
+ * show. A courtier's queries can't read the Studio's tables (see refuseSql), and its spend is charged to whoever asked.
  */
 export async function askData(
   { herald, sql }: AdminServices,
@@ -79,6 +105,8 @@ export async function askData(
   signal?: AbortSignal,
 ): Promise<AskResponse> {
   const { store, monarchId, agent } = herald;
+  const courtier = isCourtier(asker);
+  const schema = schemaOf(store.db);
   const spend = meter(store, asker.id);
   const queries: string[] = [];
   let table: QueryResult | undefined;
@@ -95,7 +123,7 @@ export async function askData(
       run: async ({ sql: text, show }) => {
         queries.push(text);
         try {
-          const result = await sql.query(text);
+          const result = await sql.query(text, { courtier });
           // Only a result meant for the answer becomes its table: a side check (show: false) leaves the table as it was.
           if (show) table = result;
           return describeResult(result);
@@ -120,7 +148,7 @@ export async function askData(
       max_iterations: MAX_ROUNDS,
       // Looking things up takes less thought than writing code: medium (ctx.ai's ceiling) keeps answers quick and cheap.
       output_config: { effort: "medium" },
-      system: systemPrompt(schemaOf(store.db), monarchId, peopleOf(herald)),
+      system: systemPrompt(courtier ? withoutHidden(schema) : schema, monarchId, peopleOf(herald), asker),
       tools,
       messages: conversation(history, question),
     },

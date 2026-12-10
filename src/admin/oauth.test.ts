@@ -337,7 +337,7 @@ test("the monarch signs in with Discord: sent there, back with a code, and signe
   expect(logs.join("\n")).not.toMatch(/code-\d|token-\d|the-client-secret/); // none of what Discord gave or was given is logged
 });
 
-test("a courtier signs in with Discord, and may look but not change", async () => {
+test("a courtier signs in with Discord, and may look, but not change what's the monarch's alone", async () => {
   const { discord, call, begin, comeBack, session } = await start();
   const back = await comeBack(await begin(), COLDEN.id);
   expect(failedWith(back)).toEqual([302, "/"]);
@@ -347,10 +347,10 @@ test("a courtier signs in with Discord, and may look but not change", async () =
     user: { id: COURTIER, name: "Colden", avatar: null, role: "courtier" }, // named by their court name, as across the panel
   });
   expect((await call("/api/users", { headers: { cookie } })).status).toBe(200);
-  const change = await call("/api/code/validate", {
-    method: "POST",
+  const change = await call("/api/settings/model", {
+    method: "PUT",
     headers: { cookie, "content-type": "application/json" },
-    body: JSON.stringify({ code: "1" }),
+    body: JSON.stringify({ model: "claude-haiku-5-5", effort: "low" }),
   });
   expect(change.status).toBe(403);
   expect(discord.revoked).toHaveLength(1);

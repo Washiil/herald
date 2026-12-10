@@ -28,14 +28,42 @@ const MAX_ROWS = 200;
 const MAX_RESULT_CHARS = 20_000;
 
 /**
- * Why `sql` won't be run, or null if it may be: one statement, a SELECT (or WITH ... SELECT), no
- * ATTACH or PRAGMA. A cheap check on top of the read-only connection, which refuses writes anyway.
+ * The tables a courtier's questions may not read: everyone's Studio drafts and chats. Everything else Ask reaches, the
+ * court already reads in the panel.
  */
-export function refuseSql(sql: string): string | null {
+export const COURTIER_HIDDEN_TABLES = ["studio_sessions", "studio_messages"] as const;
+/**
+ * What lists every table's schema, theirs included, without naming them: closed to a courtier's questions too, which get
+ * the schema (all but those tables) in their prompt instead.
+ */
+export const SCHEMA_READERS = [
+  "sqlite_master",
+  "sqlite_schema",
+  "sqlite_temp_master",
+  "sqlite_temp_schema",
+  "pragma_table_list",
+  "dbstat",
+] as const;
+/** Any of them named as a whole word, quoted or not, as the courtier SQL guard finds Herald's own tables. */
+const HIDDEN = new RegExp(`\\b(${[...COURTIER_HIDDEN_TABLES, ...SCHEMA_READERS].join("|")})\\b`, "i");
+
+/** Whose question a query answers: a courtier's may read less (COURTIER_HIDDEN_TABLES, SCHEMA_READERS). */
+export interface SqlAsker {
+  courtier?: boolean;
+}
+
+/**
+ * Why `sql` won't be run, or null if it may be: one statement, a SELECT (or WITH ... SELECT), no
+ * ATTACH or PRAGMA, and for a courtier none of COURTIER_HIDDEN_TABLES or SCHEMA_READERS. A cheap check on top of the
+ * read-only connection, which refuses writes anyway.
+ */
+export function refuseSql(sql: string, { courtier = false }: SqlAsker = {}): string | null {
   const statement = sql.trim().replace(/;\s*$/, "");
   if (!/^(select|with)\b/i.test(statement)) return "Only a SELECT (or WITH ... SELECT) statement may be run.";
   if (statement.includes(";")) return "Only one statement may be run at a time.";
   if (/\b(attach|detach|pragma)\b/i.test(statement)) return "ATTACH, DETACH and PRAGMA aren't allowed.";
+  if (courtier && HIDDEN.test(statement))
+    return `A courtier's question can't read the Studio's sessions and chats (${COURTIER_HIDDEN_TABLES.join(", ")}), nor list the schema (${SCHEMA_READERS.join(", ")}): use the schema given.`;
   return null;
 }
 
@@ -61,9 +89,9 @@ export class SqlRunner {
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 
-  /** The rows `sql` returns, at most MAX_ROWS of them. Throws with the reason if it's refused, fails or times out. */
-  query(sql: string): Promise<QueryResult> {
-    const refused = refuseSql(sql);
+  /** The rows `sql` returns, at most MAX_ROWS of them. Throws with the reason if it's refused (for `asker`), fails or times out. */
+  query(sql: string, asker: SqlAsker = {}): Promise<QueryResult> {
+    const refused = refuseSql(sql, asker);
     if (refused) return Promise.reject(new Error(refused));
     const child = this.start();
     const id = ++this.nextId;

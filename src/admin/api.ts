@@ -581,7 +581,10 @@ export interface AskResponse extends AiSpend {
   queries: string[];
 }
 
-/** POST /api/ai/code: the editor's current code (`code`, saved or not) by default the stored one. */
+/**
+ * POST /api/ai/code: the editor's current code (`code`, saved or not) by default the stored one. Anyone in the court may have
+ * any task explained; a courtier may have changes proposed only for their own.
+ */
 export interface CopilotRequest {
   taskId: string;
   instruction: string;

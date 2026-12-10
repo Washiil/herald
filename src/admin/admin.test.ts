@@ -74,7 +74,7 @@ test("the API needs a session: log in with the token, use the cookie, log out", 
   expect((await call("/api/session", { headers: { cookie } })).status).toBe(401);
 });
 
-test("the courtier token signs in as its courtier, who may look but not change anything", async () => {
+test("the courtier token signs in as its courtier, who may look, but not change what's the monarch's alone", async () => {
   const { call, post } = start(build, { token: COURTIER_TOKEN, userId: COURTIER });
   const res = await post("/api/login", { token: COURTIER_TOKEN });
   expect(await res.json()).toEqual({ authenticated: true, user: { id: COURTIER, name: "Colden", avatar: null, role: "courtier" } });
@@ -199,7 +199,29 @@ test("the token logs in as the monarch", async () => {
   expect(change.status).toBe(200);
 });
 
-test("a courtier may read everything not kept for the monarch and change nothing, but sign out, on every route there is", async () => {
+/**
+ * The changes open to the court: signing out, and their own tasks, Studio sessions and AI requests (each route checks
+ * what's theirs, see court.test.ts). Every other change is the monarch's alone.
+ */
+const COURT_CHANGES = [
+  "POST /api/logout",
+  "POST /api/tasks",
+  "PUT /api/tasks/:id",
+  "POST /api/tasks/:id/restart",
+  "POST /api/tasks/:id/cancel",
+  "POST /api/studio/sessions",
+  "POST /api/studio/open",
+  "PATCH /api/studio/sessions/:id",
+  "POST /api/studio/sessions/:id/turn",
+  "POST /api/studio/sessions/:id/start",
+  "DELETE /api/studio/sessions/:id",
+  "POST /api/code/validate",
+  "POST /api/ai/ask",
+  "POST /api/ai/code",
+  "POST /api/ai/triage",
+];
+
+test("a courtier may read everything not kept for the monarch, and change only what's open to the court, on every route there is", async () => {
   const f = await startFixture();
   running.push(f);
   /** The status a route answers `userId`'s session with: path parameters filled in with a placeholder, and an empty JSON body. */
@@ -231,11 +253,14 @@ test("a courtier may read everything not kept for the monarch and change nothing
   }
   const logout = ROUTES.find((r) => r.path === "/api/logout")!;
   expect(await statusOf(logout, COURTIER)).toBe(200);
+  // No other change opens to the court unnoticed.
+  const opened = routes.filter((r) => r.method !== "GET" && r.access === "court").map((r) => `${r.method} ${r.path}`);
+  expect(opened.sort()).toEqual([...COURT_CHANGES].sort());
 
-  const refused = await fetch(`${f.admin.url}/api/code/validate`, {
-    method: "POST",
+  const refused = await fetch(`${f.admin.url}/api/settings/model`, {
+    method: "PUT",
     headers: { cookie: f.cookieFor(COURTIER), ...JSON_HEADERS },
-    body: JSON.stringify({ code: "return 1;" }),
+    body: JSON.stringify({ model: "claude-haiku-5-5", effort: "low" }),
   });
   expect([refused.status, await refused.json()]).toEqual([403, { error: "Only the monarch may do that." }]);
 });

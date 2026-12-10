@@ -11,6 +11,7 @@ export const codeRoutes = [
   route({
     method: "POST",
     path: "/api/code/validate",
+    access: "court", // nothing runs: the editor checks the court's own code as it's typed
     body: z.object({ code: codeSchema }),
     run: ({ body }): ValidateResponse => {
       const problems = validateCode(body.code);
