@@ -7,9 +7,10 @@ import { DAY_MS } from "../util/time.ts";
 import type { Herald } from "./herald.ts";
 
 /**
- * On login: restore persistent tasks (unless in safe mode) and tell the monarch about any that failed. Then statuses start
- * keeping time: those whose time ran out while Herald was down end now, after the tasks that would hear it are back
- * (in safe mode too, with tasks dormant, and even if restoring them failed, so statuses never stop running out).
+ * On login: restore persistent tasks (unless in safe mode) and tell the monarch about any that failed, and each courtier
+ * about their own (as a task switched off is told to both). Then statuses start keeping time: those whose time ran out
+ * while Herald was down end now, after the tasks that would hear it are back (in safe mode too, with tasks dormant, and
+ * even if restoring them failed, so statuses never stop running out).
  */
 export async function onReady(herald: Herald, client: Client<true>, { safeMode }: { safeMode: boolean }): Promise<void> {
   log.info(`Herald is ready as ${client.user.tag}.`);
@@ -19,19 +20,16 @@ export async function onReady(herald: Herald, client: Client<true>, { safeMode }
     herald.statuses.start();
     return;
   }
-  let failed: Awaited<ReturnType<Herald["tasks"]["restoreAll"]>>["failed"];
-  try {
-    const restoring = await herald.tasks.restoreAll();
-    failed = restoring.failed;
-    log.info(`Restored ${restoring.restored} task(s); ${failed.length} failed.`);
-  } finally {
-    herald.statuses.start();
-  }
+  const { restored, failed } = await herald.tasks.restoreAll().finally(() => herald.statuses.start());
+  log.info(`Restored ${restored} task(s); ${failed.length} failed.`);
   if (!failed.length) return;
-  await herald.tellUser(
-    herald.monarchId,
-    `On waking, ${failed.length} task(s) failed to restore:\n${failed.map((f) => `- ${f.row.id} ("${f.row.description}"): ${f.error}`).join("\n")}`,
-  );
+  const report = (lines: typeof failed) =>
+    `On waking, ${lines.length} task(s) failed to restore:\n${lines.map((f) => `- ${f.row.id} ("${f.row.description}"): ${f.error}`).join("\n")}`;
+  const owners = new Set(failed.flatMap((f) => (f.row.owner_id && f.row.owner_id !== herald.monarchId ? [f.row.owner_id] : [])));
+  await Promise.all([
+    herald.tellUser(herald.monarchId, report(failed)),
+    ...[...owners].map((owner) => herald.tellUser(owner, report(failed.filter((f) => f.row.owner_id === owner)))),
+  ]);
 }
 
 /**

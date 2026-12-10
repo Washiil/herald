@@ -681,6 +681,24 @@ test("a task the panel starts sets up in its owner's work, so what its setup reg
   herald.tasks.pauseAll();
 });
 
+test("tasks that fail to restore at boot are told to the monarch, all of them, and to each courtier, their own", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const { store, client, herald } = setup();
+  const told: [string, string][] = [];
+  herald.tellUser = async (userId, text) => !!told.push([userId, text]);
+  const broken = { code: "throw new Error('nope')", commandId: null, guildId: "g1" };
+  store.insertTask({ id: "tmine", description: "mine", ...broken });
+  store.insertTask({ id: "tcol", description: "colden's", ownerId: "colden", ...broken });
+  await onReady(herald, client, { safeMode: false });
+  herald.statuses.stop();
+  expect(told.map(([to, text]) => [to, text.split("\n").length])).toEqual([
+    ["m", 3],
+    ["colden", 2],
+  ]);
+  expect(told[1]![1]).toStartWith('On waking, 1 task(s) failed to restore:\n- tcol ("colden\'s"): ');
+  warn.mockRestore();
+});
+
 test("statuses start keeping time at boot even if restoring tasks fails", async () => {
   const { store, client, herald } = setup();
   store.putStatus({ guildId: "g1", userId: "u1", name: "cursed", at: 1, expiresAt: 2, byUser: "m", byTask: null });
