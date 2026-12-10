@@ -1,18 +1,18 @@
 /**
- * The Studio's chat: Claude builds one task with the monarch, turn by turn. Each turn is asked after the conversation so
- * far and the editor's code as it is now, and its reply streams back as it's written.
+ * The Studio's chat: Claude builds one task with the monarch or a courtier, turn by turn. Each turn is asked after the
+ * conversation so far and the editor's code as it is now, and its reply streams back as it's written.
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import { describeApiError, fence, TASK_DOCS, withMonarchPrompt } from "../../agent/index.ts";
 import type { Herald } from "../../bot/herald.ts";
-import { isCourtier } from "../../court/index.ts";
+import { isCourtier, type Requester } from "../../court/index.ts";
 import type { StudioKind, StudioMessageInput, StudioMessageRow, StudioSessionRow } from "../../db/index.ts";
 import { truncate } from "../../util/text.ts";
 import type { AdminEvent, StudioMessage, StudioTurnEvent, StudioTurnRequest } from "../api.ts";
 import { validateCode } from "../code.ts";
 import { sessionOwner } from "../court.ts";
-import { codeDocs, readReply, TASK_SCOPE } from "./coding.ts";
-import { meter } from "./shared.ts";
+import { codeDocs, courtierNote, readReply, TASK_SCOPE } from "./coding.ts";
+import { meter, quotedName } from "./shared.ts";
 import { LOOKUP_NOTE, lookupTools } from "./studio-tools.ts";
 
 /** Room for a long reply: a summary and a whole task's code. */
@@ -57,18 +57,27 @@ const BUILDS: Record<StudioKind, { what: string; docs: string; status: string; a
   },
 };
 
+/** Who builds in a session, as the Studio's instructions and its chat name them: the monarch, or the courtier whose session it is. */
+function builder(owner: Requester): { who: string; whose: string; stopped: string } {
+  if (!isCourtier(owner)) return { who: "the monarch", whose: "the monarch's", stopped: "The monarch" };
+  const name = quotedName(owner.name);
+  return { who: `${name}, a courtier,`, whose: "their", stopped: name };
+}
+
 /**
- * The Studio's instructions for building a `kind`: how its code works, in the decree prompt's own words (as the copilot
- * has them), then the monarch's standing instructions (prompt.md). The same for every turn of a session, so the
- * conversation before each new turn can be cached.
+ * The Studio's instructions for building a `kind` for its owner (see sessionOwner): how its code works, in the decree prompt's
+ * own words (as the copilot has them), then the monarch's standing instructions (prompt.md). A courtier is named, and given
+ * the limits their task runs under. The same for every turn of a session, so the conversation before each new turn can be cached.
  */
-export function studioSystemPrompt(herald: Herald, kind: StudioKind): string {
+export function studioSystemPrompt(herald: Herald, kind: StudioKind, owner: Requester): string {
   const build = BUILDS[kind];
-  const base = `You are the Studio in the admin panel of Herald, a Discord bot: the monarch builds one ${kind} with you, turn by turn. ${build.what}
+  const { who, whose } = builder(owner);
+  const limits = isCourtier(owner) ? `\n\n${courtierNote(owner.name)}` : "";
+  const base = `You are the Studio in the admin panel of Herald, a Discord bot: ${who} builds one ${kind} with you, turn by turn. ${build.what}
 
-Each turn you get the monarch's request and the ${kind}'s code as it is now (they may have changed it by hand since your last reply). ${build.status} When the code should change, reply with a short markdown summary of what you changed, then the complete new code in one \`\`\`js block, and nothing after it. When they only ask a question, answer it in markdown without a code block.
+Each turn you get ${whose} request and the ${kind}'s code as it is now (they may have changed it by hand since your last reply). ${build.status} When the code should change, reply with a short markdown summary of what you changed, then the complete new code in one \`\`\`js block, and nothing after it. When they only ask a question, answer it in markdown without a code block.
 
-${build.here}
+${build.here}${limits}
 
 ${LOOKUP_NOTE}
 
@@ -76,12 +85,12 @@ ${codeDocs(build.docs)}`;
   return withMonarchPrompt(base, herald.agent.monarchPrompt ?? "");
 }
 
-/** How an earlier message reads to Claude: its words, and (for the latest replies) its code. */
-function earlier(m: StudioMessageRow, withCode: boolean): Message {
+/** How an earlier message reads to Claude: its words, and (for the latest replies) its code. `by` is who builds, as stopping is told. */
+function earlier(m: StudioMessageRow, withCode: boolean, by: string): Message {
   const text = truncate(m.text, MESSAGE_CHARS);
   if (m.role === "user") return { role: "user", content: text };
-  if (m.status === "stopped" && !text) return { role: "assistant", content: "(The monarch stopped this reply before it wrote anything.)" };
-  const ending = m.status === "stopped" ? "\n\n(The monarch stopped this reply before it finished.)" : "";
+  if (m.status === "stopped" && !text) return { role: "assistant", content: `(${by} stopped this reply before it wrote anything.)` };
+  const ending = m.status === "stopped" ? `\n\n(${by} stopped this reply before it finished.)` : "";
   const code =
     m.code === null
       ? ""
@@ -109,14 +118,14 @@ function cachedAfter(message: Message): Message {
  */
 export function conversation(
   history: StudioMessageRow[],
-  turn: StudioTurnRequest & { kind: StudioKind; untitled: boolean; status?: string | null },
+  turn: StudioTurnRequest & { kind: StudioKind; untitled: boolean; status?: string | null; by?: string },
 ): Message[] {
   const usable = history.filter((m) => m.role === "user" || m.status !== "failed");
   const recent = usable.slice(dropped(usable.length));
-  const first = recent.findIndex((m) => m.role === "user"); // a conversation starts with the monarch
+  const first = recent.findIndex((m) => m.role === "user"); // a conversation starts with whoever builds
   const kept = first < 0 ? [] : recent.slice(first);
   const coded = kept.findLast((m) => m.role === "assistant" && m.code !== null);
-  const messages = kept.map((m) => earlier(m, m === coded));
+  const messages = kept.map((m) => earlier(m, m === coded, turn.by ?? "The monarch"));
   const mark = coded ? kept.indexOf(coded) - 1 : messages.length - 1;
   if (mark >= 0) messages[mark] = cachedAfter(messages[mark]!);
   const naming = turn.untitled ? `\n\n${BUILDS[turn.kind].untitled}` : "";
@@ -216,14 +225,14 @@ export function shown(m: StudioMessageRow): StudioMessage {
 }
 
 /**
- * One turn of a session's chat (with its task's `status`, once it has one): stores the monarch's message (with the code it
- * was sent with), streams Claude's reply (which may look things up first, see studio-tools.ts, each lookup emitted and kept)
- * through `emit`, then stores the reply with its code and cost and emits it. A reply stopped part way (`signal`, when the
- * monarch presses Stop or leaves) is kept as far as it got, marked stopped and with no code, since its cost was spent and
+ * One turn of a session's chat (with its task's `status`, once it has one): stores the message (with the code it was sent
+ * with), streams Claude's reply (which may look things up first, see studio-tools.ts, each lookup emitted and kept)
+ * through `emit`, then stores the reply with its code and cost and emits it. A reply stopped part way (`signal`, when
+ * Stop is pressed or the page left) is kept as far as it got, marked stopped and with no code, since its cost was spent and
  * its words were seen; a failed one is kept saying why. Its spend is recorded as source "admin" either way, under whoever
- * asked (`askedBy`). A turn whose
- * session is deleted meanwhile (which aborts `signal` too) keeps nothing. A courtier's session asks Claude with Herald's
- * own model and effort, whatever it stores; any other, with its own choice.
+ * asked (`askedBy`). A turn whose session is deleted meanwhile (which aborts `signal` too) keeps nothing. The session's owner
+ * decides how Claude is asked: as a courtier, with Herald's own model and effort, if it's a courtier's (whatever it stores),
+ * else with the session's own choice.
  */
 export async function studioTurn(
   herald: Herald,
@@ -235,7 +244,7 @@ export async function studioTurn(
   const { store, agent } = herald;
   const owner = sessionOwner(herald, session);
   const history = store.studioMessages(session.id);
-  // Until the task has a name, each reply suggests one; the panel takes it only if the monarch hasn't typed one meanwhile.
+  // Until the task has a name, each reply suggests one; the panel takes it only if no name has been typed meanwhile.
   const untitled = !session.title.trim();
   const sent = store.addStudioMessage({ session_id: session.id, role: "user", text: turn.instruction, code: turn.code, cost_usd: 0 });
   emit({ type: "sent", message: shown(sent) });
@@ -268,8 +277,8 @@ export async function studioTurn(
         tools,
         // The tools and instructions are the same every turn, and most of the conversation is the same next turn (see
         // conversation()): each has a cache breakpoint, so they cost a tenth when read again.
-        system: [{ type: "text", text: studioSystemPrompt(herald, session.kind), ...CACHED }],
-        messages: conversation(history, { ...turn, kind: session.kind, untitled }),
+        system: [{ type: "text", text: studioSystemPrompt(herald, session.kind, owner), ...CACHED }],
+        messages: conversation(history, { ...turn, kind: session.kind, untitled, by: builder(owner).stopped }),
       },
       { onText: (delta) => pass(titles.push(delta)), onUsage: spend.onUsage, signal, choice },
     );

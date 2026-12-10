@@ -2,9 +2,9 @@
 import { fence, TASK_DOCS, withMonarchPrompt } from "../../agent/index.ts";
 import { textOf } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
-import type { Requester } from "../../court/index.ts";
+import { isCourtier, type Requester } from "../../court/index.ts";
 import type { CopilotChange, CopilotExplanation, CopilotRequest } from "../api.ts";
-import { codeDocs, readReply, TASK_SCOPE } from "./coding.ts";
+import { codeDocs, courtierNote, readReply, TASK_SCOPE } from "./coding.ts";
 import { meter, UnusableReplyError } from "./shared.ts";
 
 const MAX_TOKENS = 16000;
@@ -18,14 +18,17 @@ export function codeFor(herald: Herald, { taskId, code }: Pick<CopilotRequest, "
 
 /**
  * The copilot's instructions: how task code works, in the decree prompt's own words, then the monarch's standing
- * instructions (prompt.md), which hold for all code Herald's Claude writes, tasks included.
+ * instructions (prompt.md), which hold for all code Herald's Claude writes, tasks included. A courtier changing their own
+ * task is named, with the limits it runs under.
  */
-function systemPrompt(herald: Herald, mode: CopilotRequest["mode"]): string {
+function systemPrompt(herald: Herald, mode: CopilotRequest["mode"], asker: Requester): string {
+  const courtier = isCourtier(asker);
   const job =
     mode === "change"
-      ? "Change the code as the monarch asks. Reply with a short markdown summary of what you changed, then the complete new code in one ```js block, and nothing after it."
+      ? `Change the code as ${courtier ? "they ask" : "the monarch asks"}. Reply with a short markdown summary of what you changed, then the complete new code in one \`\`\`js block, and nothing after it.`
       : "Explain what the code does, in markdown, briefly: what triggers it, what it does, what it keeps in state, and anything risky. Don't rewrite it.";
-  const base = `You are the code copilot in the admin panel of Herald, a Discord bot. You work on the JavaScript of one task: ${TASK_SCOPE}. ${job}
+  const limits = mode === "change" && courtier ? `\n\n${courtierNote(asker.name)}` : "";
+  const base = `You are the code copilot in the admin panel of Herald, a Discord bot. You work on the JavaScript of one task: ${TASK_SCOPE}. ${job}${limits}
 
 ${codeDocs(TASK_DOCS)}`;
   return withMonarchPrompt(base, herald.agent.monarchPrompt ?? "");
@@ -55,7 +58,7 @@ export async function copilot(
   const spend = meter(herald.store, asker.id);
   const reply = textOf(
     await herald.agent.claude.create(
-      { max_tokens: MAX_TOKENS, system: systemPrompt(herald, req.mode), messages: [{ role: "user", content: userTurn(req, code) }] },
+      { max_tokens: MAX_TOKENS, system: systemPrompt(herald, req.mode, asker), messages: [{ role: "user", content: userTurn(req, code) }] },
       spend.onUsage,
       signal,
     ),
