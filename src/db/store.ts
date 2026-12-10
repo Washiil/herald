@@ -472,12 +472,13 @@ export class Store {
   // --- usage ---
   recordUsage(u: UsageInput): void {
     this.run(
-      `INSERT INTO usage (at, source, command_id, task_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO usage (at, source, command_id, task_id, user_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       Date.now(),
       u.source,
       u.commandId ?? null,
       u.taskId ?? null,
+      u.userId ?? null,
       u.model,
       u.inputTokens,
       u.outputTokens,
@@ -575,14 +576,14 @@ export class Store {
   // --- Studio sessions (the admin panel's: one task's draft and its chat with Claude) ---
   /**
    * A new session, linked to a task or to none yet: `base` is its task's live code (null without a task), which `draft`
-   * starts out matching or not.
+   * starts out matching or not. `userId` is the courtier whose it is; left out, it's the monarch's.
    */
   createStudioSession(
-    s: { taskId?: string | null; title: string; guildId: string | null; draft: string; base: string | null },
+    s: { taskId?: string | null; title: string; guildId: string | null; draft: string; base: string | null; userId?: string | null },
     at = Date.now(),
   ): StudioSessionRow {
     return this.one<StudioSessionRow>(
-      `INSERT INTO studio_sessions (task_id, title, guild_id, draft, base, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+      `INSERT INTO studio_sessions (task_id, title, guild_id, draft, base, created_at, updated_at, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
       s.taskId ?? null,
       s.title,
       s.guildId,
@@ -590,14 +591,19 @@ export class Store {
       s.base,
       at,
       at,
+      s.userId ?? null,
     )!;
   }
   getStudioSession(id: number): StudioSessionRow | null {
     return this.one<StudioSessionRow>("SELECT * FROM studio_sessions WHERE id = ?", id);
   }
-  /** The session last touched that's linked to task `taskId`. */
-  latestStudioSession(taskId: string): StudioSessionRow | null {
-    return this.one<StudioSessionRow>("SELECT * FROM studio_sessions WHERE task_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1", taskId);
+  /** The session last touched that's linked to task `taskId`, of those whose `userId` is (a courtier's; null for the monarch's). */
+  latestStudioSession(taskId: string, userId: string | null = null): StudioSessionRow | null {
+    return this.one<StudioSessionRow>(
+      "SELECT * FROM studio_sessions WHERE task_id = ? AND user_id IS ? ORDER BY updated_at DESC, id DESC LIMIT 1",
+      taskId,
+      userId,
+    );
   }
   /** Applies the changes given (keys left out stay as they are) and marks the session touched. False if there's no such session. */
   updateStudioSession(id: number, changes: StudioSessionChanges, at = Date.now()): boolean {

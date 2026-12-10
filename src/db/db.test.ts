@@ -27,6 +27,8 @@ const BEFORE_STATUSES = 22;
 const BEFORE_TASK_DECREES = 23;
 /** The version just before notes came. */
 const BEFORE_NOTES = 24;
+/** The version just before Studio sessions and the panel's usage kept whose they are. */
+const BEFORE_OWNERS = 25;
 
 test("a database from before orders went loses its orders and order sessions, and an order cast reads as a decree", () => {
   const latest = versionOf(openDb(":memory:"));
@@ -67,6 +69,7 @@ test("a database from before orders went loses its orders and order sessions, an
     base: null,
     created_at: 1,
     updated_at: 1,
+    user_id: null,
   });
   expect(db.query("SELECT session_id, text FROM studio_messages").all()).toEqual([{ session_id: 1, text: "ring for Colden" }]);
   expect(store.inbound({ limit: 10 }).map((m) => [m.id, m.handled_as, m.command_id])).toEqual([
@@ -95,6 +98,7 @@ test("a fresh database has Herald's tables but no orders, and Studio sessions wi
     "created_at",
     "updated_at",
     "kind",
+    "user_id",
   ]);
   expect(indexesOf(db, "studio_sessions")).toEqual(["studio_sessions_updated", "studio_sessions_task"]);
 });
@@ -141,6 +145,37 @@ test("a database from before tasks issued decrees gains the issuing task on decr
   store.updateTask("t2", { code: "c2", description: "made" });
   store.updateTask("t1", { code: "c2", description: "bell", writtenByTask: "t9" });
   expect([store.getTask("t2")!.written_by_task, store.getTask("t1")!.written_by_task]).toEqual(["t1", "t9"]);
+});
+
+test("a database from before Studio sessions had owners keeps its sessions as the monarch's, and its usage as it was charged", () => {
+  const latest = versionOf(openDb(":memory:"));
+  const db = new Database(":memory:");
+  migrate(db, NO_SEEDS, BEFORE_OWNERS);
+  expect(columnsOf(db, "studio_sessions")).not.toContain("user_id");
+  db.run(`INSERT INTO studio_sessions (id, task_id, title, draft, created_at, updated_at) VALUES (1, 't1', 'ring', 'x', 1, 1)`);
+  db.run(`INSERT INTO usage (at, source, model, input_tokens, output_tokens, cost_usd) VALUES (1, 'admin', 'm', 1, 1, 0.5)`);
+
+  migrate(db);
+  expect(versionOf(db)).toBe(latest);
+  expect(columnsOf(db, "usage")).toContain("user_id");
+  const store = new Store(db);
+  expect(store.getStudioSession(1)).toMatchObject({ id: 1, title: "ring", user_id: null });
+  expect(store.latestStudioSession("t1")!.id).toBe(1); // the monarch's, as every session from before is
+  expect(store.latestStudioSession("t1", "c1")).toBeNull();
+  expect(db.query("SELECT user_id, cost_usd FROM usage").all()).toEqual([{ user_id: null, cost_usd: 0.5 }]);
+  // New ones say whose they are.
+  expect(store.createStudioSession({ title: "", guildId: null, draft: "", base: null, userId: "c1" }).user_id).toBe("c1");
+  store.recordUsage({
+    source: "admin",
+    userId: "c1",
+    model: "m",
+    inputTokens: 1,
+    outputTokens: 1,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    costUsd: 1,
+  });
+  expect(db.query("SELECT user_id FROM usage ORDER BY id").all()).toEqual([{ user_id: null }, { user_id: "c1" }]);
 });
 
 test("a status is one row per server, member and name; setting it again keeps when it began; one whose time is up is gone at once", () => {
@@ -378,6 +413,7 @@ test("a Studio session keeps its draft and chat, changes only what's given, and 
     base: "old",
     created_at: 1000,
     updated_at: 1000,
+    user_id: null,
   });
 
   expect(store.updateStudioSession(s.id, { draft: "new" }, 2000)).toBe(true);

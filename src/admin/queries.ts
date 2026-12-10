@@ -21,8 +21,11 @@ const ALL_TIME: Range = { from: 0, to: Number.MAX_SAFE_INTEGER };
  */
 const CHARGED_TO = "COALESCE(c.user_id, t.owner_id, $monarch)";
 
-/** Usage in `$from`..`$to` with the user each row is charged to; just `$user`'s rows unless it's null. */
-const CHARGED = `SELECT u.*, ${CHARGED_TO} AS user_id
+/**
+ * Usage in `$from`..`$to` (when, its source and cost) with the user each row is charged to; just `$user`'s rows unless it's
+ * null. Its columns are named, as usage has a user_id of its own.
+ */
+const CHARGED = `SELECT u.at, u.source, u.cost_usd, ${CHARGED_TO} AS user_id
   FROM usage u LEFT JOIN commands c ON c.id = u.command_id LEFT JOIN tasks t ON t.id = u.task_id
   WHERE u.at >= $from AND u.at < $to AND ($user IS NULL OR ${CHARGED_TO} = $user)`;
 
@@ -268,7 +271,7 @@ export function schemaOf(db: Database): string {
 export function studioSessions(db: Database, limit: number): StudioSessionsResponse {
   return db
     .query(
-      `SELECT s.id, s.kind, s.task_id, s.title, s.guild_id, s.model, s.effort, s.created_at, s.updated_at,
+      `SELECT s.id, s.kind, s.task_id, s.title, s.guild_id, s.model, s.effort, s.created_at, s.updated_at, s.user_id,
               COUNT(m.id) AS messages, COALESCE(SUM(m.cost_usd), 0) AS cost
        FROM studio_sessions s LEFT JOIN studio_messages m ON m.session_id = s.id
        GROUP BY s.id ORDER BY s.updated_at DESC, s.id DESC LIMIT ?`,

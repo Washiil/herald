@@ -272,6 +272,12 @@ const MIGRATIONS: Migration[] = [
   );
   CREATE INDEX herald_notes_user ON herald_notes (user_id, id);
   `,
+  // Whose each Studio session is (a courtier's id; null for the monarch's, as every earlier one is), and who each Claude call
+  // the admin panel made was for (null in older rows, which are charged as before).
+  `
+  ALTER TABLE studio_sessions ADD COLUMN user_id TEXT;
+  ALTER TABLE usage ADD COLUMN user_id TEXT;
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

@@ -215,6 +215,8 @@ export interface StudioSessionRow {
   created_at: number;
   /** When anything in it last changed, its draft included. */
   updated_at: number;
+  /** The courtier whose session it is; null for the monarch's. Only they (and the monarch) may see or touch it. */
+  user_id: string | null;
 }
 
 /** What may be changed on a Studio session (each change also moves its updated_at). */
@@ -262,6 +264,8 @@ export interface UsageInput {
   source: "decree" | "ai" | "admin";
   commandId?: number | null;
   taskId?: string | null;
+  /** Who asked, for the admin panel's AI features: the signed-in person, charged for it ahead of any decree or task. */
+  userId?: string | null;
   model: string;
   inputTokens: number;
   outputTokens: number;

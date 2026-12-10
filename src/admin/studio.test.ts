@@ -21,6 +21,7 @@ test("a new task's session starts where DM decrees act, and keeps its draft out 
     effort: null,
     created_at: expect.any(Number),
     updated_at: made.created_at,
+    user_id: null,
   });
   expect(made).not.toHaveProperty("draft");
   expect(made).not.toHaveProperty("base");
