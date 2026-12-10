@@ -10,7 +10,6 @@
 	import CodeEditor from "#lib/components/code-editor.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
 	import EntityLink from "#lib/components/entity-link.svelte";
-	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import StatusDot from "#lib/components/status-dot.svelte";
@@ -22,11 +21,14 @@
 	import { nameDetail } from "#lib/crumb.svelte.ts";
 	import { usd } from "#lib/format.ts";
 	import { queries } from "#lib/queries.ts";
+	import { session } from "#lib/session.ts";
 
 	const decree = createQuery(() => queries.decree(Number(page.params.id)));
 	const d = $derived(decree.data);
 	nameDetail(() => (d ? `#${d.id}` : null));
 	const failed = $derived(d?.status === "error");
+	/** The tasks it started that the viewer may fix: triage is the court's, but a courtier changes only their own tasks. */
+	const fixable = $derived(d?.tasks.filter((t) => session.mayChange(t)) ?? []);
 	/** What the outcome is called, by how the decree ended: a failure or a decline is history, not an alarm. */
 	const OUTCOME: Record<CommandStatus, { label: string; quiet: boolean }> = {
 		running: { label: "How it ended", quiet: false },
@@ -78,23 +80,21 @@
 			</Card.Root>
 
 			{#if failed}
-				<MonarchOnly>
-					<Card.Root>
-						<Card.Header>
-							<Card.Title>Why did this fail?</Card.Title>
-							<Card.Description>Claude reads the decree, its code and how it ended, and suggests a cause and a fix.</Card.Description>
-						</Card.Header>
-						<Card.Content class="grid gap-3">
-							<TriagePanel subject={{ commandId: d.id }} label="Ask Claude" />
-							{#if d.tasks.length}
-								<p class="text-sm">
-									Fix the tasks it started in the editor:
-									{#each d.tasks as task, i (task.id)}{i ? ", " : ""}<a class="font-mono underline" href={`/tasks/${task.id}`}>{task.id}</a>{/each}
-								</p>
-							{/if}
-						</Card.Content>
-					</Card.Root>
-				</MonarchOnly>
+				<Card.Root>
+					<Card.Header>
+						<Card.Title>Why did this fail?</Card.Title>
+						<Card.Description>Claude reads the decree, its code and how it ended, and suggests a cause and a fix.</Card.Description>
+					</Card.Header>
+					<Card.Content class="grid gap-3">
+						<TriagePanel subject={{ commandId: d.id }} label="Ask Claude" />
+						{#if fixable.length}
+							<p class="text-sm">
+								Fix the tasks it started in the editor:
+								{#each fixable as task, i (task.id)}{i ? ", " : ""}<a class="font-mono underline" href={`/tasks/${task.id}`}>{task.id}</a>{/each}
+							</p>
+						{/if}
+					</Card.Content>
+				</Card.Root>
 			{/if}
 
 			<Card.Root>
