@@ -4,6 +4,7 @@ import type { TaskRow, TaskStatus } from "../../db/index.ts";
 import { describeError, errorLine, formatError } from "../../util/errors.ts";
 import { bus } from "../../util/events.ts";
 import { logger, workLogger, workScope } from "../../util/log.ts";
+import { isDiscordId } from "../../util/snowflake.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
 import { droppedLine, HERALD_EVENT, payloadJson, sentName, TaskBus } from "./bus.ts";
 import { type Chain, currentChain, decreed, firedByCode, inChain, MAX_HOPS, START } from "./chain.ts";
@@ -510,7 +511,7 @@ export function isFailing(t: Pick<TaskSummary, "failures">): boolean {
 /** A message's id for a log line: a Discord id, or "?" for anything else (a faked one's id is the faker's text). */
 function messageId(message: unknown): string {
   const id = (message as { id?: unknown } | null)?.id;
-  return typeof id === "string" && /^\d{1,20}$/.test(id) ? id : "?";
+  return isDiscordId(id) ? id : "?";
 }
 
 function summarize(row: TaskRow): TaskSummary {

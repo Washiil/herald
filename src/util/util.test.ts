@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { describeError, errorMessage, formatError } from "./errors.ts";
 import { EventBus } from "./events.ts";
 import { RingBuffer } from "./ring-buffer.ts";
-import { channelIdFrom, isSnowflake, userIdFrom } from "./snowflake.ts";
+import { channelIdFrom, isDiscordId, userIdFrom } from "./snowflake.ts";
 import { chunk, clip, inertText, listOr, show, truncate } from "./text.ts";
 import { startOfDay } from "./time.ts";
 
@@ -10,6 +10,21 @@ test("chunk splits text and always returns at least one piece", () => {
   expect(chunk("")).toEqual([""]);
   expect(chunk("abcde", 2)).toEqual(["ab", "cd", "e"]);
   expect(chunk("x".repeat(3800))).toHaveLength(2);
+  // Between lines, else words, where it can.
+  expect(chunk("one two\nthree four", 12)).toEqual(["one two", "three four"]);
+  expect(chunk("hello <@123> there", 14)).toEqual(["hello <@123>", "there"]);
+});
+
+test("chunk never makes a blank piece or one too long, loses no text, and leaves no heading on its own", () => {
+  const paragraph = "word ".repeat(500).trim();
+  const inputs = [`\n\n${paragraph}`, `     \n${"y".repeat(1900)}`, `a\n${" ".repeat(1950)}b`, "z".repeat(5000)];
+  for (const text of inputs) {
+    const pieces = chunk(text);
+    expect(pieces.every((p) => p.trim() !== "" && p.length <= 1900)).toBe(true);
+    expect(pieces.join("").replace(/\s/g, "")).toBe(text.replace(/\s/g, ""));
+  }
+  expect(chunk(`**Title**\n\n${"x ".repeat(1250)}`)).toHaveLength(2);
+  expect(chunk(" \n ")).toEqual([""]);
 });
 
 test("clip keeps one short line", () => {
@@ -163,7 +178,7 @@ test("show and describeError say so when the value throws as it's described", ()
 
 test("an id is 15 to 25 digits, bare or in a mention: a longer run of digits is no one's", () => {
   const [short, long] = ["1".repeat(14), "1".repeat(26)];
-  expect([isSnowflake("1".repeat(15)), isSnowflake("1".repeat(25)), isSnowflake(short), isSnowflake(long)]).toEqual([
+  expect([isDiscordId("1".repeat(15)), isDiscordId("1".repeat(25)), isDiscordId(short), isDiscordId(long)]).toEqual([
     true,
     true,
     false,

@@ -1,7 +1,7 @@
 import { inspect, types } from "node:util";
 
 /** Discord caps messages at 2000 characters; chunks stay safely under that. */
-export const DISCORD_CHUNK_SIZE = 1900;
+const DISCORD_CHUNK_SIZE = 1900;
 
 /**
  * Renders any value as readable text: strings as-is, everything else via util.inspect. Inspecting runs the value's own
@@ -73,10 +73,34 @@ export function clip(text: string, max: number): string {
   return line.length <= max ? line : `${line.slice(0, max - 1)}…`;
 }
 
-/** Splits text into pieces of at most `size` characters. Always returns at least one (possibly empty) piece. */
+/**
+ * Where the first piece of `text` ends, and where the next starts: at its last newline within `size` characters, else
+ * its last space (either dropped), so words and mentions stay whole; a single run longer than that is cut at `size`.
+ * A separator counts only past half the piece (an early newline would leave a heading on its own) and after some text.
+ */
+function cut(text: string, size: number): [end: number, next: number] {
+  const window = text.slice(0, size + 1);
+  for (const separator of ["\n", " "]) {
+    const at = window.lastIndexOf(separator);
+    if (at > size / 2 && window.slice(0, at).trim()) return [at, at + 1];
+  }
+  return [size, size];
+}
+
+/**
+ * Splits text into pieces of at most `size` characters, between lines or words where it can (see cut). A piece that's
+ * only whitespace is dropped, as Discord refuses to send one. Always returns at least one piece, "" when there's no text.
+ */
 export function chunk(text: string, size = DISCORD_CHUNK_SIZE): string[] {
   const out: string[] = [];
-  for (let i = 0; i < text.length; i += size) out.push(text.slice(i, i + size));
+  let rest = text;
+  while (rest.length > size) {
+    const [end, next] = cut(rest, size);
+    const piece = rest.slice(0, end);
+    if (piece.trim()) out.push(piece);
+    rest = rest.slice(next);
+  }
+  if (rest.trim()) out.push(rest);
   return out.length ? out : [""];
 }
 

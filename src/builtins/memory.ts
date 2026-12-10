@@ -1,6 +1,7 @@
 import type { Requester } from "../court/index.ts";
 import type { Store } from "../db/index.ts";
 import { forgetNoteFor } from "../runtime/memory.ts";
+import { ID_DIGITS } from "../util/snowflake.ts";
 import type { Builtin } from "./types.ts";
 
 /** A Discord timestamp that reads "3 days ago" (or says it can't be read, for a stored time that isn't a date). */
@@ -27,7 +28,7 @@ export const memoryBuiltins: Builtin[] = [
   {
     usage: "memory <@member>",
     about: "what Herald remembers about someone (a mention or an id)",
-    pattern: /^memory\s+(?:<@!?(\d{15,25})>|(\d{15,25}))$/i,
+    pattern: new RegExp(String.raw`^memory\s+(?:<@!?(${ID_DIGITS})>|(${ID_DIGITS}))$`, "i"),
     monarchOnly: true,
     run: (m, { store, requester }) => memoryOf(store, m[1] ?? m[2]!, requester),
   },

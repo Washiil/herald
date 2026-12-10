@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LOG_LEVELS } from "../util/log.ts";
+import { SNOWFLAKE } from "../util/snowflake.ts";
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
@@ -13,7 +14,7 @@ export interface ModelChoice {
   effort: Effort;
 }
 
-const snowflake = z.string().regex(/^\d{15,25}$/, "must be a Discord id (Developer Mode → right-click → Copy ID)");
+const snowflake = z.string().regex(SNOWFLAKE, "must be a Discord id (Developer Mode → right-click → Copy ID)");
 
 /** An https origin like https://herald.example.ts.net (a port is fine): no path, query or login. */
 function isHttpsOrigin(text: string): boolean {

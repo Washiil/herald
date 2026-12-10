@@ -5,7 +5,7 @@ import type { NoteRow } from "../../db/index.ts";
 import { findMember } from "../../discord/members.ts";
 import { noteText, noteWithWords, saveNote } from "../../runtime/memory.ts";
 import { isStatusName } from "../../runtime/statuses.ts";
-import { isSnowflake, userIdFrom } from "../../util/snowflake.ts";
+import { isDiscordId, userIdFrom } from "../../util/snowflake.ts";
 import type {
   CourtChange,
   MemberMatch,
@@ -165,9 +165,9 @@ export const userRoutes = [
     // A change, so the monarch's alone (the registry's default for anything but a read).
     run: ({ herald, params: { id, guild, name } }): StatusCleared | Response => {
       if (userIdFrom(id) !== id) return apiError("That isn't a Discord user id.", 400);
-      if (!isSnowflake(guild!)) return apiError("That isn't a Discord server id.", 400);
+      if (!isDiscordId(guild)) return apiError("That isn't a Discord server id.", 400);
       if (!isStatusName(name)) return apiError("That isn't a status's name.", 400);
-      if (!herald.statuses.clear(guild!, id, name)) return apiError("They don't have that status there.", 404);
+      if (!herald.statuses.clear(guild, id, name)) return apiError("They don't have that status there.", 404);
       return { cleared: true };
     },
   }),
