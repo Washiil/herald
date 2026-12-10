@@ -225,21 +225,23 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       this.announceActive(run, null);
       return { result, rolledBack: false };
     }
-    // The failed setup may have finished the task or saved state before throwing: put the row back too.
+    // The failed setup may have finished the task or saved state before throwing: put the row back too. (Starting the
+    // previous code writes its state: launch saves what its setup leaves, and a stop saves too. If even the previous
+    // setup now fails on a state it can't save, the task ends errored, and its row keeps whatever the failed new setup
+    // saved part way: a dead row's state, accepted as it is.)
     this.halt(run);
     this.deps.store.setTaskStatus(id, "active", previous.last_error);
-    this.deps.store.saveTaskState(id, JSON.parse(previous.state));
     await this.start(previous, ctx);
     return { result, rolledBack: true };
   }
 
   /** Runs a task's setup code and marks it errored if that fails. */
   private async start(row: TaskRow, ctx: Ctx): Promise<RunResult> {
-    const { run, result } = await this.launch(row, ctx);
+    const { run, result, unsaveable } = await this.launch(row, ctx);
     if (!result.ok) {
       const error = `setup failed: ${errorLine(result.error!)}`;
       logger(`task ${row.id}`).warn(error);
-      this.stop(run, "error", error);
+      this.stop(run, "error", error, !unsaveable); // a state that couldn't be saved just now isn't tried again
       return result;
     }
     if (run.stopped) return result; // the setup called task.done(), and stop() announced it
@@ -258,7 +260,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
    * leaving what to do with a failure to the caller. A setup whose state can't be saved has failed: it would leave the
    * same state on every start, and the database would never hold what the task runs with.
    */
-  private async launch(row: TaskRow, ctx: Ctx): Promise<{ run: TaskRun; result: RunResult }> {
+  private async launch(row: TaskRow, ctx: Ctx): Promise<{ run: TaskRun; result: RunResult; unsaveable?: true }> {
     const run: TaskRun = new TaskRun(row, this.deps.client, this.taskBus, {
       guard: (fn) => this.guard(run, fn),
       ignore: (args) => involvesBot(args, this.deps.botId(), this.deps.ownsWebhook) || fromOtherGuild(args, row.guild_id),
@@ -276,7 +278,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     if (!result.ok || run.stopped) return { run, result }; // (a setup that called task.done() saved as it stopped)
     const unsaved = this.persistState(run, true);
     if (!unsaved) return { run, result };
-    return { run, result: { ok: false, logs: result.logs, ms: result.ms, error: { name: "Error", message: unsaved } } };
+    const failed: RunResult = { ok: false, logs: result.logs, ms: result.ms, error: { name: "Error", message: unsaved } };
+    return { run, result: failed, unsaveable: true };
   }
 
   /**
@@ -322,11 +325,13 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 
   /**
-   * Saves a task's state as it stops, pauses or is swapped. If it can't be, it says so and the last saved state stays:
-   * stopping it must go on all the same, or a task cancelled (or a courtier dismissed) would stay active.
+   * Saves a task's state as it stops, pauses or is swapped, whether or not it changed since it was last saved: an update
+   * whose setup finished the task at once has its merged state written only here. If it can't be saved, it says so and
+   * the last saved state stays: stopping it must go on all the same, or a task cancelled (or a courtier dismissed) would
+   * stay active.
    */
   private saveOnLeaving(r: TaskRun): void {
-    const unsaved = this.persistState(r);
+    const unsaved = this.persistState(r, true);
     if (unsaved) logger(`task ${r.row.id}`).warn(`${unsaved}; the last saved state stays`);
   }
 
@@ -343,11 +348,11 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     this.deps.onFailure?.(r.row, message);
   }
 
-  /** Ends a task for good, recording why. */
-  private stop(r: TaskRun, status: Exclude<TaskStatus, "active">, error: string | null = null): void {
+  /** Ends a task for good, recording why, and saves its state (unless `save` is false: its setup just failed to). */
+  private stop(r: TaskRun, status: Exclude<TaskStatus, "active">, error: string | null = null, save = true): void {
     if (r.stopped) return;
     this.halt(r);
-    this.saveOnLeaving(r);
+    if (save) this.saveOnLeaving(r);
     this.setStatus(r.row.id, status, error);
   }
 

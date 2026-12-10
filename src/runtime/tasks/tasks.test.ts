@@ -546,7 +546,11 @@ test("a setup that leaves a state that can't be saved has failed: a new task err
   const { store, manager } = first;
   const unsaveable = `task.state.big = 1n; task.on("x", () => {});`;
 
+  const lines: string[] = [];
+  const off = bus.on("log", (e) => void (e.level === "warn" && lines.push(e.text)));
   const made = await manager.create({ description: "big", code: unsaveable, commandId: null, ctx: {} });
+  off();
+  expect(lines.filter((l) => l.includes("couldn't be saved"))).toHaveLength(1); // said once, not again as it stops
   expect(made.result.ok).toBe(false);
   expect(made.result.error!.message).toStartWith("task.state couldn't be saved: TypeError");
   expect(manager.has(made.id)).toBe(false);
@@ -575,4 +579,29 @@ test("a setup that leaves a state that can't be saved has failed: a new task err
   expect([restored, failed.map((f) => f.row.id)]).toEqual([1, ["tbig1"]]);
   expect(failed[0]!.error).toStartWith("task.state couldn't be saved");
   expect(store.getTask("tbig1")!.status).toBe("error");
+});
+
+test("an update whose setup finishes the task at once still saves its merged state", async () => {
+  const { store, manager } = setup();
+  const { id } = await counting(manager, { seen: [] });
+  await manager.update(id, { code: "task.done();", state: { bonus: 1 } });
+  expect([store.getTask(id)!.status, JSON.parse(store.getTask(id)!.state)]).toEqual(["done", { count: 0, bonus: 1 }]);
+});
+
+test("a rolled-back update writes the previous state back once, by starting the previous code", async () => {
+  const { store, manager } = setup();
+  const ctx = { seen: [] as string[] };
+  (manager as any).deps.taskCtx = async (_row: unknown, from?: unknown) => from ?? ctx;
+  const { id } = await counting(manager, ctx);
+  const written: string[] = [];
+  const write = store.saveTaskStateJson.bind(store);
+  store.saveTaskStateJson = (taskId, json) => {
+    written.push(json);
+    write(taskId, json);
+  };
+  const update = await manager.update(id, { code: `task.state.count = 7; task.save(); throw new Error("bad edit");` });
+  expect(update?.rolledBack).toBe(true);
+  // The old run's state as it left, the failed setup's own task.save(), then the previous state, once.
+  expect(written).toEqual(['{"count":0}', '{"count":7}', '{"count":0}']);
+  expect(JSON.parse(store.getTask(id)!.state)).toEqual({ count: 0 });
 });
