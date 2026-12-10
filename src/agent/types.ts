@@ -15,8 +15,12 @@ export interface AgentSetup {
 
 /** Everything a decree's tools act on. */
 export interface AgentDeps {
+  /** The decree's ctx. Its code can change it, so the tools decide nothing by it (see guildId and requester). */
   ctx: HeraldCtx;
+  /** Who gave the decree: frozen (see fixedRequester). */
   requester: Requester;
+  /** The server the decree acts on, as it was before any of its code ran: a task it creates belongs there. */
+  guildId: string | null;
   store: Store;
   tasks: TaskManager<HeraldCtx>;
   commandId: number;

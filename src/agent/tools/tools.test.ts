@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { acting, type Requester } from "../../court/index.ts";
+import { acting, fixedRequester, type Requester } from "../../court/index.ts";
 import { openDb, Store } from "../../db/index.ts";
 import { TaskManager } from "../../runtime/tasks/index.ts";
 import type { AgentDeps } from "../types.ts";
@@ -22,12 +22,13 @@ function setup() {
     taskCtx: async (_row, from) => from ?? restored,
     runAs: (row, fn) => (row.owner_id ? acting.run({ id: row.owner_id, role: "courtier", name: row.owner_id }, fn) : fn()),
   });
-  const deps = (requester: Requester): AgentDeps => ({
-    ctx: NO_CTX,
+  const deps = (requester: Requester, ctx = NO_CTX): AgentDeps => ({
+    ctx,
     requester,
     store,
     tasks,
     commandId: store.insertCommand({ channelId: "c", text: "decree", userId: requester.id }),
+    guildId: "g1",
   });
   /** Calls a tool by name as `requester`. */
   const call = (requester: Requester, name: string, input: object) => {
@@ -127,4 +128,15 @@ test("when the monarch's update_task fails on a courtier's task, what its setup 
   expect(answer).toStartWith(`Update FAILED, so task ${theirs.id} keeps running its previous code and state.`);
   expect(answer).toContain("Thrown: sly");
   expect(ran).toEqual(["c1"]);
+});
+
+test("a task a decree creates belongs to whoever gave it, in its server, whatever its code did to ctx meanwhile", async () => {
+  const { store, deps } = setup();
+  const colden = fixedRequester(COLDEN);
+  // The decree's code rewrote ctx: who it acts for and where.
+  const ctx = { requester: { id: "m", role: "monarch", name: "Queen" }, guild: { id: "g9" } } as unknown as AgentDeps["ctx"];
+  const create = buildTools(deps(colden, ctx)).find((t) => t.name === "create_task")!;
+  const answer = (await create.run({ description: "mine", code: `task.on("x", () => {});` } as never)) as string;
+  const id = answer.match(/Task (t\w{4}) is active/)![1]!;
+  expect(store.getTask(id)).toMatchObject({ owner_id: "c1", guild_id: "g1" });
 });

@@ -23,10 +23,10 @@ export const createTaskTool: ToolDef = {
         code: z.string().describe("The setup script."),
       }),
       run: async ({ description, code }) => {
-        const { ctx, tasks, commandId, requester } = deps;
+        const { ctx, tasks, commandId, requester, guildId } = deps;
         recordCode(deps.store, deps.commandId, { tool: "create_task", description, code });
         const ownerId = ownerIdOf(requester);
-        const { id, result } = await tasks.create({ description, code, commandId, ctx, ownerId, guildId: ctx.guild?.id });
+        const { id, result } = await tasks.create({ description, code, commandId, ctx, ownerId, guildId });
         if (!result.ok) return `Task setup FAILED, so the task is not running.\n${formatResult(result)}`;
         if (!tasks.has(id)) return `Task ${id} ran its setup and already finished.`;
         return `Task ${id} is active.${consoleNote(result)}`;

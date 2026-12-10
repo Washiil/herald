@@ -89,7 +89,7 @@ export function handleDecree(
       herald.agent,
       command,
       context,
-      { ctx, requester, store: herald.store, tasks: herald.tasks, commandId },
+      { ctx, requester, store: herald.store, tasks: herald.tasks, commandId, guildId: ctx.guild?.id ?? null },
       attachments.blocks,
     );
   };
