@@ -12,6 +12,7 @@ import { COURTIER_LIMITS } from "../agent/index.ts";
 import { Claude } from "../ai/index.ts";
 import { dismissCourtier } from "../builtins/court.ts";
 import { acting } from "../court/index.ts";
+import { openDb, Store } from "../db/index.ts";
 import { escapeFenceTags } from "../util/fence.ts";
 import { refuseSql } from "./ai/sql.ts";
 import type {
@@ -26,6 +27,7 @@ import type {
   UsageResponse,
   UserDetail,
 } from "./api.ts";
+import { spendByUser } from "./queries.ts";
 import {
   COURTIER,
   type FakeReply,
@@ -891,6 +893,21 @@ test("each panel AI call is charged to whoever asked, ahead of any decree or tas
   } finally {
     await f.stop();
   }
+});
+
+test("a decree a task issued is charged to whom it ran as, a panel call to who asked, a task's ctx.ai to its owner, the rest to the monarch", () => {
+  const db = new Store(openDb(":memory:"));
+  const usage = { model: "m", inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  db.insertTask({ id: "tq", description: "the queen's", code: "1", commandId: null }); // a monarch's task
+  db.insertTask({ id: "tc", description: "Colden's", code: "1", commandId: null, ownerId: COURTIER });
+  const issued = db.insertCommand({ channelId: "", text: "answer Zed", userId: OTHER, taskId: "tq" }); // run as Zed
+  db.recordUsage({ source: "decree", commandId: issued, ...usage, costUsd: 4 });
+  db.recordUsage({ source: "ai", taskId: "tq", ...usage, costUsd: 2 });
+  db.recordUsage({ source: "ai", taskId: "tc", ...usage, costUsd: 1 });
+  db.recordUsage({ source: "admin", userId: COURTIER, taskId: "tq", ...usage, costUsd: 0.5 }); // asked by Colden about the queen's task
+  db.recordUsage({ source: "admin", ...usage, costUsd: 0.25 }); // from before who asked was kept
+  const byUser = Object.fromEntries(spendByUser(db.db, MONARCH, { from: 0, to: Number.MAX_SAFE_INTEGER }).map((u) => [u.userId, u.cost]));
+  expect(byUser).toEqual({ [OTHER]: 4, [MONARCH]: 2.25, [COURTIER]: 1.5 });
 });
 
 test("a dismissed courtier is refused at once; their sessions stay, the monarch's to see; nothing can start a task for them", async () => {
