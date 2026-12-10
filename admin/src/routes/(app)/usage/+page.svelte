@@ -6,6 +6,7 @@
 	import { sortable } from "#lib/columns.ts";
 	import LoadError from "#lib/components/load-error.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
+	import EmptyState from "#lib/components/empty-state.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import Panel from "#lib/components/panel.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
@@ -84,66 +85,70 @@
 		<Input type="date" class="h-8 w-40" aria-label="First day" bind:value={from} max={to || undefined} />
 		<span class="text-muted-foreground">to</span>
 		<Input type="date" class="h-8 w-40" aria-label="Last day" bind:value={to} min={from || undefined} />
-		{#if problem}<span class="text-muted-foreground" role="status">{problem}</span>{/if}
 	</div>
 {/if}
 
-{#if usage.isError}<LoadError what="usage" error={usage.error} retry={usage.refetch} class="mb-6" />{/if}
+{#if problem}
+	<!-- No range yet: nothing is loading, so a prompt rather than skeletons. -->
+	<div role="status"><EmptyState icon={CalendarDays} title="Choose the days">{problem}</EmptyState></div>
+{:else if usage.isError && !u}
+	<LoadError what="usage" error={usage.error} retry={usage.refetch} />
+{:else}
+	<div class="grid gap-6">
+		<StatRow label="Totals">
+			<StatCard label="Spend" value={u && usd(total ?? 0)}>
+				{#snippet hint()}Estimated from token counts{/snippet}
+			</StatCard>
+			<StatCard label="Per day" value={u && usd(dayCount ? (total ?? 0) / dayCount : 0)}>
+				{#snippet hint()}Averaged over {dayCount} day{dayCount === 1 ? "" : "s"}{/snippet}
+			</StatCard>
+			<StatCard label="Claude calls" value={u && count(calls ?? 0)}>
+				{#snippet hint()}{u && calls ? `${usd((total ?? 0) / calls)} a call on average` : "None"}{/snippet}
+			</StatCard>
+			<StatCard label="Top spender" value={u && (top ? (top.name ?? top.userId) : "Nobody")}>
+				{#snippet hint()}{top ? `${usd(top.cost)}, ${Math.round((top.cost / (total || 1)) * 100)}% of it` : "No spend"}{/snippet}
+			</StatCard>
+		</StatRow>
 
-<div class="grid gap-6">
-	<StatRow label="Totals">
-		<StatCard label="Spend" value={u && usd(total ?? 0)}>
-			{#snippet hint()}Estimated from token counts{/snippet}
-		</StatCard>
-		<StatCard label="Per day" value={u && usd(dayCount ? (total ?? 0) / dayCount : 0)}>
-			{#snippet hint()}Averaged over {dayCount} day{dayCount === 1 ? "" : "s"}{/snippet}
-		</StatCard>
-		<StatCard label="Claude calls" value={u && count(calls ?? 0)}>
-			{#snippet hint()}{u && calls ? `${usd((total ?? 0) / calls)} a call on average` : "None"}{/snippet}
-		</StatCard>
-		<StatCard label="Top spender" value={u && (top ? (top.name ?? top.userId) : "Nobody")}>
-			{#snippet hint()}{top ? `${usd(top.cost)}, ${Math.round((top.cost / (total || 1)) * 100)}% of it` : "No spend"}{/snippet}
-		</StatCard>
-	</StatRow>
-
-	<Panel title="Spend per day" meta="by what called Claude">
-		<div class="p-4">{#if u}<SpendChart days={u.byDay} range={daysIn(u.from, u.to)} />{:else}<Skeleton class="h-60 w-full" />{/if}</div>
-	</Panel>
-
-	<!-- Each as tall as its own content: a long list of people doesn't stretch the models beside it. -->
-	<div class="grid gap-3 lg:grid-cols-2 lg:items-start">
-		<Panel title="By model">
-			{#if u}<div class="p-4"><SpendBars label="Spend by model" rows={u.byModel.map((m) => ({ label: modelName(m.model), cost: m.cost }))} /></div>{/if}
-			<DataTable label="spend by model" data={u?.byModel} columns={modelColumns} sorting={[{ id: "cost", desc: true }]} flush />
+		<Panel title="Spend per day" meta="by what called Claude">
+			<div class="p-4">{#if u}<SpendChart days={u.byDay} range={daysIn(u.from, u.to)} />{:else}<Skeleton class="h-60 w-full" />{/if}</div>
 		</Panel>
-		<Panel title="By person" meta="their decrees and tasks' ctx.ai; the rest is the monarch's">
-			{#if u}<div class="p-4"><SpendBars label="Spend by person" rows={u.byUser.map((x) => ({ label: x.name ?? x.userId, cost: x.cost }))} /></div>{/if}
-			<DataTable label="spend by person" data={u?.byUser} columns={userColumns} href={(x) => `/users/${x.userId}`} sorting={[{ id: "cost", desc: true }]} flush />
-		</Panel>
-	</div>
 
-	<div class="grid gap-3 lg:grid-cols-2">
-		{#each LISTS as list (list.title)}
-			<Panel title={list.title} meta={list.meta}>
-				{#if !u}
-					<div class="p-4"><Skeleton class="h-40 w-full" /></div>
-				{:else}
-					<ol class="divide-y">
-						{#each list.rows(u) as row, i (row.key)}
-							<li>
-								<a href={row.href} class="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
-									<span class="w-4 shrink-0 text-right text-xs leading-5 text-faint tabular-nums">{i + 1}</span>
-									<span class="shrink-0 font-mono text-xs leading-5 text-muted-foreground">{row.id}</span>
-									<span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere" title={row.text}>{row.text}</span>
-									<span class="shrink-0 text-right tabular-nums">{usd(row.cost)}{#if row.sub}<br /><span class="text-xs text-muted-foreground">{row.sub}</span>{/if}</span>
-								</a>
-							</li>
-						{:else}
-							<li class="px-4 py-8 text-center text-muted-foreground">{list.none}</li>
-						{/each}
-					</ol>
-				{/if}
+		<!-- Each as tall as its own content: a long list of people doesn't stretch the models beside it. -->
+		<div class="grid gap-3 lg:grid-cols-2 lg:items-start">
+			<Panel title="By model">
+				{#if u}<div class="p-4"><SpendBars label="Spend by model" rows={u.byModel.map((m) => ({ label: modelName(m.model), cost: m.cost }))} /></div>{/if}
+				<DataTable label="spend by model" data={u?.byModel} columns={modelColumns} sorting={[{ id: "cost", desc: true }]} flush />
 			</Panel>
-		{/each}
+			<Panel title="By person" meta="their decrees and tasks' ctx.ai; the rest is the monarch's">
+				{#if u}<div class="p-4"><SpendBars label="Spend by person" rows={u.byUser.map((x) => ({ label: x.name ?? x.userId, cost: x.cost }))} /></div>{/if}
+				<DataTable label="spend by person" data={u?.byUser} columns={userColumns} href={(x) => `/users/${x.userId}`} sorting={[{ id: "cost", desc: true }]} flush />
+			</Panel>
+		</div>
+
+		<div class="grid gap-3 lg:grid-cols-2">
+			{#each LISTS as list (list.title)}
+				<Panel title={list.title} meta={list.meta}>
+					{#if !u}
+						<div class="p-4"><Skeleton class="h-40 w-full" /></div>
+					{:else}
+						<ol class="divide-y">
+							{#each list.rows(u) as row, i (row.key)}
+								<li>
+									<a href={row.href} class="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
+										<span class="w-4 shrink-0 text-right text-xs leading-5 text-faint tabular-nums">{i + 1}</span>
+										<span class="shrink-0 font-mono text-xs leading-5 text-muted-foreground">{row.id}</span>
+										<span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere" title={row.text}>{row.text}</span>
+										<span class="shrink-0 text-right tabular-nums">{usd(row.cost)}{#if row.sub}<br /><span class="text-xs text-muted-foreground">{row.sub}</span>{/if}</span>
+									</a>
+								</li>
+							{:else}
+								<li class="px-4 py-8 text-center text-muted-foreground">{list.none}</li>
+							{/each}
+						</ol>
+					{/if}
+				</Panel>
+			{/each}
+		</div>
 	</div>
-</div>
+{/if}

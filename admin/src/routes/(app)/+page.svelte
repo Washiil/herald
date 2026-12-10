@@ -79,138 +79,139 @@
 	{/snippet}
 </PageHeader>
 
-{#if overview.isError}
-	<LoadError what="the overview" error={overview.error} retry={overview.refetch} class="mb-6" />
-{/if}
-
 <div class="grid gap-7">
-	<StatRow label="Key figures">
-		<StatCard
-			label="Spend · 7 days"
-			value={o && usd(o.spend.lastSevenDays.cost)}
-			change={o && change(o.spend.lastSevenDays.cost, o.spend.previousSevenDays.cost)}
-			since="the week before"
-			trend={trend(o?.spendByDay, (d) => d.cost)}
-			href="/usage"
-		/>
-		<StatCard
-			label="Decrees · 24 hours"
-			value={o && count(o.decrees.lastDay.decrees)}
-			change={o && change(o.decrees.lastDay.decrees, o.decrees.dayBefore.decrees)}
-			since="the day before"
-			trend={trend(o?.decreesByDay, (d) => d.decrees)}
-			href="/decrees"
-		/>
-		<StatCard label="Live tasks" value={tasks && count(tasks.length)} href="/tasks">
-			{#snippet hint()}
-				{#if !counts}
-					…
-				{:else if !tasks?.length}
-					None active
-				{:else}
-					{count(counts.running)} running
-					{#if counts.failing}· <span class={TONE_TEXT.danger}>{counts.failing} failing</span>{/if}
-					{#if counts.dormant}· <span class={TONE_TEXT.warning} title="Active but not running, e.g. Herald started in safe mode">{counts.dormant} dormant</span>{/if}
-				{/if}
-			{/snippet}
-		</StatCard>
-		<StatCard label="Failed · 24 hours" value={o && count(failed)} trend={trend(o?.decreesByDay, (d) => d.failed)} href="/decrees?status=error">
-			{#snippet hint()}
-				{#if !o}…{:else if o.decrees.lastDay.decrees}{Math.round((failed / o.decrees.lastDay.decrees) * 100)}% of decrees{:else}No decrees{/if}
-			{/snippet}
-		</StatCard>
-	</StatRow>
-
-	<section class="grid gap-3" aria-label="Live tasks">
-		<SectionHeading title="Live tasks" count={tasks?.length} link={{ href: "/tasks", label: tasks && tasks.length > CARDS ? `All ${tasks.length}` : "All tasks" }} />
-		{#if !tasks}
-			<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{#each { length: 3 }, i (i)}<Skeleton class="h-[5.5rem] rounded-lg" />{/each}</div>
-		{:else if tasks.length}
-			<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-				{#each tasks.slice(0, CARDS) as task (task.id)}<LiveTaskCard {task} />{/each}
-			</div>
-		{:else}
-			<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-5 text-muted-foreground">
-				No task is running. A decree that keeps going (a listener or a timer) shows up here.
-				<Button variant="outline" size="sm" href="/studio"><Plus /> New task</Button>
-			</div>
-		{/if}
-	</section>
-
-	<!-- Each panel as tall as its own content: a long list of failures doesn't stretch the chart beside it. -->
-	<div class="grid gap-3 xl:grid-cols-3 xl:items-start">
-		<Panel title="Spend per day" meta={month === undefined ? undefined : `30 days · ${usd(month)}`} link={{ href: "/usage", label: "Usage" }} class="xl:col-span-2">
-			<div class="p-4">
-				{#if !spend}
-					<Skeleton class="h-52 w-full" />
-				{:else if month}
-					<DayBars days={spend} highlight={TODAY} format={usd} label="Spend per day over the last 30 days" />
-				{:else}
-					<p class="py-16 text-center text-muted-foreground">Nothing spent in the last 30 days.</p>
-				{/if}
-			</div>
-		</Panel>
-
-		<!-- History, not an alarm: a decree fails mostly on what was asked (a refusal, someone who isn't there), and nothing here
-		     can be fixed. What can (a failing task) is a red card in Live tasks. -->
-		<Panel title="Recent failures" meta={o ? `${count(failed)} in 24 hours` : undefined} link={failed ? { href: "/decrees?status=error", label: "All failures" } : undefined}>
-			{#if !o}
-				<div class="p-4"><Skeleton class="h-40 w-full" /></div>
-			{:else if !failed}
-				<EmptyState icon={CircleCheck} title="Nothing failed lately">Every decree of the last 24 hours was carried out.</EmptyState>
-			{:else}
-				<p class="px-4 pt-3 pb-1 text-xs text-muted-foreground">Decrees Herald couldn't carry out in the last 24 hours, and why.</p>
-				<ul class="divide-y">
-					{#each o.failedDecrees as decree (decree.id)}<li><DecreeRow {decree} failure /></li>{/each}
-					{#if unlisted > 0}
-						<li>
-							<a href="/decrees?status=error" class="block px-4 py-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground">
-								and {unlisted} more in the last 24 hours →
-							</a>
-						</li>
+	<!-- Only when there's nothing to show: a failed refetch leaves the figures already loaded. -->
+	{#if overview.isError && !o}
+		<LoadError what="the overview" error={overview.error} retry={overview.refetch} />
+	{:else}
+		<StatRow label="Key figures">
+			<StatCard
+				label="Spend · 7 days"
+				value={o && usd(o.spend.lastSevenDays.cost)}
+				change={o && change(o.spend.lastSevenDays.cost, o.spend.previousSevenDays.cost)}
+				since="the week before"
+				trend={trend(o?.spendByDay, (d) => d.cost)}
+				href="/usage"
+			/>
+			<StatCard
+				label="Decrees · 24 hours"
+				value={o && count(o.decrees.lastDay.decrees)}
+				change={o && change(o.decrees.lastDay.decrees, o.decrees.dayBefore.decrees)}
+				since="the day before"
+				trend={trend(o?.decreesByDay, (d) => d.decrees)}
+				href="/decrees"
+			/>
+			<StatCard label="Live tasks" value={tasks && count(tasks.length)} href="/tasks">
+				{#snippet hint()}
+					{#if !counts}
+						…
+					{:else if !tasks?.length}
+						None active
+					{:else}
+						{count(counts.running)} running
+						{#if counts.failing}· <span class={TONE_TEXT.danger}>{counts.failing} failing</span>{/if}
+						{#if counts.dormant}· <span class={TONE_TEXT.warning} title="Active but not running, e.g. Herald started in safe mode">{counts.dormant} dormant</span>{/if}
 					{/if}
-				</ul>
-			{/if}
-		</Panel>
-	</div>
+				{/snippet}
+			</StatCard>
+			<StatCard label="Failed · 24 hours" value={o && count(failed)} trend={trend(o?.decreesByDay, (d) => d.failed)} href="/decrees?status=error">
+				{#snippet hint()}
+					{#if !o}…{:else if o.decrees.lastDay.decrees}{Math.round((failed / o.decrees.lastDay.decrees) * 100)}% of decrees{:else}No decrees{/if}
+				{/snippet}
+			</StatCard>
+		</StatRow>
 
-	<div class="grid gap-3 xl:grid-cols-3">
-		<Panel title="Recent decrees" link={{ href: "/decrees", label: "All decrees" }} class="xl:col-span-2">
-			{#if !o}
-				<div class="p-4"><Skeleton class="h-48 w-full" /></div>
+		<section class="grid gap-3" aria-label="Live tasks">
+			<SectionHeading title="Live tasks" count={tasks?.length} link={{ href: "/tasks", label: tasks && tasks.length > CARDS ? `All ${tasks.length}` : "All tasks" }} />
+			{#if !tasks}
+				<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{#each { length: 3 }, i (i)}<Skeleton class="h-[5.5rem] rounded-lg" />{/each}</div>
+			{:else if tasks.length}
+				<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+					{#each tasks.slice(0, CARDS) as task (task.id)}<LiveTaskCard {task} />{/each}
+				</div>
 			{:else}
-				<ul class="divide-y">
-					{#each o.recentDecrees as decree (decree.id)}
-						<li><DecreeRow {decree} /></li>
-					{:else}
-						<li class="px-4 py-10 text-center text-muted-foreground">No decrees yet.</li>
-					{/each}
-				</ul>
+				<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-5 text-muted-foreground">
+					No task is running. A decree that keeps going (a listener or a timer) shows up here.
+					<Button variant="outline" size="sm" href="/studio"><Plus /> New task</Button>
+				</div>
 			{/if}
-		</Panel>
+		</section>
 
-		<Panel title="Most active" meta="7 days" link={{ href: "/users", label: "Users" }}>
-			{#if !o}
-				<div class="p-4"><Skeleton class="h-48 w-full" /></div>
-			{:else}
-				<ol class="grid gap-3.5 p-4">
-					{#each o.activeUsers as user (user.userId)}
-						<li class="grid gap-1.5">
-							<div class="flex items-center justify-between gap-2">
-								<UserCell id={user.userId} name={user.name} avatar={user.avatar} />
-								<span class="shrink-0 text-xs text-muted-foreground tabular-nums">{count(user.decrees)} · {usd(user.spend)}</span>
-							</div>
-							<div class="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-								<div class="h-full rounded-full bg-foreground/50" style={`width: ${(user.decrees / busiest) * 100}%`}></div>
-							</div>
-						</li>
+		<!-- Each panel as tall as its own content: a long list of failures doesn't stretch the chart beside it. -->
+		<div class="grid gap-3 xl:grid-cols-3 xl:items-start">
+			<Panel title="Spend per day" meta={month === undefined ? undefined : `30 days · ${usd(month)}`} link={{ href: "/usage", label: "Usage" }} class="xl:col-span-2">
+				<div class="p-4">
+					{#if !spend}
+						<Skeleton class="h-52 w-full" />
+					{:else if month}
+						<DayBars days={spend} highlight={TODAY} format={usd} label="Spend per day over the last 30 days" />
 					{:else}
-						<li class="py-8 text-center text-muted-foreground">Nobody gave a decree this week.</li>
-					{/each}
-				</ol>
-			{/if}
-		</Panel>
-	</div>
+						<p class="py-16 text-center text-muted-foreground">Nothing spent in the last 30 days.</p>
+					{/if}
+				</div>
+			</Panel>
+
+			<!-- History, not an alarm: a decree fails mostly on what was asked (a refusal, someone who isn't there), and nothing here
+			     can be fixed. What can (a failing task) is a red card in Live tasks. -->
+			<Panel title="Recent failures" meta={o ? `${count(failed)} in 24 hours` : undefined} link={failed ? { href: "/decrees?status=error", label: "All failures" } : undefined}>
+				{#if !o}
+					<div class="p-4"><Skeleton class="h-40 w-full" /></div>
+				{:else if !failed}
+					<EmptyState icon={CircleCheck} title="Nothing failed lately">Every decree of the last 24 hours was carried out.</EmptyState>
+				{:else}
+					<p class="px-4 pt-3 pb-1 text-xs text-muted-foreground">Decrees Herald couldn't carry out in the last 24 hours, and why.</p>
+					<ul class="divide-y">
+						{#each o.failedDecrees as decree (decree.id)}<li><DecreeRow {decree} failure /></li>{/each}
+						{#if unlisted > 0}
+							<li>
+								<a href="/decrees?status=error" class="block px-4 py-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground">
+									and {unlisted} more in the last 24 hours →
+								</a>
+							</li>
+						{/if}
+					</ul>
+				{/if}
+			</Panel>
+		</div>
+
+		<div class="grid gap-3 xl:grid-cols-3">
+			<Panel title="Recent decrees" link={{ href: "/decrees", label: "All decrees" }} class="xl:col-span-2">
+				{#if !o}
+					<div class="p-4"><Skeleton class="h-48 w-full" /></div>
+				{:else}
+					<ul class="divide-y">
+						{#each o.recentDecrees as decree (decree.id)}
+							<li><DecreeRow {decree} /></li>
+						{:else}
+							<li class="px-4 py-10 text-center text-muted-foreground">No decrees yet.</li>
+						{/each}
+					</ul>
+				{/if}
+			</Panel>
+
+			<Panel title="Most active" meta="7 days" link={{ href: "/users", label: "Users" }}>
+				{#if !o}
+					<div class="p-4"><Skeleton class="h-48 w-full" /></div>
+				{:else}
+					<ol class="grid gap-3.5 p-4">
+						{#each o.activeUsers as user (user.userId)}
+							<li class="grid gap-1.5">
+								<div class="flex items-center justify-between gap-2">
+									<UserCell id={user.userId} name={user.name} avatar={user.avatar} />
+									<span class="shrink-0 text-xs text-muted-foreground tabular-nums">{count(user.decrees)} · {usd(user.spend)}</span>
+								</div>
+								<div class="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+									<div class="h-full rounded-full bg-foreground/50" style={`width: ${(user.decrees / busiest) * 100}%`}></div>
+								</div>
+							</li>
+						{:else}
+							<li class="py-8 text-center text-muted-foreground">Nobody gave a decree this week.</li>
+						{/each}
+					</ol>
+				{/if}
+			</Panel>
+		</div>
+	{/if}
 
 	{#if live.activity.length}
 		<Panel title="Live activity" meta="decrees, tasks, messages and spend as they happen">

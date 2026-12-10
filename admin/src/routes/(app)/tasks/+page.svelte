@@ -67,7 +67,9 @@
 
 	<section class="grid gap-3" aria-label="Tasks that ended this week">
 		<SectionHeading title="Ended this week" count={ended?.length} />
-		{#if ended && !ended.length}
+		{#if tasks.isError}
+			<!-- (Why is said once, at the top of the page.) -->
+		{:else if ended && !ended.length}
 			<p class="rounded-lg border border-dashed px-4 py-5 text-muted-foreground">None ended this week.</p>
 		{:else}
 			<DataTable label="tasks that ended this week" data={ended} {columns} filterable href={(t) => `/tasks/${t.id}`}>

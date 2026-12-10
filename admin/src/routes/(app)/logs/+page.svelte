@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
 	import { tick } from "svelte";
+	import LoadError from "#lib/components/load-error.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
 	import { clock } from "#lib/format.ts";
@@ -71,6 +72,9 @@
 	</div>
 </div>
 
+<!-- The earlier lines failing to load leaves the live ones, so the box stays, under why. -->
+{#if earlier.isError}<LoadError what="the earlier log lines" error={earlier.error} retry={earlier.refetch} class="mb-3" />{/if}
+
 <div class="overflow-hidden rounded-lg border bg-card">
 	<ol bind:this={list} {onscroll} class="h-[calc(100svh-17rem)] min-h-64 overflow-auto p-3 font-mono text-xs" aria-label="Log lines" aria-live="off">
 		{#each lines as line (line.seq)}
@@ -81,7 +85,7 @@
 				<span class="whitespace-pre-wrap break-all">{#if line.data.scope}<span class="text-muted-foreground">[{line.data.scope}]</span>{" "}{/if}{line.data.text}</span>
 			</li>
 		{:else}
-			<li class="text-muted-foreground">{earlier.isPending ? "Loading…" : "No log lines at these levels."}</li>
+			<li class="text-muted-foreground">{earlier.isPending ? "Loading…" : earlier.isError ? "No new log lines at these levels." : "No log lines at these levels."}</li>
 		{/each}
 		{#if following && lines.length}<li class="mt-1 animate-pulse text-muted-foreground" aria-hidden="true">▍</li>{/if}
 	</ol>
