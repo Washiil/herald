@@ -25,7 +25,12 @@ const TOOLS: ToolDef[] = [
   reportTool,
 ];
 
-/** The tools offered for this decree: courtiers don't get the monarch-only ones. */
+/** Whether a tool is offered for this decree: courtiers don't get the monarch-only ones, nor a task's decree the typed-only ones. */
+function offered(t: ToolDef, deps: AgentDeps): boolean {
+  return (!t.monarchOnly || isMonarch(deps.requester)) && (!t.typedOnly || deps.issuedBy === null);
+}
+
+/** The tools offered for this decree (see offered). */
 export function buildTools(deps: AgentDeps): AgentTool[] {
-  return TOOLS.filter((t) => !t.monarchOnly || isMonarch(deps.requester)).map((t) => t.create(deps));
+  return TOOLS.filter((t) => offered(t, deps)).map((t) => t.create(deps));
 }

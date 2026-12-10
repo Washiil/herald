@@ -197,9 +197,11 @@ export function notesBlock(notes: NoteRow[], about: string, monarchId: string): 
 /**
  * What Herald remembers about whoever gave the decree: their NOTES_IN_CONTEXT most recent notes, fenced (notesBlock), and
  * the ids of any older ones (so all can be forgotten); nothing when there are none. Only theirs: never the notes of anyone
- * the decree mentions.
+ * the decree mentions. Nothing for a decree a task issued, either: the notes are the person's, and its words aren't.
  */
-export function notesLines({ store, requester, monarch }: Pick<ContextInput, "store" | "requester" | "monarch">): string[] {
+export function notesLines(input: Pick<ContextInput, "store" | "requester" | "monarch" | "issuer">): string[] {
+  const { store, requester, monarch, issuer } = input;
+  if (issuer !== null && issuer !== undefined) return [];
   const notes = store.notesOf(requester.id);
   if (!notes.length) return [];
   const block = notesBlock(notes.slice(0, NOTES_IN_CONTEXT), "the requester", monarch.id);

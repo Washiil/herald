@@ -9,9 +9,11 @@ const NOT_AN_ID = "`about` must be a Discord user id: look them up first.";
 
 /**
  * Saves a note about whoever gave the decree, or, for the monarch alone, about someone else. Who it's about is decided
- * here, from the frozen requester: never from the prompt, the note's words or anything the decree's code can touch.
+ * here, from the frozen requester: never from the prompt, the note's words or anything the decree's code can touch. Like
+ * forget and recall, it's offered only for a decree someone gave: a task's decree has words its code wrote (typedOnly).
  */
 export const rememberTool: ToolDef = {
+  typedOnly: true,
   create: ({ store, requester, commandId }) =>
     betaZodTool({
       name: "remember",
@@ -40,6 +42,7 @@ export const rememberTool: ToolDef = {
 
 /** Drops a note by id: a courtier only one about themselves (forgetNoteFor decides, from the frozen requester). */
 export const forgetTool: ToolDef = {
+  typedOnly: true,
   create: ({ store, requester }) =>
     betaZodTool({
       name: "forget",
@@ -53,6 +56,7 @@ export const forgetTool: ToolDef = {
 /** The monarch's way to read what Herald remembers about someone else (the requester's own notes are in the context). */
 export const recallTool: ToolDef = {
   monarchOnly: true,
+  typedOnly: true,
   create: ({ store, requester }) =>
     betaZodTool({
       name: "recall",

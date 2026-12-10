@@ -38,5 +38,10 @@ export type AgentTool = BetaRunnableTool<any>;
 export interface ToolDef {
   /** Only offered when the monarch gave the decree. buildTools is the one gate: Claude can't call a tool it wasn't offered. */
   monarchOnly?: boolean;
+  /**
+   * Only offered for a decree someone gave, never one a task issued (AgentDeps.issuedBy), whose text its code wrote: for
+   * tools that act on what the person themselves said.
+   */
+  typedOnly?: boolean;
   create(deps: AgentDeps): AgentTool;
 }

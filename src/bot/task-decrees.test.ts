@@ -248,16 +248,7 @@ test("a decree run as a courtier has their powers alone: their tools, courtier l
   };
   await go({ to: monarchs, opts: { as: COLDEN } });
   expect(results[0]).toMatchObject({ status: "ok" });
-  expect(toolsOf(bodies[0])).toEqual([
-    "run_code",
-    "create_task",
-    "read_task",
-    "update_task",
-    "cancel_task",
-    "remember",
-    "forget",
-    "report",
-  ]);
+  expect(toolsOf(bodies[0])).toEqual(["run_code", "create_task", "read_task", "update_task", "cancel_task", "report"]);
   expect(toolResult(bodies[1])).toContain("CourtierForbiddenError: Courtiers may not do that (cancelling someone else's task)");
   expect(store.getTask(monarchs)!.status).toBe("active");
   expect([store.kvGet(`${COLDEN}:note`), store.kvGet("note")]).toEqual([1, undefined]);
@@ -910,5 +901,23 @@ test("no decree chains, by any route: nothing a task's decree sets off can issue
   await until(() => results.some((r) => r.how === "event"));
   expect(results.find((r) => r.how === "event")).toMatchObject({ status: "ok" });
   expect(store.getCommand(results.find((r) => r.how === "event").commandId)!.text).toBe("relayed");
+  herald.tasks.pauseAll();
+});
+
+test("a decree a task issued gets neither the person's notes nor the memory tools, whoever it runs as", async () => {
+  const { start, go, results, bodies, store, herald } = setup();
+  store.addNote({ userId: COLDEN, text: "Likes to be called Cap.", at: 1, byUser: COLDEN, commandId: null }, 20);
+  store.addNote({ userId: MONARCH, text: "Rules.", at: 1, byUser: MONARCH, commandId: null }, 20);
+  const monarchs = await start(issuing());
+  await go({ to: monarchs, opts: { as: COLDEN } });
+  await go({ to: monarchs });
+  expect(results.map((r) => r.status)).toEqual(["ok", "ok"]);
+  const [asColden, asMonarch] = [bodies[0], bodies[2]];
+  for (const body of [asColden, asMonarch]) {
+    expect(userText(body)).toContain("ISSUED BY A TASK");
+    expect(userText(body)).not.toContain("<notes");
+    expect(toolsOf(body).filter((t) => ["remember", "forget", "recall"].includes(t))).toEqual([]);
+  }
+  expect(toolsOf(asMonarch)).toContain("manage_court"); // the monarch's other tools are there
   herald.tasks.pauseAll();
 });
