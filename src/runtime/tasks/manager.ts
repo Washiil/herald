@@ -8,7 +8,7 @@ import { droppedLine, HERALD_EVENT, payloadJson, sentName, TaskBus } from "./bus
 import { type Chain, currentChain, inChain, START } from "./chain.ts";
 import { fromOtherGuild, involvesBot, sharesServer } from "./events.ts";
 import type { TaskPulse } from "./pulse.ts";
-import { TaskRun } from "./run.ts";
+import { isPlainObject, TaskRun } from "./run.ts";
 import type { TaskApi, TaskChange, TaskManagerDeps, TaskSummary, TaskUpdate } from "./types.ts";
 
 const MAX_CONSECUTIVE_FAILURES = 5;
@@ -180,7 +180,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     this.deps.store.setRestoringTask(null); // a clean stop mid-restore isn't a freeze
     const runs = [...this.running.values()];
     for (const r of runs) {
-      this.persistState(r);
+      this.saveOnLeaving(r);
       this.halt(r);
     }
     return runs.length;
@@ -195,13 +195,14 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   async update(id: string, change: TaskChange): Promise<TaskUpdate | null> {
     const old = this.running.get(id);
     if (!old) return null;
-    this.persistState(old);
+    this.saveOnLeaving(old);
     const previous: TaskRow = { ...old.row, state: old.savedState, last_error: this.deps.store.getTask(id)?.last_error ?? null };
+    const kept: unknown = JSON.parse(old.savedState); // the keys change.state sets go onto it, if it has keys at all
     const next: TaskRow = {
       ...old.row,
       code: change.code,
       description: change.description ?? old.row.description,
-      state: JSON.stringify({ ...(JSON.parse(old.savedState) as object), ...change.state }),
+      state: JSON.stringify({ ...(isPlainObject(kept) ? kept : {}), ...change.state }),
     };
     const ctx = await this.deps.taskCtx(next); // before halting, so a failure here changes nothing
     this.halt(old);
@@ -209,7 +210,6 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     const { run, result } = await this.launch(next, ctx);
     if (result.ok) {
       this.deps.store.updateTask(id, { code: next.code, description: next.description });
-      this.persistState(run, true);
       this.announceActive(run, null);
       return { result, rolledBack: false };
     }
@@ -231,7 +231,6 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       return result;
     }
     if (run.stopped) return result; // the setup called task.done(), and stop() announced it
-    this.persistState(run);
     this.announceActive(run, row.last_error);
     return result;
   }
@@ -242,12 +241,19 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     bus.emit("task.status", { id: run.row.id, status: "active", error });
   }
 
-  /** Registers a task as running and runs its setup code, leaving what to do with a failure to the caller. */
+  /**
+   * Registers a task as running, runs its setup code and saves the state it leaves (an update's merged state included),
+   * leaving what to do with a failure to the caller. A setup whose state can't be saved has failed: it would leave the
+   * same state on every start, and the database would never hold what the task runs with.
+   */
   private async launch(row: TaskRow, ctx: Ctx): Promise<{ run: TaskRun; result: RunResult }> {
     const run: TaskRun = new TaskRun(row, this.deps.client, this.taskBus, {
       guard: (fn) => this.guard(run, fn),
       ignore: (args) => involvesBot(args, this.deps.botId(), this.deps.ownsWebhook) || fromOtherGuild(args, row.guild_id),
-      save: () => this.persistState(run),
+      save: () => {
+        const unsaved = this.persistState(run);
+        if (unsaved) throw new Error(unsaved);
+      },
       done: () => this.stop(run, "done"),
     });
     this.running.set(row.id, run);
@@ -255,7 +261,10 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     const result = await inChain(START, row.id, () =>
       this.runAs(row, () => runCode(row.code, { ctx, task: run.handle, discord }, { onLog: run.output.write })),
     );
-    return { run, result };
+    if (!result.ok || run.stopped) return { run, result }; // (a setup that called task.done() saved as it stopped)
+    const unsaved = this.persistState(run, true);
+    if (!unsaved) return { run, result };
+    return { run, result: { ok: false, logs: result.logs, ms: result.ms, error: { name: "Error", message: unsaved } } };
   }
 
   /**
@@ -271,11 +280,9 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       this.deps.store.recordTaskRun(r.row.id);
       r.output.newRun();
       const started = performance.now();
-      const error = await this.runAs(r.row, () => outcomeOf(fn, args));
-      if (error === null) {
-        r.failures = 0;
-        if (!r.stopped) this.persistState(r);
-      }
+      let error = await this.runAs(r.row, () => outcomeOf(fn, args));
+      if (error === null && !r.stopped) error = this.persistState(r); // a state it can't save is this run's failure
+      if (error === null) r.failures = 0;
       r.recordOutcome(error === null);
       if (bus.listening("task.run")) bus.emit("task.run", { id: r.row.id, ms: performance.now() - started, ok: error === null, error });
       if (error !== null) this.recordFailure(r, error);
@@ -290,13 +297,25 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   /**
    * Writes a task's state to the database if it changed since it was last written (whatever it is, if `force`). It's
    * turned into JSON as the task's owner, once: a getter or toJSON in it is the task's own code, and must never run as
-   * whoever happens to save it (Herald after a handler, the panel on an update).
+   * whoever happens to save it (Herald after a handler, the panel on an update). Never throws: says why it couldn't
+   * save, as text made as the owner too (then the last saved state stays), or null once saved.
    */
-  private persistState(r: TaskRun, force = false): void {
-    const json = this.runAs(r.row, () => r.stateJson());
-    if (json === r.savedState && !force) return;
-    this.deps.store.saveTaskStateJson(r.row.id, json);
-    r.savedState = json;
+  private persistState(r: TaskRun, force = false): string | null {
+    const state = this.runAs(r.row, () => r.stateJson());
+    if ("error" in state) return state.error;
+    if (state.json === r.savedState && !force) return null;
+    this.deps.store.saveTaskStateJson(r.row.id, state.json);
+    r.savedState = state.json;
+    return null;
+  }
+
+  /**
+   * Saves a task's state as it stops, pauses or is swapped. If it can't be, it says so and the last saved state stays:
+   * stopping it must go on all the same, or a task cancelled (or a courtier dismissed) would stay active.
+   */
+  private saveOnLeaving(r: TaskRun): void {
+    const unsaved = this.persistState(r);
+    if (unsaved) logger(`task ${r.row.id}`).warn(`${unsaved}; the last saved state stays`);
   }
 
   /** Logs a failed run and counts it; a run that has stopped meanwhile (finished, cancelled, swapped) keeps its row as it is. */
@@ -316,7 +335,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   private stop(r: TaskRun, status: Exclude<TaskStatus, "active">, error: string | null = null): void {
     if (r.stopped) return;
     this.halt(r);
-    this.persistState(r);
+    this.saveOnLeaving(r);
     this.setStatus(r.row.id, status, error);
   }
 

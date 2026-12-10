@@ -1,4 +1,5 @@
 import type { TaskRow } from "../../db/index.ts";
+import { formatError } from "../../util/errors.ts";
 import { droppedLine, heardName, onBus, payloadJson, sentName, TASK_EVENT, type TaskBus, type TaskEvent } from "./bus.ts";
 import { type Chain, currentChain } from "./chain.ts";
 import { TaskConsole } from "./console.ts";
@@ -25,6 +26,11 @@ const MIN_INTERVAL_MS = 1000;
 const RECENT_RUNS = 12;
 /** How many of the event names it has sent a task keeps (the latest), for its pulse and the task lists. */
 const SENT_NAMES = 16;
+
+/** Whether parsed JSON is an object of keys (not null, a list or a plain value). */
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 /**
  * One running instance of a task: the `task` object its code sees and every listener and timer it registered. Once it has
@@ -160,9 +166,17 @@ export class TaskRun {
     return { hears: events.filter(onBus), emits };
   }
 
-  /** The current state as JSON. Call it as the task's owner: turning the state into JSON runs its getters and toJSON. */
-  stateJson(): string {
-    return JSON.stringify(this.handle.state ?? {});
+  /**
+   * The current state as JSON, or why it can't be saved (a toJSON that throws, a BigInt, a function). Call it as the
+   * task's owner: turning the state into JSON runs its getters and toJSON.
+   */
+  stateJson(): { json: string } | { error: string } {
+    try {
+      const json = JSON.stringify(this.handle.state ?? {});
+      return typeof json === "string" ? { json } : { error: "task.state couldn't be saved: it isn't JSON" };
+    } catch (err) {
+      return { error: `task.state couldn't be saved: ${formatError(err)}` };
+    }
   }
 
   /** Marks the run stopped and removes every listener and timer it registered. */

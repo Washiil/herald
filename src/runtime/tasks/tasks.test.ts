@@ -478,3 +478,51 @@ test("a task's console output reaches Herald's log, scoped to it, at most twenty
     off();
   }
 });
+
+test("an update's state keys go onto an empty object when the saved state has no keys of its own (a list, say)", async () => {
+  const { store, manager } = setup();
+  const { id } = await manager.create({
+    description: "list",
+    code: `task.state = ["a"]; task.on("x", () => {});`,
+    commandId: null,
+    ctx: {},
+  });
+  expect(store.getTask(id)!.state).toBe('["a"]');
+  await manager.update(id, { code: `task.on("x", () => {});`, state: { left: 5 } });
+  expect(JSON.parse(store.getTask(id)!.state)).toEqual({ left: 5 });
+});
+
+test("a setup that leaves a state that can't be saved has failed: a new task errors, an update rolls back, a restore fails", async () => {
+  const first = setup();
+  const { store, manager } = first;
+  const unsaveable = `task.state.big = 1n; task.on("x", () => {});`;
+
+  const made = await manager.create({ description: "big", code: unsaveable, commandId: null, ctx: {} });
+  expect(made.result.ok).toBe(false);
+  expect(made.result.error!.message).toStartWith("task.state couldn't be saved: TypeError");
+  expect(manager.has(made.id)).toBe(false);
+  expect(store.getTask(made.id)!.status).toBe("error");
+  expect(store.getTask(made.id)!.last_error).toStartWith("setup failed: Error: task.state couldn't be saved");
+
+  // An update: rolled back to the old code and the old state, in the database too.
+  const ctx = { heard: [] as string[] };
+  const v1 = `task.state.a ??= 1; task.on("messageCreate", () => ctx.heard.push("v1"));`;
+  const { id } = await manager.create({ description: "pet", code: v1, commandId: null, ctx });
+  (manager as any).deps.taskCtx = async (_row: unknown, from?: unknown) => from ?? ctx;
+  const update = await manager.update(id, { code: `task.state.a = 2; ${unsaveable}`, state: { a: 3 } });
+  expect(update?.rolledBack).toBe(true);
+  expect(update!.result.error!.message).toStartWith("task.state couldn't be saved");
+  expect([store.getTask(id)!.code, store.getTask(id)!.status, JSON.parse(store.getTask(id)!.state)]).toEqual([v1, "active", { a: 1 }]);
+  first.client.emit("messageCreate", { author: { id: "z" } });
+  await tick();
+  expect(ctx.heard).toEqual(["v1"]);
+
+  // A restore whose setup leaves such a state fails like any other.
+  manager.pauseAll();
+  store.insertTask({ id: "tbig1", description: "restored big", code: unsaveable, commandId: null });
+  const second = setup(store);
+  const { restored, failed } = await second.manager.restoreAll();
+  expect([restored, failed.map((f) => f.row.id)]).toEqual([1, ["tbig1"]]);
+  expect(failed[0]!.error).toStartWith("task.state couldn't be saved");
+  expect(store.getTask("tbig1")!.status).toBe("error");
+});

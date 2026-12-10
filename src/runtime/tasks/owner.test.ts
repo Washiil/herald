@@ -114,6 +114,50 @@ test("what a courtier's failing setup threw is described as the courtier, as str
   expect(ctx.ran).toEqual([["name", "c1"]]); // its name was turned into text as the courtier, and nothing ran after
 });
 
+test("a state that can't be saved never keeps a task from stopping: cancel, dismissing a courtier and shutdown all go on", async () => {
+  const ctx = { saveErrors: [] as string[] };
+  const { store, manager, start, message } = setup(ctx);
+  const breaking = (how: string) => `
+    task.state.ok = 1;
+    task.on("messageCreate", (m) => {
+      if (!m.break) return;
+      ${how};
+      try { task.save(); } catch (e) { ctx.saveErrors.push(e.message); }
+    });`;
+  const throwing = await start(breaking(`task.state = { toJSON() { throw new Error("no JSON for you"); } }`), "c1");
+  const big = await start(breaking("task.state.n = 1n"), "c1");
+  const fn = await start(breaking("task.state = () => 1"));
+  const empty = await start(breaking("task.state = { toJSON() {} }"));
+  const healthy = await start(`task.state.ok = 1; task.on("messageCreate", (m) => { if (m.break) task.state.ok = 2; });`);
+
+  await message({ break: true });
+  // Each run's own save failed: it's that run's failure, task.save() threw for it, and the last saved state stays.
+  expect(ctx.saveErrors).toHaveLength(4);
+  for (const message of ctx.saveErrors) expect(message).toStartWith("task.state couldn't be saved");
+  for (const id of [throwing, big, fn, empty]) {
+    expect(store.getTask(id)!.last_error).toStartWith("task.state couldn't be saved");
+    expect(JSON.parse(store.getTask(id)!.state)).toEqual({ ok: 1 });
+  }
+  expect(store.getTask(throwing)!.last_error).toBe("task.state couldn't be saved: Error: no JSON for you");
+  expect(manager.list().find((t) => t.id === big)!.failures).toBe(1);
+
+  expect(manager.cancel(fn)).toBe(true);
+  expect(store.getTask(fn)!.status).toBe("cancelled");
+  expect(manager.cancelOwnedBy("c1")).toBe(2); // the courtier is dismissed: both go, though neither can be saved
+  expect([store.getTask(throwing)!.status, store.getTask(big)!.status]).toEqual(["cancelled", "cancelled"]);
+
+  expect(manager.pauseAll()).toBe(2); // shutdown: both stop, and the one that can be saved is
+  expect(manager.list()).toEqual([]);
+  expect(JSON.parse(store.getTask(healthy)!.state)).toEqual({ ok: 2 });
+  expect(JSON.parse(store.getTask(empty)!.state)).toEqual({ ok: 1 });
+  expect(
+    store
+      .activeTasks()
+      .map((t) => t.id)
+      .sort(),
+  ).toEqual([empty, healthy].sort());
+});
+
 test("task.on takes only an event's name, so nothing it's given that holds code is kept or listed", async () => {
   const ctx = { error: "" };
   const { manager, start } = setup(ctx);
