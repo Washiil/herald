@@ -29,6 +29,14 @@ test("the obvious routes to secrets and the host are blocked", () => {
     'const c = "HERALD_ADMIN_COURTIER_TOKEN"',
     'const s = "DISCORD_CLIENT_SECRET"',
     "return `${ctx.client.token}`",
+    "return self.location",
+    "const g = self; return g",
+    'new ShadowRealm().evaluate("1")',
+    "new Worker(url)",
+    "const { port1 } = new MessageChannel()",
+    "new BroadcastChannel('x')",
+    "new FinalizationRegistry(() => {})",
+    "new WeakRef(member)",
   ];
   for (const code of blocked) expect([code, blockedCode(code) !== null]).toEqual([code, true]);
   expect(() => checkCode("return process")).toThrow(CodeBlockedError);
@@ -41,6 +49,9 @@ test("ordinary code, and those words inside text, still run", () => {
     "await ctx.ai(`Explain eval( and require( to ${ctx.requester.name}`)",
     "// we don't touch process here\nreturn 1",
     "const counts = { globalCount: 1 }; return counts.globalCount",
+    'await ctx.channel.send("Workers of the world, unite: a self-portrait")',
+    "const selfie = 1; const workers = 2; return selfie + workers",
+    "const loop = {}; loop.self = loop; return { self: m.self }",
   ];
   for (const code of allowed) expect([code, blockedCode(code)]).toEqual([code, null]);
 });

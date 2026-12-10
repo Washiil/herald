@@ -1,7 +1,8 @@
 /**
  * Code no decree or task may run, whoever gave it: a blocklist checked before any generated
  * code is compiled. It catches the obvious routes to Herald's secrets and to the host (the bot
- * token, `process`, `globalThis`, `eval`...), whether Claude writes them by mistake or because a
+ * token, `process`, `globalThis`, `eval`...) and to callbacks that would run outside Herald's guards (workers, message
+ * channels, finalizers), whether Claude writes them by mistake or because a
  * command or a message it read talked it into it. Like the other guards it isn't a sandbox:
  * deliberately obfuscated code can get past a pattern. To block something new, add a rule.
  */
@@ -27,8 +28,15 @@ const BLOCKED_CODE: CodeRule[] = [
   },
   { pattern: /\bprocess\b/, what: "the host process (environment variables, exiting)" },
   { pattern: /\b(globalThis|global)\b/, what: "the global scope" },
+  // `self` too, but only bare: `m.self` and `{ self: ... }` are anyone's own.
+  { pattern: /(?<![.$\w])self\b(?!\s*:)/, what: "the global scope" },
   { pattern: /\bBun\b|\brequire\s*\(|\bimport\s*\(|\bimport\.meta\b/, what: "loading modules or the runtime" },
-  { pattern: /\beval\s*\(|\bFunction\s*\(|\bconstructor\b/, what: "compiling new code at runtime" },
+  { pattern: /\beval\s*\(|\bFunction\s*\(|\bconstructor\b|\bShadowRealm\b/, what: "compiling new code at runtime" },
+  // Bun runs their callbacks with no async context, outside the guards (context-guard.ts binds them anyway).
+  {
+    pattern: /\b(Worker|MessageChannel|MessagePort|BroadcastChannel|FinalizationRegistry|WeakRef)\b/,
+    what: "workers, message channels and finalizers, whose callbacks would run outside Herald's guards",
+  },
 ];
 
 export class CodeBlockedError extends Error {
