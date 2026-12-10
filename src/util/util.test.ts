@@ -3,7 +3,7 @@ import { describeError, errorMessage, formatError } from "./errors.ts";
 import { EventBus } from "./events.ts";
 import { RingBuffer } from "./ring-buffer.ts";
 import { channelIdFrom, userIdFrom } from "./snowflake.ts";
-import { chunk, clip, listOr, show, truncate } from "./text.ts";
+import { chunk, clip, inertText, listOr, show, truncate } from "./text.ts";
 import { startOfDay } from "./time.ts";
 
 test("chunk splits text and always returns at least one piece", () => {
@@ -87,6 +87,54 @@ test("a ring buffer keeps only the newest items, oldest first", () => {
 
 test("startOfDay is local midnight", () => {
   expect(startOfDay(new Date(2026, 0, 2, 15, 30))).toBe(+new Date(2026, 0, 2));
+});
+
+test("inertText describes a value without running any of it: no getter, toString, inspect hook or proxy trap", () => {
+  const ran: string[] = [];
+  const note = (what: string) => () => {
+    ran.push(what);
+    return "ran";
+  };
+  const hostile = {
+    [Symbol.for("nodejs.util.inspect.custom")]: note("inspect"),
+    toString: note("toString"),
+    [Symbol.toPrimitive]: note("toPrimitive"),
+    get [Symbol.toStringTag]() {
+      return note("tag getter")();
+    },
+  };
+  const trap = (name: string) => () => {
+    ran.push(`trap ${name}`);
+    return undefined;
+  };
+  const proxy = new Proxy({}, { get: trap("get"), getPrototypeOf: trap("proto") as never, getOwnPropertyDescriptor: trap("gopd") });
+  class Sly extends Error {
+    get message() {
+      return note("message getter")();
+    }
+  }
+  const real = new RangeError("too far");
+  const hidden = new Sly();
+  Object.setPrototypeOf(hidden, proxy); // a proxy up the chain isn't asked either: it's just an object, then
+  expect(inertText(hostile)).toBe("[object Object]");
+  expect(inertText(proxy)).toBe("[a Proxy]");
+  expect(inertText(new Sly())).toStartWith("Error: \n"); // its message is a getter, so it's left out
+  expect(inertText(hidden)).toBe("[object Object]");
+  expect(inertText(Object.assign(Object.create({ [Symbol.toStringTag]: "Bell" }), {}))).toBe("[object Bell]");
+  expect(inertText(real)).toStartWith("RangeError: too far\n");
+  expect([inertText("s"), inertText(4), inertText(null), inertText(undefined), inertText(Symbol("x")), inertText(5n)]).toEqual([
+    "s",
+    "4",
+    "null",
+    "undefined",
+    "Symbol(x)",
+    "5",
+  ]);
+  expect([inertText([1, 2]), inertText(() => 1)]).toEqual(["[an array of 2]", "[a function]"]);
+  expect(ran).toEqual([]);
+  // However big it is, it's logged cut short.
+  expect(inertText("x".repeat(5_000_000)).length).toBeLessThan(2100);
+  expect(inertText(new Error("y".repeat(5_000_000))).length).toBeLessThan(2100);
 });
 
 test("show and describeError say so when the value throws as it's described", () => {

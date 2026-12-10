@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { bus } from "./events.ts";
-import { show } from "./text.ts";
+import { inertText, show } from "./text.ts";
 
 export const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -43,6 +43,14 @@ function logText(message: string, details: unknown[]): string {
 
 /** Herald's general log. */
 export const log = logger();
+
+/**
+ * Logs something thrown or rejected that nothing caught (`what` says which). Generated code may have made it, and whose
+ * code is unknown by then, so it's described without running any of it (inertText), and only that text is logged.
+ */
+export function logUncaught(what: string, reason: unknown): void {
+  log.error(`${what}: ${inertText(reason)}`);
+}
 
 /**
  * The decree or task the running code works for, as a log scope ("cmd 12", "task tabcd"). It follows

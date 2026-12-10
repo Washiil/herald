@@ -14,7 +14,7 @@ import { openDb, Store } from "./db/index.ts";
 import { createClient, explainDisallowedIntents } from "./discord/client.ts";
 import { installModerationLog } from "./discord/moderation-log.ts";
 import { errorMessage } from "./util/errors.ts";
-import { log, setLogLevel } from "./util/log.ts";
+import { log, logUncaught, setLogLevel } from "./util/log.ts";
 
 function configOrExit() {
   try {
@@ -74,9 +74,10 @@ client.on(Events.MessageCreate, (message) => recordOutboundDm(herald, message));
 client.once(Events.ClientReady, (c) => onReady(herald, c, { safeMode: config.safeMode }));
 
 // Generated code can leave stray promises or throw from callbacks; log it instead of dying.
-process.on("unhandledRejection", (reason) => log.error("Unhandled rejection", reason));
-process.on("uncaughtException", (err) => log.error("Uncaught exception", err));
-client.on(Events.Error, (err) => log.error("Discord client error", err));
+process.on("unhandledRejection", (reason) => logUncaught("Unhandled rejection", reason));
+process.on("uncaughtException", (err) => logUncaught("Uncaught exception", err));
+// Code can emit "error" on the client itself, so its argument is described as one nothing caught is.
+client.on(Events.Error, (err) => logUncaught("Discord client error", err));
 explainDisallowedIntents(client);
 // Run first at shutdown, before tasks pause and the database closes.
 const stoppers: Stopper[] = [keepInboxPruned(store, config.admin.inboxRetentionDays)];

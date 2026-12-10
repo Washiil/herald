@@ -1,4 +1,4 @@
-import { inspect } from "node:util";
+import { inspect, types } from "node:util";
 
 /** Discord caps messages at 2000 characters; chunks stay safely under that. */
 export const DISCORD_CHUNK_SIZE = 1900;
@@ -6,7 +6,7 @@ export const DISCORD_CHUNK_SIZE = 1900;
 /**
  * Renders any value as readable text: strings as-is, everything else via util.inspect. Inspecting runs the value's own
  * hooks (an inspect.custom method, a proxy's traps), so call it only where the code that made the value may run: as its
- * owner. If inspecting throws, it says so instead.
+ * owner. Elsewhere use inertText. If inspecting throws, it says so instead.
  */
 export function show(value: unknown): string {
   if (typeof value === "string") return value;
@@ -15,6 +15,51 @@ export function show(value: unknown): string {
   } catch {
     return "(a value that threw while being shown)";
   }
+}
+
+/** The value of `key` along `o`'s prototype chain if it's a plain data property; an accessor or a proxy on the way gives undefined. */
+function dataProperty(o: object, key: PropertyKey): unknown {
+  for (let at: object | null = o; at && !types.isProxy(at); at = Object.getPrototypeOf(at)) {
+    const found = Object.getOwnPropertyDescriptor(at, key);
+    if (found) return "value" in found ? found.value : undefined;
+  }
+  return undefined;
+}
+
+/** Whether `o` has Error.prototype in its prototype chain, found without a proxy's trap. */
+function isErrorLike(o: object): boolean {
+  for (let at: object | null = o; at && !types.isProxy(at); at = Object.getPrototypeOf(at)) if (at === Error.prototype) return true;
+  return false;
+}
+
+/** The most of a value inertText gives, so something huge nothing caught doesn't flood the log. */
+const INERT_MAX = 2000;
+
+/**
+ * Describes a value without running any of its code (no getter, toString, toJSON, inspect hook or proxy trap): for values
+ * whose maker is unknown, so nothing of theirs may run (a promise rejected with no handler, an exception nothing caught).
+ * Primitives read as String gives them; an error as its name, message and stack, if they're plain data properties; any
+ * other object by its kind. Cut to INERT_MAX characters.
+ */
+export function inertText(value: unknown): string {
+  return truncate(inertly(value), INERT_MAX);
+}
+
+function inertly(value: unknown): string {
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) return String(value);
+  if (types.isProxy(value)) return "[a Proxy]";
+  if (typeof value === "function") return "[a function]";
+  if (Array.isArray(value)) return `[an array of ${value.length}]`;
+  const text = (key: PropertyKey) => {
+    const found = dataProperty(value, key);
+    return typeof found === "string" ? found : undefined;
+  };
+  if (isErrorLike(value)) {
+    const head = `${text("name") ?? "Error"}: ${text("message") ?? ""}`;
+    const stack = text("stack");
+    return stack ? `${head}\n${stack.split("\n").slice(1, 6).join("\n")}` : head;
+  }
+  return `[object ${text(Symbol.toStringTag) ?? "Object"}]`;
 }
 
 /** Cuts `text` to `max` characters, noting how much was dropped. */
