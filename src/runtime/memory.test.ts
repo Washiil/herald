@@ -16,7 +16,7 @@ const save = (store: Store, about: string, text: string, by = about) => saveNote
 
 test("a note is plain text on one line, trimmed, 1 to 200 characters", () => {
   expect(noteText("  Likes to be called Cap.  ")).toEqual({ ok: true, text: "Likes to be called Cap." });
-  expect(noteText("Lives in\r\n\n  Lisbon,\tloves\u0000tea and\u001bcake")).toEqual({
+  expect(noteText("Lives in\r\n\n  Lisbon,\tloves\u0000tea\u2028and\u001bcake")).toEqual({
     ok: true,
     text: "Lives in Lisbon, loves tea and cake",
   });
@@ -24,7 +24,21 @@ test("a note is plain text on one line, trimmed, 1 to 200 characters", () => {
   // Made plain first: what's measured is what's kept.
   expect(noteText(` ${"x".repeat(NOTE_MAX_LENGTH)}\n\n`)).toEqual({ ok: true, text: "x".repeat(200) });
   expect(noteText("x".repeat(NOTE_MAX_LENGTH + 1))).toEqual({ ok: false, why: "a note is at most 200 characters, and this one is 201" });
-  for (const empty of ["", "   ", "\n\t\u0000"]) expect(noteText(empty)).toEqual({ ok: false, why: "a note can't be empty" });
+  for (const empty of ["", "   ", "\n\t\u0000", "\u202E\u202C"])
+    expect(noteText(empty)).toEqual({ ok: false, why: "a note can't be empty" });
+});
+
+test("a note reads as it's stored and shows something: bidi controls dropped, invisible-only refused, joiners kept", () => {
+  expect(noteText("\u202Elive\u202C and \u2066let\u2069 \u202Blive\u202A\u202D")).toEqual({ ok: true, text: "live and let live" });
+  for (const invisible of ["\u200B", "\u2060\u00AD", "\u200B \u200D \uFEFF", "\u3164", "\uFE0F", "\u202E\u200B\u202C"]) {
+    expect(noteText(invisible)).toEqual({ ok: false, why: "a note must show something: this one is only invisible characters" });
+  }
+  // Emoji need their zero-width joiners, and an invisible character beside visible ones is kept as it is.
+  expect(noteText("Family: \u{1F468}\u200D\u{1F469}\u200D\u{1F467}")).toEqual({
+    ok: true,
+    text: "Family: \u{1F468}\u200D\u{1F469}\u200D\u{1F467}",
+  });
+  expect(noteText("zero\u200Bwidth")).toEqual({ ok: true, text: "zero\u200Bwidth" });
 });
 
 test("the monarch may save a note about anyone; a courtier only about themselves, never anyone else, the monarch above all", () => {

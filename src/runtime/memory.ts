@@ -30,11 +30,22 @@ export function notesView(store: Store, userId: string): readonly Readonly<NoteV
 
 /** Each run of whitespace or control characters (a line break among them), which a note turns into one space. */
 const NOT_PLAIN = /[\s\p{Cc}]+/gu;
+/** Bidirectional embeddings, overrides and isolates, which could make a note read otherwise than it's stored: dropped. */
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/gu;
+/**
+ * A character that shows: not whitespace, a control, nor one Unicode says to draw as nothing (zero-width spaces and joiners,
+ * soft hyphens, word joiners, fillers, variation selectors).
+ */
+const VISIBLE = /[^\s\p{Cc}\p{Default_Ignorable_Code_Point}]/u;
 
-/** `text` as a note: plain (each run of whitespace or control characters one space) and trimmed, or why it can't be one. */
+/**
+ * `text` as a note: plain (bidi controls dropped, each run of whitespace or control characters one space) and trimmed, or
+ * why it can't be one. Zero-width joiners stay, as emoji need them, but a note must show at least one character.
+ */
 export function noteText(text: string): { ok: true; text: string } | { ok: false; why: string } {
-  const plain = text.replace(NOT_PLAIN, " ").trim();
+  const plain = text.replace(BIDI_CONTROLS, "").replace(NOT_PLAIN, " ").trim();
   if (!plain) return { ok: false, why: "a note can't be empty" };
+  if (!VISIBLE.test(plain)) return { ok: false, why: "a note must show something: this one is only invisible characters" };
   if (plain.length > NOTE_MAX_LENGTH) {
     return { ok: false, why: `a note is at most ${NOTE_MAX_LENGTH} characters, and this one is ${plain.length}` };
   }
