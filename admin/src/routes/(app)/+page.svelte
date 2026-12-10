@@ -75,7 +75,8 @@
 		{/if}
 	{/snippet}
 	{#snippet actions()}
-		<Button variant="outline" href={latest ? `/studio/${latest.id}` : "/studio"} title={latest ? `Pick up "${latest.title || "Untitled task"}"` : "Build a task with Claude"}>Open Studio</Button>
+		<!-- Without a session to pick up, it would only be New task again. -->
+		{#if latest}<Button variant="outline" href={`/studio/${latest.id}`} title={`Pick up "${latest.title || "Untitled task"}"`}>Open Studio</Button>{/if}
 		<Button href="/studio" title="Write a task with Claude in the Studio"><Plus /> New task</Button>
 	{/snippet}
 </PageHeader>
