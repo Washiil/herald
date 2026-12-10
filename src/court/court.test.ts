@@ -337,6 +337,12 @@ test("courtierDb proxies the database with checks", () => {
   expect(() => db.query("SELECT * FROM herald_statuses").all()).toThrow(CourtierForbiddenError);
   db.exec("CREATE TABLE IF NOT EXISTS x_statuses (statuses TEXT)");
   expect(db.query("SELECT statuses FROM x_statuses").all()).toEqual([]);
+  // Likewise the notes Herald keeps on people, and the word "notes".
+  expect(() => db.query("SELECT * FROM herald_notes").all()).toThrow(CourtierForbiddenError);
+  expect(() => db.run("DELETE FROM herald_notes")).toThrow(CourtierForbiddenError);
+  db.exec("CREATE TABLE IF NOT EXISTS x_notes (notes TEXT)");
+  db.query("INSERT INTO x_notes (notes) VALUES (?)").run("mine");
+  expect(db.query("SELECT notes FROM x_notes").all()).toEqual([{ notes: "mine" }]);
 });
 
 test("a courtier's database can't be changed, nor its prototype reached, and its SQL is checked as it runs", () => {

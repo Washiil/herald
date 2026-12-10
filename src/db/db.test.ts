@@ -419,3 +419,54 @@ test("a task's latest Studio session is the one touched last", () => {
   expect(store.latestStudioSession("t1")!.id).toBe(first.id);
   expect(store.latestStudioSession("t2")).toBeNull();
 });
+
+/** The version just before notes came. */
+const BEFORE_NOTES = 24;
+
+test("a database from before notes gains their table, empty, and its index; a fresh one has it too", () => {
+  const latest = versionOf(openDb(":memory:"));
+  const db = new Database(":memory:");
+  migrate(db, NO_SEEDS, BEFORE_NOTES);
+  expect([tablesOf(db).includes("herald_statuses"), columnsOf(db, "commands").includes("task_id")]).toEqual([true, true]);
+  expect(tablesOf(db)).not.toContain("herald_notes");
+  db.run("INSERT INTO kv (key, value) VALUES ('kept', '1')");
+  migrate(db);
+  expect(versionOf(db)).toBe(latest);
+  expect(columnsOf(db, "herald_notes")).toEqual(["id", "user_id", "text", "at", "by_user", "command_id"]);
+  expect(indexesOf(db, "herald_notes")).toEqual(["herald_notes_user"]);
+  expect(db.query("SELECT COUNT(*) AS n FROM herald_notes").get()).toEqual({ n: 0 });
+  expect(new Store(db).kvGet("kept")).toBe(1);
+  expect(CORE_TABLES).toContain("herald_notes");
+  expect(tablesOf(openDb(":memory:"))).toContain("herald_notes");
+});
+
+test("a person's notes: the most recently saved first, only the latest kept, an edit counting as saved anew", () => {
+  const store = new Store(openDb(":memory:"));
+  const add = (userId: string, text: string, at: number) => store.addNote({ userId, text, at, byUser: userId, commandId: 7 }, 3);
+  expect(add("u1", "a", 100)).toEqual({
+    note: { id: 1, user_id: "u1", text: "a", at: 100, by_user: "u1", command_id: 7 },
+    dropped: 0,
+  });
+  add("u1", "b", 200);
+  add("u2", "theirs", 250);
+  add("u1", "c", 300);
+  add("u1", "c again, in the same moment", 300); // a tie goes to the later id
+  expect(store.notesOf("u1").map((n) => n.text)).toEqual(["c again, in the same moment", "c", "b"]); // "a" dropped, 3 kept
+  expect(add("u1", "d", 400).dropped).toBe(1);
+  expect(store.notesOf("u1").map((n) => n.text)).toEqual(["d", "c again, in the same moment", "c"]);
+  expect(store.notesOf("u2").map((n) => n.text)).toEqual(["theirs"]); // another's are their own
+
+  // An edit keeps the id but counts as saved then, by whoever edited it, in no decree: so it's the most recent.
+  const c = store.notesOf("u1").find((n) => n.text === "c")!;
+  expect(store.rewriteNote(c.id, { text: "c, edited", at: 500, byUser: "m" })).toEqual({
+    id: c.id,
+    user_id: "u1",
+    text: "c, edited",
+    at: 500,
+    by_user: "m",
+    command_id: null,
+  });
+  expect(store.notesOf("u1").map((n) => n.text)).toEqual(["c, edited", "d", "c again, in the same moment"]);
+  expect(store.rewriteNote(999, { text: "x", at: 1, byUser: "m" })).toBeNull();
+  expect([store.deleteNote(c.id), store.deleteNote(c.id), store.getNote(c.id)]).toEqual([true, false, null]);
+});

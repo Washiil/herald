@@ -22,6 +22,8 @@ export const CORE_TABLES = [
   "studio_messages",
   // Named so, not "statuses", as the courtier SQL guard matches these as whole words: a courtier's query may say statuses.
   "herald_statuses",
+  // Likewise: a courtier's own table may have notes.
+  "herald_notes",
 ] as const;
 
 export interface TaskRow {
@@ -64,6 +66,24 @@ export interface StatusRow {
   by_user: string;
   /** The task whose code set it last, if a task's did. */
   by_task: string | null;
+}
+
+/**
+ * A note Herald keeps on a person (runtime/memory.ts): something they said about themselves, or the monarch said about
+ * them, saved during a decree or in the panel. Per person, across servers.
+ */
+export interface NoteRow {
+  id: number;
+  /** Who it's about. */
+  user_id: string;
+  /** Plain text on one line, 1 to 200 characters. */
+  text: string;
+  /** When it was saved (or last edited in the panel). */
+  at: number;
+  /** Who said it: whoever gave the decree that saved it, or the monarch who saved or edited it in the panel. */
+  by_user: string;
+  /** The decree that saved it; null if it was saved or last edited in the panel. */
+  command_id: number | null;
 }
 
 export interface CommandRow {

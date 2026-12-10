@@ -11,6 +11,7 @@ import type {
   InboundInput,
   InboundQuery,
   InboundRow,
+  NoteRow,
   OutboundDmInput,
   OutboundDmRow,
   StatusRow,
@@ -302,6 +303,56 @@ export class Store {
   /** When the next status ends by itself, or null if none will. */
   nextStatusExpiry(): number | null {
     return this.one<{ at: number | null }>("SELECT MIN(expires_at) AS at FROM herald_statuses")?.at ?? null;
+  }
+
+  // --- notes (what Herald remembers about people, runtime/memory.ts): per person, the most recently saved first ---
+  /** Saves a note, then keeps only the `keep` most recent about its person: the note, and how many older ones went. */
+  addNote(
+    n: { userId: string; text: string; at: number; byUser: string; commandId: number | null },
+    keep: number,
+  ): { note: NoteRow; dropped: number } {
+    return this.db.transaction(() => {
+      const note = this.one<NoteRow>(
+        "INSERT INTO herald_notes (user_id, text, at, by_user, command_id) VALUES (?, ?, ?, ?, ?) RETURNING *",
+        n.userId,
+        n.text,
+        n.at,
+        n.byUser,
+        n.commandId,
+      )!;
+      const dropped = this.run(
+        `DELETE FROM herald_notes WHERE user_id = ? AND id NOT IN
+         (SELECT id FROM herald_notes WHERE user_id = ? ORDER BY at DESC, id DESC LIMIT ?)`,
+        n.userId,
+        n.userId,
+        keep,
+      ).changes;
+      return { note, dropped };
+    })();
+  }
+  /** A person's notes, the most recently saved first. */
+  notesOf(userId: string): NoteRow[] {
+    return this.all<NoteRow>("SELECT * FROM herald_notes WHERE user_id = ? ORDER BY at DESC, id DESC", userId);
+  }
+  getNote(id: number): NoteRow | null {
+    return this.one<NoteRow>("SELECT * FROM herald_notes WHERE id = ?", id);
+  }
+  /**
+   * Gives a note new words, said by `byUser` at `at` outside any decree (an edit in the panel): it keeps its id, and counts
+   * as saved then. The note as it is now, or null if there's no such note.
+   */
+  rewriteNote(id: number, n: { text: string; at: number; byUser: string }): NoteRow | null {
+    return this.one<NoteRow>(
+      "UPDATE herald_notes SET text = ?, at = ?, by_user = ?, command_id = NULL WHERE id = ? RETURNING *",
+      n.text,
+      n.at,
+      n.byUser,
+      id,
+    );
+  }
+  /** Drops a note; whether there was one. */
+  deleteNote(id: number): boolean {
+    return this.run("DELETE FROM herald_notes WHERE id = ?", id).changes > 0;
   }
 
   // --- commands ---

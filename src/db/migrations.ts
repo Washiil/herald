@@ -260,6 +260,18 @@ const MIGRATIONS: Migration[] = [
   CREATE INDEX commands_task ON commands (task_id, id) WHERE task_id IS NOT NULL;
   ALTER TABLE tasks ADD COLUMN written_by_task TEXT;
   `,
+  // Notes Herald keeps on people (what they said about themselves), a few each, per person across servers.
+  `
+  CREATE TABLE herald_notes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    at         INTEGER NOT NULL,
+    by_user    TEXT NOT NULL,
+    command_id INTEGER
+  );
+  CREATE INDEX herald_notes_user ON herald_notes (user_id, id);
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */
