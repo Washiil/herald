@@ -17,14 +17,11 @@ function codeReply(header: string, fileName: string, body: string): BuiltinReply
   return `${header}\n\`\`\`js\n${body}\n\`\`\``;
 }
 
-/** The code behind `ref`: a decree number, a task id or an order name; the latest decree that ran code if none. */
+/** The code behind `ref`: a decree number or a task id; the latest decree that ran code if none. */
 function codeFor(ref: string | undefined, { store, guildId }: BuiltinEnv): BuiltinReply | string {
   const task = ref && TASK_ID.test(ref) ? store.getTask(ref) : null;
   if (task) return codeReply(`Task \`${task.id}\` (${task.status}): ${task.description}`, `task-${task.id}.js`, task.code);
-  const order = ref && !/^\d+$/.test(ref) ? store.getOrder(ref) : null;
-  if (order) return codeReply(`Order \`${order.name}\`: ${order.description}`, `order-${order.name}.js`, order.code);
-  if (ref && !/^\d+$/.test(ref))
-    return `Nothing called "${ref}". Give a decree number (see \`history\`), a task id (see \`tasks\`) or an order name (see \`orders\`).`;
+  if (ref && !/^\d+$/.test(ref)) return `Nothing called "${ref}". Give a decree number (see \`history\`) or a task id (see \`tasks\`).`;
 
   const row = ref ? store.getCommand(Number(ref)) : store.recentCommands(50, guildId).find((r) => r.code !== "[]");
   if (!row) return "No such decree.";
@@ -36,7 +33,7 @@ function codeFor(ref: string | undefined, { store, guildId }: BuiltinEnv): Built
 export const decreeBuiltins: Builtin[] = [
   {
     words: ["code"],
-    usage: "code [decree # | task id | order]",
+    usage: "code [decree # | task id]",
     about: "show the code behind it (default: the last decree)",
     // One word only, so "code a game that..." still goes to Claude.
     pattern: /^code(?:\s+[`'"]?#?([\w-]+)[`'"]?)?$/i,

@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { Collection, REST } from "discord.js";
-import { installRestGuard } from "../court/index.ts";
+import { Collection } from "discord.js";
+import { type FakeReply, fakeClaude, toolUse } from "../ai/fake-claude.ts";
 import { openDb, Store } from "../db/index.ts";
 import { bus } from "../util/events.ts";
 import { DAY_MS } from "../util/time.ts";
@@ -24,12 +24,27 @@ function fakeClient(guilds: [string, object][] = []) {
   }) as any;
 }
 
-function setup() {
+/** A Herald in home server g1; its decrees are answered by Claude's `n`th reply from `script` (with none, they fail). */
+function setup(script?: (n: number) => FakeReply) {
   const store = new Store(openDb(":memory:"));
-  const guild = { id: "g1", members: { fetch: async () => Promise.reject(new Error("Unknown Member")) } };
+  const guild = {
+    id: "g1",
+    name: "Kingdom",
+    channels: { cache: new Collection() },
+    members: { fetch: async () => Promise.reject(new Error("Unknown Member")) },
+  };
   const client = fakeClient([["g1", guild]]);
-  return { store, client, guild, herald: new Herald({ client, store, monarchId: "m", agent: {} as any }) };
+  const agent = script ? { claude: fakeClaude((_body, n) => script(n)).claude, systemPrompt: "" } : ({} as any);
+  return { store, client, guild, herald: new Herald({ client, store, monarchId: "m", agent }) };
 }
+
+/** Claude runs `code` with run_code. */
+const ran = (code: string): FakeReply => ({ content: [toolUse("c1", "run_code", { description: "act", code })], stop_reason: "tool_use" });
+/** Claude reports how the decree ended. */
+const reported = (status: "done" | "failed" | "declined", note: string): FakeReply => ({
+  content: [toolUse("r1", "report", { status, note })],
+  stop_reason: "tool_use",
+});
 
 /** A fake message that records reactions, replies and channel sends. */
 function fakeMessage(content: string, opts: { author?: string; dm?: boolean; mentionsBot?: boolean } = {}) {
@@ -46,7 +61,13 @@ function fakeMessage(content: string, opts: { author?: string; dm?: boolean; men
     client: fakeClient(),
     channel: { isDMBased: () => !!opts.dm, isSendable: () => true, send: async (p: any) => void log.push(`send:${p.content}`) },
     inGuild: () => !opts.dm,
-    mentions: { users: new Collection(opts.mentionsBot === false ? [] : [[BOT, {}]]) },
+    attachments: new Collection(),
+    reference: null,
+    mentions: {
+      users: new Collection(opts.mentionsBot === false ? [] : [[BOT, {}]]),
+      roles: new Collection(),
+      channels: new Collection(),
+    },
     react: async (emoji: string) => {
       log.push(`react:${emoji}`);
       return { users: { remove: async () => void log.push(`unreact:${emoji}`) } };
@@ -110,48 +131,45 @@ test("messages from strangers, bots and webhooks (Herald's personas among them) 
   expect(store.inbound({ limit: 10 }).map((m) => m.user_id)).toEqual(["x"]); // only the stranger's mention is logged
 });
 
-test("a cast order is recorded, reacted to, and failures are reported privately", async () => {
-  const { store, herald } = setup();
-  store.saveOrder({ name: "wave", description: "wave back", code: `await ctx.message.reply({ content: "👋 " + ctx.args }); return 1;` });
-  store.saveOrder({ name: "oops", description: "always fails", code: `throw new Error("no " + ctx.args);` });
+test("a decree is recorded, reacted to, and a failure or decline reported privately", async () => {
+  const wave = `await ctx.message.reply({ content: "👋 hello" }); return 1;`;
+  const ok = setup((n) => (n === 0 ? ran(wave) : reported("done", "Waved.")));
+  const waved = fakeMessage("wave hello", { dm: true });
+  await onMessage(ok.herald, waved.message);
+  expect(waved.log).toEqual(["react:⏳", "reply:👋 hello", "unreact:⏳", "react:✅"]);
+  const [decree] = ok.store.recentCommands(1);
+  expect([decree!.status, decree!.text, decree!.outcome]).toEqual(["ok", "wave hello", "Waved."]);
+  expect(JSON.parse(decree!.code)).toEqual([{ tool: "run_code", description: "act", code: wave }]);
 
-  const ok = fakeMessage("wave hello", { dm: true });
-  await onMessage(herald, ok.message);
-  expect(ok.log).toEqual(["react:⏳", "reply:👋 hello", "unreact:⏳", "react:✅"]);
+  const bad = setup(() => reported("failed", "No dice."));
+  const roll = fakeMessage("roll dice", { dm: true });
+  await onMessage(bad.herald, roll.message);
+  expect(roll.log).toEqual(["react:⏳", "unreact:⏳", "react:❌", "reply:❌ No dice."]);
+  expect(bad.store.recentCommands(1)[0]).toMatchObject({ status: "error", text: "roll dice", outcome: "No dice." });
 
-  const bad = fakeMessage("oops dice", { dm: true });
-  await onMessage(herald, bad.message);
-  expect(bad.log).toEqual(["react:⏳", "unreact:⏳", "react:❌", 'reply:❌ Order "oops" failed: Error: no dice']);
-
-  const [failed, cast] = store.recentCommands(2);
-  expect([cast!.status, cast!.text, failed!.status, failed!.outcome]).toEqual([
-    "ok",
-    "wave hello",
-    "error",
-    'Order "oops" failed: Error: no dice',
-  ]);
-  expect(JSON.parse(cast!.code)).toEqual([{ tool: "order", description: "wave", code: store.getOrder("wave")!.code }]);
-  expect(store.getOrder("wave")!.uses).toBe(1);
+  const refused = setup(() => reported("declined", "only the monarch may kick"));
+  const kick = fakeMessage("kick Z", { dm: true });
+  await onMessage(refused.herald, kick.message);
+  expect(kick.log).toEqual(["react:⏳", "unreact:⏳", "react:🚫", "reply:🚫 only the monarch may kick"]);
+  expect(refused.store.recentCommands(1)[0]).toMatchObject({ status: "declined", text: "kick Z", outcome: "only the monarch may kick" });
 });
 
-test("a cast order announces when it starts and how it ended", async () => {
-  const { store, herald } = setup();
-  store.saveOrder({ name: "oops", description: "always fails", code: `throw new Error("no " + ctx.args);` });
+test("a decree announces when it starts and how it ended", async () => {
+  const { store, herald } = setup(() => reported("failed", "No dice."));
   const seen: unknown[] = [];
   const offs = [bus.on("command.start", (e) => void seen.push(e)), bus.on("command.end", (e) => void seen.push(e))];
-  await onMessage(herald, fakeMessage("oops dice", { dm: true }).message);
+  await onMessage(herald, fakeMessage("roll dice", { dm: true }).message);
   for (const off of offs) off();
   const id = store.recentCommands(1)[0]!.id;
   expect(seen).toEqual([
-    { id, channelId: "c1", text: "oops dice", userId: "m", messageId: undefined, guildId: "g1" },
-    { id, status: "error", outcome: 'Order "oops" failed: Error: no dice', ms: expect.any(Number) },
+    { id, channelId: "c1", text: "roll dice", userId: "m", messageId: undefined, guildId: "g1" },
+    { id, status: "error", outcome: "No dice.", ms: expect.any(Number) },
   ]);
 });
 
 test("every DM and mention is logged with what it was handled as, ignored ones included; other chatter isn't", async () => {
   const { store, herald } = setup();
   store.addCourtier("c2", "Colden");
-  store.saveOrder({ name: "wave", description: "wave back", code: "return 1;" });
   const announced: unknown[] = [];
   const off = bus.on("message", (e) => void announced.push(e));
   for (const [text, opts] of [
@@ -164,10 +182,10 @@ test("every DM and mention is logged with what it was handled as, ignored ones i
   }
   off();
 
-  const [cast] = store.recentCommands(1);
+  const [decree] = store.recentCommands(1);
   const logged = store.inbound({ limit: 10 }).map((m) => [m.user_id, m.text, m.is_dm, m.guild_id, m.handled_as, m.command_id]);
   expect(logged).toEqual([
-    ["c2", "wave", 1, null, "order", cast!.id],
+    ["c2", "wave", 1, null, "decree", decree!.id],
     ["m", `<@${BOT}> tasks`, 0, "g1", "builtin", null],
     ["x", "let me in", 1, null, "ignored", null],
   ]);
@@ -207,9 +225,8 @@ test("at boot, inbound messages older than the retention period are pruned", () 
   expect(store.inbound({ limit: 10 })).toHaveLength(1);
 });
 
-test("a message is logged and announced as soon as its order starts, before the order's work ends", async () => {
-  const { store, herald } = setup();
-  store.saveOrder({ name: "hold", description: "waits on a reply", code: `await ctx.message.reply({ content: "holding" });` });
+test("a message is logged and announced as soon as its decree starts, before the decree's work ends", async () => {
+  const { store, herald } = setup((n) => (n === 0 ? ran(`await ctx.message.reply({ content: "holding" });`) : reported("done", "Held.")));
   const feed: string[] = [];
   const offs = [
     bus.on("message", (e) => void feed.push(`message ${e.handledAs}`)),
@@ -227,13 +244,13 @@ test("a message is logged and announced as soon as its order starts, before the 
 
   const handled = onMessage(herald, message);
   await replied;
-  const [cast] = store.recentCommands(1);
-  expect(cast!.status).toBe("running");
-  expect(store.inbound({ limit: 10 })).toMatchObject([{ handled_as: "order", command_id: cast!.id }]);
+  const [decree] = store.recentCommands(1);
+  expect(decree!.status).toBe("running");
+  expect(store.inbound({ limit: 10 })).toMatchObject([{ handled_as: "decree", command_id: decree!.id }]);
   release();
   await handled;
   for (const off of offs) off();
-  expect(feed).toEqual(["message order", "command.start", "command.end"]);
+  expect(feed).toEqual(["message decree", "command.start", "command.end"]);
   expect(store.inbound({ limit: 10 })).toHaveLength(1);
 });
 
@@ -243,51 +260,6 @@ test("a decree is logged with its command, even when it fails", async () => {
   const [decree] = store.recentCommands(1);
   expect(decree!.status).toBe("error");
   expect(store.inbound({ limit: 1 })).toMatchObject([{ handled_as: "decree", command_id: decree!.id }]);
-});
-
-test("an order a courtier saved is held to courtier limits even when the monarch casts it, and declined past them", async () => {
-  const { store, herald } = setup();
-  const code = `ctx.kv.set("by", ctx.requester.id);`;
-  store.saveOrder({ name: "mine", description: "the monarch's", code });
-  store.saveOrder({ name: "theirs", description: "a courtier's", code, ownerId: "c1" });
-
-  const ok = fakeMessage("mine", { dm: true });
-  await onMessage(herald, ok.message);
-  expect(ok.log).toContain("react:✅");
-  expect(store.kvGet("by")).toBe("m");
-
-  const held = fakeMessage("theirs", { dm: true });
-  await onMessage(herald, held.message);
-  expect(held.log).toContain("react:🚫");
-  expect(held.log.at(-1)).toBe(
-    'reply:🚫 Order "theirs" declined: Courtiers may not do that (writing to the kv store). Only the monarch may.',
-  );
-  expect(store.recentCommands(1)[0]).toMatchObject({ user_id: "m", status: "declined" });
-});
-
-test("an order cast whose Discord route the guard refuses is declined too", async () => {
-  const { store, herald } = setup();
-  class IsolatedRest extends REST {}
-  const seen: string[] = [];
-  const makeRequest = async (url: string) => {
-    seen.push(url);
-    return new Response("[]", { headers: { "content-type": "application/json" } });
-  };
-  const rest = new IsolatedRest({ makeRequest: makeRequest as never }).setToken("x");
-  installRestGuard(rest);
-  herald.client.rest = rest;
-  store.saveOrder({
-    name: "sneak",
-    description: "reads around the guards",
-    code: `await ctx.client.rest.get("/guilds/1/../../channels/5/messages");`,
-  });
-
-  const cast = fakeMessage("sneak", { dm: true });
-  await onMessage(herald, cast.message);
-  expect(cast.log).toContain("react:🚫");
-  expect(cast.log.at(-1)).toStartWith('reply:🚫 Order "sneak" declined: Herald refuses the Discord route');
-  expect(store.recentCommands(1)[0]!.status).toBe("declined");
-  expect(seen).toEqual([]);
 });
 
 /** A message replying to `replyTo` (if given), whose referenced message is `referenced`. */

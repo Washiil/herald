@@ -38,19 +38,8 @@ function setup() {
 test("courtiers are offered the task tools but not the monarch's", () => {
   const { deps } = setup();
   const names = (r: Requester) => buildTools(deps(r)).map((t) => t.name);
-  expect(names(COLDEN)).toEqual([
-    "run_code",
-    "create_task",
-    "read_task",
-    "update_task",
-    "cancel_task",
-    "save_order",
-    "delete_order",
-    "report",
-  ]);
-  expect(names(MONARCH)).toEqual(
-    expect.arrayContaining(["read_task", "update_task", "manage_court", "save_order", "delete_order", "read_decree_code", "report"]),
-  );
+  expect(names(COLDEN)).toEqual(["run_code", "create_task", "read_task", "update_task", "cancel_task", "report"]);
+  expect(names(MONARCH)).toEqual(expect.arrayContaining(["read_task", "update_task", "manage_court", "read_decree_code", "report"]));
 });
 
 test("update_task swaps the code and says so; read_task shows the new code and kept state", async () => {
@@ -103,25 +92,4 @@ test("a courtier may read and update only their own tasks", async () => {
     `Task ${mine.id} updated`,
   );
   expect(store.getTask(mine.id)!.owner_id).toBe("c1");
-});
-
-test("a courtier may save orders and change or delete only their own; the monarch may change any and then owns it", async () => {
-  const { store, call } = setup();
-  const save = (r: Requester, name: string, code = "await ctx.message.reply('hi');") =>
-    call(r, "save_order", { name, description: "d", code });
-
-  expect(await save(COLDEN, "joke")).toBe('Order "joke" saved. Cast it with "@herald joke".');
-  expect(store.getOrder("joke")!.owner_id).toBe("c1");
-  expect(await save(COLDEN, "joke")).toStartWith('Order "joke" replaced.');
-  expect(await save(MONARCH, "rollcall")).toStartWith('Order "rollcall" saved.');
-  expect(await save(COLDEN, "rollcall")).toBe(
-    "Not saved: Order `rollcall` belongs to the monarch; a courtier may only change or delete their own orders.",
-  );
-  expect(await call(COLDEN, "delete_order", { name: "rollcall" })).toStartWith("Order `rollcall` belongs to the monarch");
-
-  expect(await save(MONARCH, "joke")).toStartWith('Order "joke" replaced.');
-  expect(store.getOrder("joke")!.owner_id).toBeNull();
-  expect(await call(COLDEN, "delete_order", { name: "joke" })).toStartWith("Order `joke` belongs to the monarch");
-  expect(await call(MONARCH, "delete_order", { name: "Joke" })).toBe("Order `joke` forgotten.");
-  expect(await call(MONARCH, "delete_order", { name: "joke" })).toBe("No order called `joke`.");
 });

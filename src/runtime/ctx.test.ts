@@ -26,7 +26,6 @@ function setup(requester: Requester) {
     requester,
     guild: null,
     channel: null,
-    args: "6 hours",
   });
   return { store, cancelled, ctx };
 }
@@ -34,7 +33,7 @@ function setup(requester: Requester) {
 test("the monarch's ctx has full kv, db and task access", async () => {
   const { store, cancelled, ctx: pending } = setup(MONARCH);
   const ctx = await pending;
-  expect([ctx.args, ctx.message, ctx.monarch, await ctx.findMember("zed")]).toEqual(["6 hours", null, null, []]);
+  expect([ctx.message, ctx.monarch, await ctx.findMember("zed")]).toEqual([null, null, []]);
   ctx.kv.set("k", 1);
   expect(store.kvGet("k")).toBe(1);
   expect(ctx.db.query("SELECT COUNT(*) AS n FROM kv").get()).toEqual({ n: 1 });

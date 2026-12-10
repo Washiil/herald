@@ -8,7 +8,7 @@ export const readDecreeCodeTool: ToolDef = {
   create: ({ store }) =>
     betaZodTool({
       name: "read_decree_code",
-      description: "Monarch only: read the code a previous decree ran (by its # number), e.g. to save it as an order.",
+      description: "Monarch only: read the code a previous decree ran (by its # number).",
       inputSchema: z.object({ id: z.number().int() }),
       run: async ({ id }) => {
         const row = store.getCommand(id);

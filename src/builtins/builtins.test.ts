@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
-import { invalidOrderName, SUMMARY_ORDER } from "../orders/index.ts";
 import { TaskManager } from "../runtime/tasks/index.ts";
 import { BUILTINS, type BuiltinEnv, handleBuiltin } from "./index.ts";
 
@@ -16,7 +15,7 @@ function member(id: string, username: string, displayName = username, bot = fals
 }
 
 function setup(requester: Requester = MONARCH, members: any[] = []) {
-  const store = new Store(openDb(":memory:", { orders: [SUMMARY_ORDER], blockedChannels: ["200000000000000001", "200000000000000002"] }));
+  const store = new Store(openDb(":memory:", { orders: [], blockedChannels: ["200000000000000001", "200000000000000002"] }));
   const client = new EventEmitter();
   const tasks = new TaskManager({ client, store, botId: () => "bot", taskCtx: async (_row, from) => from ?? {} });
   const env: BuiltinEnv = {
@@ -147,13 +146,14 @@ test("code shows the latest command that ran code; history lists commands", asyn
   expect(history).toContain("hello (by <@c1>)");
 });
 
-test("code shows a task's or an order's current code", async () => {
+test("code shows a task's current code, and the code an old order cast ran, kept on its decree's row", async () => {
   const { store, run } = setup();
   store.insertTask({ id: "tabcd", description: "heckle everyone", code: "task.on('messageCreate', heckle)", commandId: null });
-  store.saveOrder({ name: "joke", description: "Tell a joke", code: "await ctx.channel.send('knock knock')" });
   expect(await run("code tabcd")).toContain("task.on('messageCreate', heckle)");
-  expect(await run("code `joke`")).toContain("knock knock");
-  expect(await run("code JOKE")).toContain("Order `joke`");
+  expect(await run("code joke")).toBe('Nothing called "joke". Give a decree number (see `history`) or a task id (see `tasks`).');
+  const old = store.insertCommand({ channelId: "c", text: "joke", userId: "m" });
+  store.appendCommandCode(old, { tool: "order", description: "joke", code: "await ctx.channel.send('knock knock')" });
+  expect(await run(`code ${old}`)).toContain("// 1. order: joke\nawait ctx.channel.send('knock knock')");
 });
 
 test("cost reports totals, priciest decrees and tasks; history shows per-decree cost", async () => {
@@ -169,45 +169,6 @@ test("cost reports totals, priciest decrees and tasks; history shows per-decree 
   expect(report).toContain("#1 $0.30");
   expect(report).toContain("`tabcd` $0.10 over 1 calls");
   expect(await run("history")).toContain("· $0.30");
-});
-
-test("orders lists saved orders and who made them", async () => {
-  const { store, run } = setup();
-  expect(await run("orders")).toContain("`summary`");
-  store.saveOrder({ name: "rollcall", description: "Ping everyone online", code: "" });
-  store.saveOrder({ name: "joke", description: "Tell a joke", code: "", ownerId: "c1" });
-  store.markOrderUsed("rollcall");
-  store.markOrderUsed("rollcall");
-  store.markOrderUsed("joke");
-  const list = (await run("orders"))!;
-  expect(list).toContain("`rollcall` Ping everyone online · cast 2×, last <t:");
-  expect(list).toContain("`joke` Tell a joke · by <@c1> · cast 1×");
-  expect(list).toContain("`summary`");
-  expect(list).toContain("never cast");
-  expect(list.indexOf("rollcall")).toBeLessThan(list.indexOf("joke")); // most cast first
-  expect(list.indexOf("joke")).toBeLessThan(list.indexOf("`summary`"));
-});
-
-test("an order can be forgotten in several phrasings; a courtier only their own", async () => {
-  const { store, run } = setup();
-  const save = (name: string, ownerId: string | null = null) => store.saveOrder({ name, description: "d", code: "", ownerId });
-  save("joke", "c1");
-  save("rollcall");
-  save("dance", "z9");
-  expect(await run("forget order rollcall", COURTIER)).toBe(
-    "Order `rollcall` belongs to the monarch; a courtier may only change or delete their own orders.",
-  );
-  expect(await run("remove the dance order", COURTIER)).toBe(
-    "Order `dance` belongs to another courtier; a courtier may only change or delete their own orders.",
-  );
-  expect(await run("remove the joke order.", COURTIER)).toBe("Order `joke` forgotten.");
-  expect(await run("delete the order called rollcall")).toBe("Order `rollcall` forgotten.");
-  expect(await run("Forget `dance` order")).toBe("Order `dance` forgotten.");
-  expect(await run("delete order rollcall")).toBe("No order called `rollcall`.");
-  expect(store.orders().map((o) => o.name)).toEqual(["summary"]);
-  for (const decree of ["delete this order", "remove the order", "forget my old order", "remove the spam from #orders"]) {
-    expect(await run(decree)).toBeUndefined();
-  }
 });
 
 test("the monarch blocks and unblocks channels; everyone may list them; decrees starting with 'block' still reach Claude", async () => {
@@ -232,14 +193,10 @@ test("the monarch blocks and unblocks channels; everyone may list them; decrees 
   }
 });
 
-test("the registry drives the help text and the names orders may not take", async () => {
+test("the registry drives the help text", async () => {
   const { run } = setup();
   const help = await run("help");
-  for (const b of BUILTINS) {
-    expect(b.words.length).toBeGreaterThan(0);
-    expect(help).toContain(`\`${b.usage}\` — ${b.about}${b.monarchOnly ? " 👑" : ""}`);
-    for (const word of b.words) expect(invalidOrderName(word)).toContain("built-in");
-  }
+  for (const b of BUILTINS) expect(help).toContain(`\`${b.usage}\` — ${b.about}${b.monarchOnly ? " 👑" : ""}`);
 });
 
 test("tasks, stop all and history cover only the server the command acts on", async () => {

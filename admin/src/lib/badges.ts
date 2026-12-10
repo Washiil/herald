@@ -35,7 +35,6 @@ export const BADGES = {
 	handled: {
 		ignored: { tone: "muted", label: "Ignored" },
 		builtin: { tone: "outline", label: "Built-in" },
-		order: { tone: "neutral", label: "Order" },
 		decree: { tone: "neutral", label: "Decree" },
 	} satisfies Record<HandledAs, Look>,
 	role: {

@@ -126,8 +126,8 @@ export class Herald {
 
   // --- ctx for generated code ---
   /** The ctx for code run on behalf of `message`, in the server it acts on, with ctx.ai charged to `commandId`. */
-  ctxForMessage(message: Message, requester: Requester, commandId: number, args?: string): Promise<HeraldCtx> {
-    return this.buildCtx({ requester, guild: this.guildFor(message), channel: message.channel, message, args, attribution: { commandId } });
+  ctxForMessage(message: Message, requester: Requester, commandId: number): Promise<HeraldCtx> {
+    return this.buildCtx({ requester, guild: this.guildFor(message), channel: message.channel, message, attribution: { commandId } });
   }
 
   buildCtx(input: CtxRequest): Promise<HeraldCtx> {

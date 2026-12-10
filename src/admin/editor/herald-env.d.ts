@@ -66,8 +66,6 @@ declare namespace Herald {
     monarch: Discord | null;
     /** Who gave the command. */
     requester: Requester;
-    /** When an order is cast: the text after its name ("summary 6 hours" → "6 hours"); otherwise "". */
-    args: string;
     /** The discord.js module, e.g. discord.PermissionFlagsBits, discord.EmbedBuilder. */
     discord: Discord;
     /** Fuzzy lookup by id, mention, username, display name or nickname; up to 5 GuildMembers, best first. */

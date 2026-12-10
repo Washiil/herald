@@ -13,7 +13,6 @@ import { installChannelBlockGuard, installListenerGuard, installRestGuard } from
 import { openDb, Store } from "./db/index.ts";
 import { createClient, explainDisallowedIntents } from "./discord/client.ts";
 import { installModerationLog } from "./discord/moderation-log.ts";
-import { SUMMARY_ORDER } from "./orders/index.ts";
 import { errorMessage } from "./util/errors.ts";
 import { log, setLogLevel } from "./util/log.ts";
 
@@ -39,7 +38,7 @@ log.info(
 );
 
 const client = createClient();
-const store = new Store(openDb(config.dbPath, { orders: [SUMMARY_ORDER], blockedChannels: config.blockedByDefault }));
+const store = new Store(openDb(config.dbPath, { orders: [], blockedChannels: config.blockedByDefault }));
 const claude = new Claude(config.model, config.effort);
 // The monarch may have switched the model from the admin panel; that choice outlives restarts.
 claude.choose(store.modelChoice());

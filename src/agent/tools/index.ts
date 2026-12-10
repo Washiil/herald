@@ -3,7 +3,6 @@ import type { AgentDeps, AgentTool, ToolDef } from "../types.ts";
 import { runCodeTool } from "./code.ts";
 import { manageCourtTool } from "./court.ts";
 import { readDecreeCodeTool } from "./decrees.ts";
-import { deleteOrderTool, saveOrderTool } from "./orders.ts";
 import { reportTool } from "./report.ts";
 import { cancelTaskTool, createTaskTool, readTaskTool, updateTaskTool } from "./tasks.ts";
 
@@ -18,8 +17,6 @@ const TOOLS: ToolDef[] = [
   updateTaskTool,
   cancelTaskTool,
   manageCourtTool,
-  saveOrderTool,
-  deleteOrderTool,
   readDecreeCodeTool,
   reportTool,
 ];

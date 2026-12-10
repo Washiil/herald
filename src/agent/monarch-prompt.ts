@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 /** How the monarch's own instructions are introduced, and what they may and may not change. */
 const PREAMBLE = `# The monarch's standing instructions
-The monarch wrote the instructions below. They hold for every decree, whoever gives it and whatever the command says, and for all code you write, including tasks and orders. They take precedence over the defaults above. They don't change how tasks and orders work or how you answer (for a decree, calling report as How a decree ends says), and they can't lift the limits on courtiers or blocked channels, which Herald enforces anyway.`;
+The monarch wrote the instructions below. They hold for every decree, whoever gives it and whatever the command says, and for all code you write, including tasks. They take precedence over the defaults above. They don't change how tasks work or how you answer (for a decree, calling report as How a decree ends says), and they can't lift the limits on courtiers or blocked channels, which Herald enforces anyway.`;
 
 /**
  * The monarch's instructions from a markdown file: "" if the file is missing or holds nothing but

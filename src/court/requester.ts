@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 export type Role = "monarch" | "courtier";
 
-/** Who a decree, order or task is acting for. */
+/** Who a decree or task is acting for. */
 export interface Requester {
   id: string;
   role: Role;
@@ -30,7 +30,7 @@ export function isCourtier(requester: Requester | undefined): boolean {
   return requester?.role === "courtier";
 }
 
-/** Who owns what `requester` makes (a task, an order): the courtier's id, or null for the monarch's. */
+/** Who owns what `requester` makes (a task): the courtier's id, or null for the monarch's. */
 export function ownerIdOf(requester: Requester): string | null {
   return isCourtier(requester) ? requester.id : null;
 }
@@ -72,13 +72,4 @@ export function cancelTaskFor(tasks: TaskOwners & { cancel(id: string): boolean 
   if (refused) return refused;
   tasks.cancel(id);
   return null;
-}
-
-/**
- * Who a cast order runs as: its caster, but held to courtier limits if a courtier saved it (`ownerId`),
- * so a courtier can't write code the monarch then runs with full powers. ctx.requester still names the caster.
- */
-export function orderRunner(caster: Requester, ownerId: string | null): Requester {
-  if (ownerId === null || isCourtier(caster)) return caster;
-  return { ...caster, role: "courtier" };
 }

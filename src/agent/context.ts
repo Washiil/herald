@@ -79,16 +79,11 @@ export function ownerNote(ownerId: string | null): string {
   return ownerId ? ` (courtier ${ownerId}'s)` : "";
 }
 
-/** Herald's own state: tasks, orders, the court and what generated code has stored. */
+/** Herald's own state: tasks, the court and what generated code has stored. */
 function stateLines(store: Store, activeTasks: TaskSummary[]): string[] {
   const task = (t: TaskSummary) => `- ${t.id}: ${t.description}${ownerNote(t.ownerId)}`;
   return [
     activeTasks.length ? `Active tasks:\n${activeTasks.map(task).join("\n")}` : "Active tasks: none",
-    `Saved orders: ${listOr(
-      store.orders().map((o) => `${o.name} (${o.description})${ownerNote(o.owner_id)}`),
-      "none",
-      "; ",
-    )}`,
     `Court: ${listOr(
       store.courtiers().map((c) => `${c.name} = ${c.user_id}`),
       "empty",

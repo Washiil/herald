@@ -4,7 +4,7 @@ import type { Effort } from "../config/schema.ts";
 import type { EndStatus } from "../util/outcome.ts";
 
 export type TaskStatus = "active" | "done" | "cancelled" | "error";
-/** A decree or order cast still running, or how it ended. */
+/** A decree still running, or how it ended. */
 export type CommandStatus = "running" | EndStatus;
 
 /** Herald's own tables, which courtiers' code may never touch. */
@@ -90,8 +90,8 @@ export interface BlockedChannelRow {
   added_at: number;
 }
 
-/** What Herald made of a message addressed to it: nothing (not from the court), a built-in, an order cast or a decree. */
-export const HANDLED_AS = ["ignored", "builtin", "order", "decree"] as const;
+/** What Herald made of a message addressed to it: nothing (not from the court), a built-in or a decree. */
+export const HANDLED_AS = ["ignored", "builtin", "decree"] as const;
 export type HandledAs = (typeof HANDLED_AS)[number];
 
 /** A DM or @mention addressed to Herald, as logged. */
@@ -104,7 +104,7 @@ export interface InboundInput {
   isDm: boolean;
   text: string;
   handledAs: HandledAs;
-  /** The command row of the decree or order cast it gave. */
+  /** The command row of the decree it gave. */
   commandId: number | null;
 }
 

@@ -16,14 +16,14 @@ export interface HeraldEvents {
     channelId: string;
     isDm: boolean;
     text: string;
-    handledAs: "ignored" | "builtin" | "order" | "decree";
+    handledAs: "ignored" | "builtin" | "decree";
     commandId: number | null;
   };
   /** Herald sent someone a DM; `id` is its outbound log row. */
   dm: { id: number; at: number; userId: string; userName: string | null; channelId: string; text: string; files: number };
-  /** A decree or order cast began; `id` is its command row (`messageId` null for an order cast from the admin panel). */
-  "command.start": { id: number; channelId: string; text: string; userId: string; messageId: string | null; guildId: string | null };
-  /** A decree or order cast ended, with what it reported and how long it took. */
+  /** A decree began; `id` is its command row. */
+  "command.start": { id: number; channelId: string; text: string; userId: string; messageId: string; guildId: string | null };
+  /** A decree ended, with what it reported and how long it took. */
   "command.end": { id: number; status: EndStatus; outcome: string; ms: number };
   /** One Claude call was paid for: a decree turn, or ctx.ai. */
   usage: {
