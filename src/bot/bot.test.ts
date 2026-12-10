@@ -319,6 +319,7 @@ test("failure and decline reports name the decree from a server and only give th
   const declined = privateReport(13, server, "kick Z", "declined", "only the monarch may kick");
   expect(declined).toBe("🚫 #13 declined: https://discord/msg\n> kick Z\nonly the monarch may kick");
   expect(reportedCommandId(declined)).toBe(13);
+  expect(privateReport(14, server, "kick Z\nthen ban Y", "error", "no")).toBe(
   expect(privateReport(12, dm, "kick Z", "error", "Z outranks me")).toBe("❌ Z outranks me");
   expect(privateReport(13, dm, "kick Z", "declined", "only the monarch may kick")).toBe("🚫 only the monarch may kick");
   expect(reportedCommandId("❌ Z outranks me")).toBeNull();
