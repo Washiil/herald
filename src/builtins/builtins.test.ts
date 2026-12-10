@@ -44,6 +44,9 @@ test("natural-language decrees are not treated as built-ins", async () => {
 test("help has aliases and explains DMs and the court", async () => {
   const { run } = setup();
   for (const alias of ["help", "HELP", "commands", "?"]) expect(await run(alias)).toContain("**Commands**");
+  expect(await run("help")).toContain(
+    "`code <task id>` — show the code a task runs\n`code [decree #]` — show the code a decree ran (default: the last one) 👑",
+  );
   expect(await run("help")).toContain("In a DM: just type it");
   expect(await run("help")).toContain("Courtiers may give only mild decrees");
 });
@@ -99,9 +102,14 @@ test("courtiers may stop only their own tasks and not use monarch-only commands"
     `Task ${theirs.id} belongs to someone else; a courtier may only touch their own tasks.`,
   );
   expect(await run(`stop ${mine.id}`, COURTIER)).toContain("cancelled");
-  for (const cmd of ["stop all", "history", "cost", "code", "add z to the court", "remove z from the court"]) {
+  for (const cmd of ["stop all", "history", "cost", "code", "code 1", "code #1", "add z to the court", "remove z from the court"]) {
     expect(await run(cmd, COURTIER)).toBe("Only the monarch may do that.");
   }
+  // Any task's code, though, the monarch's and ended ones too; a decree's stays the monarch's.
+  expect(await run(`code ${theirs.id}`, COURTIER)).toContain(`Task \`${theirs.id}\` (active): theirs`);
+  tasks.cancel(theirs.id);
+  expect(await run(`code \`${theirs.id}\``, COURTIER)).toContain('task.on("x", () => {})');
+  expect(await run("code t0000", COURTIER)).toBe("No task with id t0000. See `tasks` for this server's.");
   expect(await run("court", COURTIER)).toBe("The court is empty.");
 });
 

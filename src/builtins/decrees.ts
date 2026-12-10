@@ -9,7 +9,8 @@ const INLINE_CODE_LIMIT = 1800;
 const HISTORY_LENGTH = 10;
 const STATUS_ICON: Record<CommandStatus, string> = { running: "⏳", ...END_ICON };
 
-const TASK_ID = /^t[a-z0-9]{4}$/;
+/** A task id as typed after `code` (in quotes or backticks, if they're there). */
+const TASK_REF = /^code\s+[`'"]?#?(t[a-z0-9]{4})[`'"]?$/i;
 
 /** A code listing under a header, inline or as a file when it's long. */
 function codeReply(header: string, fileName: string, body: string): BuiltinReply | string {
@@ -17,10 +18,15 @@ function codeReply(header: string, fileName: string, body: string): BuiltinReply
   return `${header}\n\`\`\`js\n${body}\n\`\`\``;
 }
 
-/** The code behind `ref`: a decree number or a task id; the latest decree that ran code if none. */
-function codeFor(ref: string | undefined, { store, guildId }: BuiltinEnv): BuiltinReply | string {
-  const task = ref && TASK_ID.test(ref) ? store.getTask(ref) : null;
-  if (task) return codeReply(`Task \`${task.id}\` (${task.status}): ${task.description}`, `task-${task.id}.js`, task.code);
+/** The code task `id` runs now (or ran, if it has ended). */
+function taskCode(id: string, { store }: BuiltinEnv): BuiltinReply | string {
+  const task = store.getTask(id);
+  if (!task) return `No task with id ${id}. See \`tasks\` for this server's.`;
+  return codeReply(`Task \`${task.id}\` (${task.status}): ${task.description}`, `task-${task.id}.js`, task.code);
+}
+
+/** The code decree `ref` ran; the latest decree that ran code if none. */
+function decreeCode(ref: string | undefined, { store, guildId }: BuiltinEnv): BuiltinReply | string {
   if (ref && !/^\d+$/.test(ref)) return `Nothing called "${ref}". Give a decree number (see \`history\`) or a task id (see \`tasks\`).`;
 
   const row = ref ? store.getCommand(Number(ref)) : store.recentCommands(50, guildId).find((r) => r.code !== "[]");
@@ -31,13 +37,21 @@ function codeFor(ref: string | undefined, { store, guildId }: BuiltinEnv): Built
 }
 
 export const decreeBuiltins: Builtin[] = [
+  // A task's code is anyone's to read (the panel shows it to the court too); a decree's is the monarch's. The task form
+  // comes first, so a task id never reaches the decree form.
   {
-    usage: "code [decree # | task id]",
-    about: "show the code behind it (default: the last decree)",
+    usage: "code <task id>",
+    about: "show the code a task runs",
+    pattern: TASK_REF,
+    run: (m, env) => taskCode(m[1]!.toLowerCase(), env),
+  },
+  {
+    usage: "code [decree #]",
+    about: "show the code a decree ran (default: the last one)",
     // One word only, so "code a game that..." still goes to Claude.
     pattern: /^code(?:\s+[`'"]?#?([\w-]+)[`'"]?)?$/i,
     monarchOnly: true,
-    run: (m, env) => codeFor(m[1]?.toLowerCase(), env),
+    run: (m, env) => decreeCode(m[1]?.toLowerCase(), env),
   },
   {
     usage: "history",
