@@ -2,13 +2,10 @@ import type { Client, Guild, Message } from "discord.js";
 import type { AgentSetup } from "../agent/index.ts";
 import { acting, channelLineage, fixedRequester, outsideActing, type Requester } from "../court/index.ts";
 import type { Store, TaskRow } from "../db/index.ts";
-import { type ChannelFinder, resolveChannel } from "../discord/channels.ts";
-import { type MemberFinder, memberFinder } from "../discord/members.ts";
 import { Personas } from "../discord/personas.ts";
 import { buildCtx, type CtxInput, forTask, type HeraldCtx } from "../runtime/ctx.ts";
 import { Statuses } from "../runtime/statuses.ts";
-import { TaskManager } from "../runtime/tasks/index.ts";
-import { PostOrigins } from "../runtime/tasks/posts.ts";
+import { PostOrigins, TaskManager } from "../runtime/tasks/index.ts";
 import { tellUser } from "./notify.ts";
 import { TaskDecrees } from "./task-decrees.ts";
 
@@ -64,11 +61,10 @@ export class Herald {
       taskCtx: async (row, from) =>
         forTask(from ?? (await this.restoreCtx(row)), row.id, { claude: agent.claude, store, decree: this.taskDecrees.issuerFor(row.id) }),
       runAs: (row, fn) => (row.owner_id ? acting.run(this.courtier(row.owner_id), fn) : fn()),
-      outside: outsideActing,
       onFailure: (row, error) => {
         const text = `Task ${row.id} ("${row.description}") was switched off after repeated failures: ${error}`;
         void this.tellUser(this.monarchId, text);
-        if (row.owner_id) void this.tellUser(row.owner_id, text);
+        if (row.owner_id && row.owner_id !== this.monarchId) void this.tellUser(row.owner_id, text);
       },
     });
     this.statuses = new Statuses({
@@ -131,16 +127,6 @@ export class Herald {
   /** The server a message acts on: its own, or the home guild for DMs. */
   guildFor(message: Message): Guild | null {
     return message.guild ?? this.homeGuild();
-  }
-
-  /** Member lookup in the server `message` acts on, resolved when it's first called. */
-  memberFinderFor(message: Message): MemberFinder {
-    return (query) => memberFinder(this.guildFor(message))(query);
-  }
-
-  /** Channel lookup in the server `message` acts on. */
-  channelFinderFor(message: Message): ChannelFinder {
-    return (query) => resolveChannel(this.guildFor(message), query);
   }
 
   // --- ctx for generated code ---

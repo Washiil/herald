@@ -1,6 +1,6 @@
 /** Persistent tasks: setup scripts that register listeners and timers, restored on every boot. */
-export { MAX_HOPS } from "./chain.ts";
-export { fromOtherGuild, guildsInEvent, involvesBot } from "./events.ts";
-export { isFailing, TaskManager } from "./manager.ts";
+export { decreed, MAX_HOPS, nextHop } from "./chain.ts";
+export { TaskManager } from "./manager.ts";
+export { installPostOrigins, PostOrigins } from "./posts.ts";
 export type { TaskPulse } from "./pulse.ts";
-export type { TaskApi, TaskChange, TaskHandle, TaskManagerDeps, TaskSummary, TaskUpdate } from "./types.ts";
+export type { TaskApi, TaskChange, TaskSummary } from "./types.ts";

@@ -89,10 +89,6 @@ function checkKeys(keys: unknown[]): asserts keys is string[] {
  */
 export class TaskRun {
   readonly handle: TaskHandle;
-  /** The state as last written to the database, as JSON. */
-  savedState: string;
-  failures = 0;
-  stopped = false;
   /** Where its code's console output goes, besides the setup's result. */
   readonly output: TaskConsole;
   /** What it listens to, on the Discord client or the task bus, and how to stop listening. */
@@ -108,6 +104,9 @@ export class TaskRun {
   private readonly sent = new Set<string>();
   /** The task.state keys other tasks may read (ctx.tasks.peek), as its code named them since it started. */
   private readonly exposed = new Set<string>();
+  private lastSaved: string;
+  private failedInARow = 0;
+  private cleared = false;
 
   constructor(
     readonly row: TaskRow,
@@ -115,7 +114,7 @@ export class TaskRun {
     private readonly bus: TaskBus,
     hooks: RunHooks,
   ) {
-    this.savedState = row.state;
+    this.lastSaved = row.state;
     this.output = new TaskConsole(row.id);
     const run = this;
     this.handle = {
@@ -195,10 +194,32 @@ export class TaskRun {
     this.listeners.push({ event: name, off });
   }
 
-  /** Notes how a run went, keeping the latest few. */
-  recordOutcome(ok: boolean): void {
+  /** The state as last written to the database, as JSON. */
+  get savedState(): string {
+    return this.lastSaved;
+  }
+
+  /** Notes that its state was written to the database as `json`. */
+  saved(json: string): void {
+    this.lastSaved = json;
+  }
+
+  /** How many of its runs in a row have failed. */
+  get failures(): number {
+    return this.failedInARow;
+  }
+
+  /** Whether it has stopped: finished, cancelled, paused or swapped for new code. */
+  get stopped(): boolean {
+    return this.cleared;
+  }
+
+  /** Notes how a run went (keeping the latest few outcomes) and returns how many in a row have now failed. */
+  ran(ok: boolean): number {
     this.recent.push(ok);
     if (this.recent.length > RECENT_RUNS) this.recent.shift();
+    this.failedInARow = ok ? 0 : this.failedInARow + 1;
+    return this.failedInARow;
   }
 
   /** Notes an event name it sent, keeping the latest few. */
@@ -241,7 +262,7 @@ export class TaskRun {
    */
   peek(): Record<string, unknown> | null {
     if (!this.exposed.size) return null;
-    const saved: unknown = JSON.parse(this.savedState);
+    const saved: unknown = JSON.parse(this.lastSaved);
     if (!isPlainObject(saved)) return null; // a state saved as null, a list or a string has no keys to expose
     return Object.fromEntries([...this.exposed].filter((key) => Object.hasOwn(saved, key)).map((key) => [key, saved[key]]));
   }
@@ -261,7 +282,7 @@ export class TaskRun {
 
   /** Marks the run stopped and removes every listener and timer it registered. */
   clear(): void {
-    this.stopped = true;
+    this.cleared = true;
     for (const { off } of this.listeners) off();
     for (const t of this.timers) clearTimeout(t);
     for (const i of this.intervals) clearInterval(i);

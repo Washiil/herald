@@ -84,26 +84,27 @@ export interface TaskManagerDeps<Ctx> {
   store: Store;
   /** The bot's own user id, so a task never reacts to the bot's own actions. */
   botId: () => string | undefined;
-  /** Whether a webhook is one of Herald's (its personas post through them), so a task never reacts to their posts either. */
+  /**
+   * Whether a webhook is one of Herald's (its personas post through them), so a task never reacts to their posts either.
+   * Left out (tests): none is.
+   */
   ownsWebhook?: (webhookId: string) => boolean;
   /**
    * The ctx a task's code sees: derived from the creating decree's ctx when there is one, else
    * rebuilt from the row (at boot, or when the task's code is swapped).
    */
   taskCtx(row: TaskRow, from?: Ctx): Promise<Ctx>;
-  /** Which code posted each message Herald posts (see posts.ts), so tasks hearing Herald's posts never hear their own. */
+  /**
+   * Which code posted each message Herald posts (see posts.ts), so tasks hearing Herald's posts never hear their own.
+   * Left out (tests): no post of Herald's is heard.
+   */
   posts?: PostOrigins;
   /**
    * Runs a task's code (setup and every handler) on behalf of its owner, e.g. inside a courtier's guard. The monarch's
    * may run as they are: a handler keeps whoever was acting when its Discord event fired (a courtier's code faking one
-   * stays a courtier's), and a task event's delivery has left its sender's (see `outside`).
+   * stays a courtier's), and a task event's delivery has left its sender's. Left out (tests): every task's runs as is.
    */
   runAs?: <T>(row: TaskRow, fn: () => T) => T;
-  /**
-   * Runs Herald's own code outside whoever is acting. Every task event is delivered through it, as its sender is never
-   * the one acting for its listener: runAs then acts for the listener's owner.
-   */
-  outside?: <T>(fn: () => T) => T;
   /** Called when a task is shut off after repeated failures. */
   onFailure?: (row: TaskRow, error: string) => void;
 }

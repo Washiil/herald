@@ -21,10 +21,11 @@ export type OnCommand = (commandId: number) => void;
 
 /** Where a decree acts and what Herald records of where it came from. */
 export interface DecreeScene {
-  /** The channel its command row records: where a typed decree was given, where a task's acts ("" if nowhere). */
-  channelId: string;
   guild: Guild | null;
-  /** Where it acts: a typed decree's message's channel, or the channel a task's decree acts in (null if none). */
+  /**
+   * Where it acts, and the channel its command row records ("" if none): a typed decree's message's channel, or the
+   * channel a task's decree acts in.
+   */
   channel: TextBasedChannel | null;
   /**
    * The message Herald reacts on as it runs and ends, and the decree's ctx.message: a typed decree's own, or the one a
@@ -57,7 +58,7 @@ async function carryOut(
   const { message, issuer } = scene;
   const started = performance.now();
   const row = {
-    channelId: scene.channelId,
+    channelId: scene.channel?.id ?? "",
     text: command,
     userId: requester.id,
     messageId: issuer ? null : (message?.id ?? null),
@@ -79,7 +80,7 @@ async function carryOut(
   );
   store.finishCommand(commandId, result.status, result.text);
   bus.emit("command.end", { id: commandId, status: result.status, outcome: result.text, ms: performance.now() - started });
-  await pending?.users.remove(herald.client.user!.id).catch(() => {});
+  await pending?.users.remove().catch(() => {}); // Herald's own reaction (the client's user, by default)
   await message?.react(REACT[result.status]).catch(() => {});
   return { commandId, result };
 }
@@ -138,13 +139,7 @@ export async function handleDecree(
   requester: Requester,
   onCommand?: OnCommand,
 ): Promise<void> {
-  const scene: DecreeScene = {
-    channelId: message.channelId,
-    guild: herald.guildFor(message),
-    channel: message.channel,
-    message,
-    issuer: null,
-  };
+  const scene: DecreeScene = { guild: herald.guildFor(message), channel: message.channel, message, issuer: null };
   const typed = async (): Promise<TypedExtras> => {
     const attachments = await collectAttachments(message);
     return { repliedTo: await repliedDecree(message, herald.store), attachments };

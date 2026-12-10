@@ -1,6 +1,6 @@
 import { installCallbackGuards, installChannelBlockGuard, installConnectionGuard, installRestGuard } from "../court/index.ts";
 import { installModerationLog } from "../discord/moderation-log.ts";
-import { installPostOrigins } from "../runtime/tasks/posts.ts";
+import { installPostOrigins } from "../runtime/tasks/index.ts";
 import type { Herald } from "./herald.ts";
 
 /**

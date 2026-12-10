@@ -1,47 +1,60 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { type Chain, currentChain, firedByCode, inChain, START } from "../../court/index.ts";
+import { type Chain, currentChain, inChain, outsideActing, START } from "../../court/index.ts";
 import type { TaskRow, TaskStatus } from "../../db/index.ts";
 import { describeError, errorLine, formatError } from "../../util/errors.ts";
 import { bus } from "../../util/events.ts";
 import { logger, workLogger, workScope } from "../../util/log.ts";
-import { isDiscordId } from "../../util/snowflake.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
 import { droppedLine, HERALD_EVENT, payloadJson, sentName, TaskBus } from "./bus.ts";
-import { decreed, MAX_HOPS } from "./chain.ts";
-import { fromOtherGuild, guildsInEvent, involvesBot, sharesServer } from "./events.ts";
+import { decreed } from "./chain.ts";
+import { fromOtherGuild, involvesBot, sharesServer } from "./events.ts";
+import { hearHeraldPost, PostOrigins } from "./posts.ts";
 import type { TaskPulse } from "./pulse.ts";
 import { isPlainObject, TaskRun } from "./run.ts";
 import type { TaskApi, TaskChange, TaskManagerDeps, TaskSummary, TaskUpdate } from "./types.ts";
 
 const MAX_CONSECUTIVE_FAILURES = 5;
 
-/**
- * One run of a task's handler or timer, live while its code runs: until what it returned settles. What it leaves behind
- * (a timer of its own, a promise it didn't await) carries the same token in its async context, but by then a dead one.
- */
+/** A handler or timer run, live until what it returned settles: what it leaves behind carries the token, by then dead. */
 interface HandlerRun {
   readonly run: TaskRun;
   live: boolean;
 }
-const FROZE_AT_BOOT = "Herald froze while starting this task last time, so it wasn't restored (see its code with `code <id>`).";
+
+/** Why a task the last boot froze on isn't restored (its last_error, and the "On waking" DMs). */
+const frozeAtBoot = (id: string) =>
+  `Herald froze while starting this task last time, so it wasn't restored (see its code with \`code ${id}\`).`;
+
+/** The deps with what only tests leave out filled in. */
+type Deps<Ctx> = TaskManagerDeps<Ctx> & Required<Pick<TaskManagerDeps<Ctx>, "ownsWebhook" | "posts" | "runAs">>;
 
 /** Persistent tasks: creates, restores, updates and stops them, keeping the database in step. */
 export class TaskManager<Ctx = unknown> implements TaskApi {
   private running = new Map<string, TaskRun>();
   private restoreInProgress = false;
+  private readonly deps: Deps<Ctx>;
   /**
-   * Where tasks' events go (task.emit, and Herald's own): its own, so the Discord client can't fake one. A delivery leaves
-   * its sender's log scope and whoever is acting for it (deps.outside): the listener's run sets its own, and Herald's
-   * work around it (a switched-off task's notice) is nobody's.
+   * Tasks' events (and Herald's) go on a bus of their own, so the Discord client can't fake one. A delivery leaves its
+   * sender's log scope and whoever acts for it: the listener's run sets its own.
    */
-  private readonly taskBus = new TaskBus((fn) => workScope.exit(() => (this.deps.outside ? this.deps.outside(fn) : fn())));
-  /**
-   * The handler or timer run the running code is part of (it follows awaits and timers): none in setup code, a decree's
-   * code or Herald's own work. Only a task's own handlers, while they run, may do some things (handlerOf).
-   */
+  private readonly taskBus = new TaskBus((fn) => workScope.exit(() => outsideActing(fn)));
+  /** The handler or timer run the running code is part of; none in setup, a decree's code or Herald's work (handlerOf). */
   private readonly handling = new AsyncLocalStorage<HandlerRun>();
+  private readonly heraldPost: ReturnType<typeof hearHeraldPost>;
 
-  constructor(private deps: TaskManagerDeps<Ctx>) {}
+  constructor(deps: TaskManagerDeps<Ctx>) {
+    this.deps = {
+      ...deps,
+      ownsWebhook: deps.ownsWebhook ?? (() => false),
+      posts: deps.posts ?? new PostOrigins(), // knows no poster, so no post of Herald's is heard
+      runAs: deps.runAs ?? ((_row, fn) => fn()),
+    };
+    this.heraldPost = hearHeraldPost(this.deps.posts, {
+      botId: deps.botId,
+      ownsWebhook: this.deps.ownsWebhook,
+      warn: (taskId, line) => this.warnFor(taskId, line),
+    });
+  }
 
   list(guildId?: string | null): TaskSummary[] {
     return [...this.running.values()].map((r) => ({ ...summarize(r.row), failures: r.failures, ...r.shared() })).filter(inGuild(guildId));
@@ -59,19 +72,14 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 
   /**
-   * Sends Herald's own event "herald:<name>" to the running tasks of server `guildId` that listen for it (to every
-   * server's, if null), as a task's event is sent: a copy each, once, not stored, one hop along the running code's chain.
-   * The task whose code made Herald send it (by setting a status, say) doesn't hear it, as a task never hears its own.
-   * Throws if the name or payload is bad. If it's dropped, the task whose code called this says so on its console, held
-   * to its line limits so it can't flood the log this way, else Herald does.
+   * Sends Herald's own event "herald:<name>" to server `guildId`'s listening tasks (every server's, if null), as a task's
+   * event is sent. The task whose code made Herald send it (by setting a status, say) doesn't hear it, as a task never
+   * hears its own, and says on its console if it's dropped. Throws if the name or payload is bad.
    */
   emitHerald(name: string, payload: unknown, guildId: string | null): void {
     const event = { name: sentName(HERALD_EVENT, name), taskId: null, ownerId: null, guildId, at: Date.now() };
     const { task } = currentChain();
-    if (this.taskBus.send(event, payloadJson(payload), task) !== "dropped") return;
-    const run = task ? this.running.get(task) : undefined;
-    if (run) run.output.write("warn", droppedLine(event.name));
-    else workLogger().warn(droppedLine(event.name));
+    if (this.taskBus.send(event, payloadJson(payload), task) === "dropped") this.warnFor(task, droppedLine(event.name));
   }
 
   /** What a running task waits on and how its latest runs went; null if it isn't running. */
@@ -111,53 +119,49 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 
   /**
-   * Runs every active task's setup code again. Used at boot. The task being set up is recorded first:
-   * setup code stuck in a loop freezes the whole process, so if the record is still there on the next
-   * boot, that task is the one that froze Herald, and it's marked errored instead of restored.
+   * Runs every active task's setup code again, at boot. Each task is recorded as it's set up: setup stuck in a loop
+   * freezes the process, so a record still there on the next boot names the task that froze Herald, and it's skipped.
    */
   async restoreAll(): Promise<{ restored: number; failed: { row: TaskRow; error: string }[] }> {
     this.restoreInProgress = true;
     try {
-      return await this.restoreRows();
+      const failed: { row: TaskRow; error: string }[] = [];
+      let restored = 0;
+      const froze = this.deps.store.restoringTask();
+      for (const row of this.deps.store.activeTasks()) {
+        if (row.id === froze) {
+          const error = frozeAtBoot(row.id);
+          this.setStatus(row.id, "error", error);
+          failed.push({ row, error });
+          continue;
+        }
+        this.deps.store.setRestoringTask(row.id);
+        let ctx: Ctx;
+        try {
+          ctx = await this.deps.taskCtx(row);
+        } catch (err) {
+          const e = describeError(err);
+          this.setStatus(row.id, "error", `restore failed: ${errorLine(e)}`);
+          failed.push({ row, error: e.message });
+          continue;
+        }
+        const result = await this.start(row, ctx);
+        if (result.ok) restored++;
+        else failed.push({ row, error: result.error!.message });
+      }
+      this.deps.store.setRestoringTask(null);
+      return { restored, failed };
     } finally {
       this.restoreInProgress = false;
     }
   }
 
   /**
-   * Whether restoreAll is running right now (unlike the database's restore record, which outlives a boot
-   * that froze). It has read the active rows already, so changing a dormant one meanwhile would be lost.
+   * Whether restoreAll is running now (the database's record outlives a boot that froze). It has read the active rows
+   * already, so a change to a dormant one meanwhile would be lost.
    */
   get restoring(): boolean {
     return this.restoreInProgress;
-  }
-
-  private async restoreRows(): Promise<{ restored: number; failed: { row: TaskRow; error: string }[] }> {
-    const failed: { row: TaskRow; error: string }[] = [];
-    let restored = 0;
-    const froze = this.deps.store.restoringTask();
-    for (const row of this.deps.store.activeTasks()) {
-      if (row.id === froze) {
-        this.setStatus(row.id, "error", FROZE_AT_BOOT);
-        failed.push({ row, error: FROZE_AT_BOOT });
-        continue;
-      }
-      this.deps.store.setRestoringTask(row.id);
-      let ctx: Ctx;
-      try {
-        ctx = await this.deps.taskCtx(row);
-      } catch (err) {
-        const e = describeError(err);
-        this.setStatus(row.id, "error", `restore failed: ${errorLine(e)}`);
-        failed.push({ row, error: e.message });
-        continue;
-      }
-      const result = await this.start(row, ctx);
-      if (result.ok) restored++;
-      else failed.push({ row, error: result.error!.message });
-    }
-    this.deps.store.setRestoringTask(null);
-    return { restored, failed };
   }
 
   /** Tasks marked active in the database but not running (e.g. in safe mode), in one server if `guildId` is given. */
@@ -182,10 +186,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 
   /**
-   * Task `id`'s row, as Herald keeps it, when the code running now is one of that task's own handler or timer runs, still
-   * running, of the task as it runs now (not a run of its code from before it was cancelled, updated or finished: those
-   * leave the running tasks); null anywhere else: its setup, what a handler left behind once it ended, another task's
-   * run, a decree's code, Herald's own work. For what only a task's handlers may do (ctx.decree).
+   * Task `id`'s row when the code running now is a live handler or timer run of that task as it runs now (not of code it
+   * ran before an update or cancel); null anywhere else. For what only a task's handlers may do (ctx.decree).
    */
   handlerOf(id: string): TaskRow | null {
     const handler = this.handling.getStore();
@@ -203,25 +205,25 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
 
   /** Cancels every active task a courtier owns. */
   cancelOwnedBy(userId: string): number {
+    return this.cancelWhere((row) => row.owner_id === userId);
+  }
+
+  /** Cancels every active task, or every one in a server if `guildId` is given. */
+  cancelAll(guildId?: string | null): number {
+    return this.cancelWhere((row) => sharesServer(guildId, row.guild_id));
+  }
+
+  /** Cancels every active task (running or dormant) that `pred` picks; returns how many. */
+  private cancelWhere(pred: (row: TaskRow) => boolean): number {
     const ids = this.deps.store
       .activeTasks()
-      .filter((row) => row.owner_id === userId)
+      .filter(pred)
       .map((row) => row.id);
     for (const id of ids) this.cancel(id);
     return ids.length;
   }
 
-  /** Cancels every active task, or every one in a server if `guildId` is given. */
-  cancelAll(guildId?: string | null): number {
-    const ids = [...this.list(guildId), ...this.dormant(guildId)].map((t) => t.id);
-    for (const id of ids) this.cancel(id);
-    return ids.length;
-  }
-
-  /**
-   * Stops every running task without ending it: state is saved and the rows stay active, so the
-   * tasks are restored on the next boot. Used at shutdown.
-   */
+  /** Stops every running task without ending it (state saved, rows active), to be restored on the next boot. At shutdown. */
   pauseAll(): number {
     this.deps.store.setRestoringTask(null); // a clean stop mid-restore isn't a freeze
     const runs = [...this.running.values()];
@@ -233,10 +235,9 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 
   /**
-   * Swaps a running task's code, keeping its id, owner and progress, and runs the new setup with the
-   * same ctx a restart would get. If the new setup fails, the previous code and state go back in, so
-   * a bad edit never loses a task. Returns null if no such task is running. Events that arrive while
-   * the swap is underway are missed.
+   * Swaps a running task's code, keeping its id, owner and progress, and runs the new setup with the ctx a restart would
+   * get. If it fails, the previous code and state go back in, so a bad edit never loses a task. Null if it isn't running.
+   * Events that arrive during the swap are missed.
    */
   async update(id: string, change: TaskChange): Promise<TaskUpdate | null> {
     const old = this.running.get(id);
@@ -261,10 +262,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       this.announceActive(run, null);
       return { result, rolledBack: false };
     }
-    // The failed setup may have finished the task or saved state before throwing: put the row back too. (Starting the
-    // previous code writes its state: launch saves what its setup leaves, and a stop saves too. If even the previous
-    // setup now fails on a state it can't save, the task ends errored, and its row keeps whatever the failed new setup
-    // saved part way: a dead row's state, accepted as it is.)
+    // The failed setup may have finished the task or saved state: put the row back too (starting the previous code
+    // saves its state again; if even that fails, the dead row keeps what the failed setup saved).
     this.halt(run);
     this.deps.store.setTaskStatus(id, "active", previous.last_error);
     await this.start(previous, ctx);
@@ -274,14 +273,13 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   /** Runs a task's setup code and marks it errored if that fails. */
   private async start(row: TaskRow, ctx: Ctx): Promise<RunResult> {
     const { run, result, unsaveable } = await this.launch(row, ctx);
-    if (!result.ok) {
-      const error = `setup failed: ${errorLine(result.error!)}`;
-      logger(`task ${row.id}`).warn(error);
-      this.stop(run, "error", error, !unsaveable); // a state that couldn't be saved just now isn't tried again
+    if (result.ok) {
+      this.announceActive(run, row.last_error);
       return result;
     }
-    if (run.stopped) return result; // the setup called task.done(), and stop() announced it
-    this.announceActive(run, row.last_error);
+    const error = `setup failed: ${errorLine(result.error!)}`;
+    logger(`task ${row.id}`).warn(error);
+    this.stop(run, "error", error, !unsaveable); // a state that couldn't be saved just now isn't tried again
     return result;
   }
 
@@ -292,15 +290,14 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 
   /**
-   * Registers a task as running, runs its setup code and saves the state it leaves (an update's merged state included),
-   * leaving what to do with a failure to the caller. A setup whose state can't be saved has failed: it would leave the
-   * same state on every start, and the database would never hold what the task runs with.
+   * Registers a task as running, runs its setup and saves the state it leaves, leaving a failure to the caller. A setup
+   * whose state can't be saved has failed: the database would never hold what the task runs with.
    */
   private async launch(row: TaskRow, ctx: Ctx): Promise<{ run: TaskRun; result: RunResult; unsaveable?: true }> {
     const run: TaskRun = new TaskRun(row, this.deps.client, this.taskBus, {
       guard: (fn) => this.guard(run, fn),
       ignore: (args) => involvesBot(args, this.deps.botId(), this.deps.ownsWebhook) || fromOtherGuild(args, row.guild_id),
-      heraldPost: (args, deliver) => this.deliverPost(run, args, deliver),
+      heraldPost: (args, deliver) => this.heraldPost(run, args, deliver),
       timerChain: () => (this.handling.getStore()?.run === run ? currentChain() : START),
       save: () => {
         const unsaved = this.persistState(run);
@@ -309,10 +306,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       done: () => this.stop(run, "done"),
     });
     this.running.set(row.id, run);
-    // Setup code goes on the chain it's set up in (START, unless a decree a task issued sets it up): what it sends and posts
-    // as it runs counts from there, so setting up a task is no way round the hop limit nor the decree rule. What it
-    // registers for later starts afresh: its listeners' runs as their events do, its timers' at START (timerChain). It is
-    // never a handler run, whoever sets it up (handlerOf).
+    // Setup runs on the chain it's set up in, so setting up a task is no way round the hop limit nor the decree rule, and
+    // is never a handler run (handlerOf).
     const result = await this.handling.exit(() =>
       inChain(this.chainOf(row, currentChain()), row.id, () =>
         this.runAs(row, () => runCode(row.code, { ctx, task: run.handle }, { onLog: run.output.write })),
@@ -326,11 +321,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 
   /**
-   * Wraps a task callback: skips it once stopped, runs it as the owner (awaiting what it returns and describing what it
-   * throws there too: see outcomeOf), saves state, times it, and counts failures. Each
-   * run is this task's code, part of the chain it's given. It keeps the async context it's called in: a Discord event's
-   * (so a courtier's code that fires one stays the courtier's, the rest guard and all), a timer's (where it was set), or
-   * a task event's, which the bus has taken out of its sender's (see taskBus).
+   * Wraps a task callback: skips it once stopped, runs it as the owner (see outcomeOf), saves state, times it and counts
+   * failures. It keeps the async context it's called in, so a courtier's code that fires an event stays the courtier's.
    */
   private guard<A extends unknown[]>(r: TaskRun, fn: (...args: A) => unknown) {
     const run = async (handler: HandlerRun, ...args: A): Promise<void> => {
@@ -345,10 +337,9 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
         handler.live = false; // what it left running is no longer this run
       }
       if (error === null && !r.stopped) error = this.persistState(r); // a state it can't save is this run's failure
-      if (error === null) r.failures = 0;
-      r.recordOutcome(error === null);
+      const failures = r.ran(error === null);
       if (bus.listening("task.run")) bus.emit("task.run", { id: r.row.id, ms: performance.now() - started, ok: error === null, error });
-      if (error !== null) this.recordFailure(r, error);
+      if (error !== null) this.recordFailure(r, error, failures);
     };
     return (chain: Chain, ...args: A): Promise<void> => {
       const handler: HandlerRun = { run: r, live: true };
@@ -356,108 +347,54 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     };
   }
 
-  /**
-   * The chain a run of task `row`'s code goes on: `chain`, marked as past a task's decree (decreed) for a task whose code
-   * such a decree wrote, so nothing it does, ever, sets off a decree: a decree can't leave behind a task that issues them
-   * by way of others.
-   */
+  /** The chain a run of `row`'s code goes on: marked decreed if a task's decree wrote its code, so it never sets one off. */
   private chainOf(row: TaskRow, chain: Chain): Chain {
     return row.written_by_task ? decreed(chain) : chain;
   }
 
-  /**
-   * A messageCreate for a listener that hears Herald's own posts. Another server's is skipped, and a member's goes as to
-   * any listener. One of Herald's own (its, or a persona's) is heard only if it's a post in a server that says something
-   * (not a system message, nothing outside a server: Herald's DMs are private) and Herald knows which code posted it
-   * (PostOrigins): then it goes one hop along that code's chain, never to that code's own task. If who posted it is still
-   * being learned, it waits: the continuation runs in the context the event came in (none, from the gateway), never the
-   * poster's. Fired by running code instead (a faked event, a decree's code's too: firedByCode), it goes as any faked event
-   * does: in that code's chain and context, its origin never looked up, so a fake can't pass for another task's post nor
-   * keep one from hearing.
-   */
-  private deliverPost(r: TaskRun, args: unknown[], deliver: (chain: Chain) => void): void {
-    if (fromOtherGuild(args, r.row.guild_id)) return;
-    if (!involvesBot(args, this.deps.botId(), this.deps.ownsWebhook)) {
-      deliver(currentChain());
-      return;
-    }
-    const message = args[0];
-    if (!guildsInEvent([message]).length || (message as { system?: unknown } | null)?.system === true) return;
-    if (firedByCode()) {
-      deliver(currentChain());
-      return;
-    }
-    const origin = this.deps.posts?.originOf(message) ?? null;
-    if (origin instanceof Promise) void origin.then((posted) => this.hearPost(r, message, posted, deliver));
-    else this.hearPost(r, message, origin, deliver);
-  }
-
-  /**
-   * Delivers Herald's post, made as `posted`, one hop on: not to the task that posted it, nor past the hop limit, and not
-   * at all if who posted it is unknown (null), which is noted in Herald's log at debug level, by ids alone, so a task that
-   * didn't answer can be looked into.
-   */
-  private hearPost(r: TaskRun, message: unknown, posted: Chain | null, deliver: (chain: Chain) => void): void {
-    if (r.stopped) return;
-    if (!posted) {
-      logger(`task ${r.row.id}`).debug(
-        `Herald's post (message ${messageId(message)}) wasn't heard: Herald doesn't know which code posted it`,
-      );
-      return;
-    }
-    if (posted.task === r.row.id) return;
-    const depth = posted.depth + 1;
-    if (depth <= MAX_HOPS) {
-      deliver({ task: null, origin: posted.task, depth, decreed: posted.decreed });
-      return;
-    }
-    if (!this.deps.posts?.firstDrop(message)) return;
-    const line = droppedLine(`A post (message ${messageId(message)}) to tasks hearing Herald's`);
-    const poster = posted.task ? this.running.get(posted.task) : undefined;
-    if (poster) poster.output.write("warn", line);
+  /** Writes a warning on task `taskId`'s console if it's running (held to its line limits), else in Herald's log. */
+  private warnFor(taskId: string | null, line: string): void {
+    const run = taskId ? this.running.get(taskId) : undefined;
+    if (run) run.output.write("warn", line);
     else workLogger().warn(line);
   }
 
   private runAs<T>(row: TaskRow, fn: () => T): T {
-    return workScope.run(`task ${row.id}`, () => (this.deps.runAs ? this.deps.runAs(row, fn) : fn()));
+    return workScope.run(`task ${row.id}`, () => this.deps.runAs(row, fn));
   }
 
   /**
-   * Writes a task's state to the database if it changed since it was last written (whatever it is, if `force`). It's
-   * turned into JSON as the task's owner, once: a getter or toJSON in it is the task's own code, and must never run as
-   * whoever happens to save it (Herald after a handler, the panel on an update). Never throws: says why it couldn't
-   * save, as text made as the owner too (then the last saved state stays), or null once saved.
+   * Writes a task's state if it changed since it was last written (whatever it is, if `force`). It's made JSON as the
+   * owner: a getter or toJSON in it is the task's code, never to run as whoever saves it. Never throws: says why it
+   * couldn't save (the last saved state stays), or null once saved.
    */
   private persistState(r: TaskRun, force = false): string | null {
     const state = this.runAs(r.row, () => r.stateJson());
     if ("error" in state) return state.error;
     if (state.json === r.savedState && !force) return null;
     this.deps.store.saveTaskStateJson(r.row.id, state.json);
-    r.savedState = state.json;
+    r.saved(state.json);
     return null;
   }
 
   /**
-   * Saves a task's state as it stops, pauses or is swapped, whether or not it changed since it was last saved: an update
-   * whose setup finished the task at once has its merged state written only here. If it can't be saved, it says so and
-   * the last saved state stays: stopping it must go on all the same, or a task cancelled (or a courtier dismissed) would
-   * stay active.
+   * Saves a task's state as it stops, pauses or is swapped, changed or not (an update whose setup finished at once is
+   * saved only here). If it can't be, it says so and stopping goes on: a cancelled task must never stay active.
    */
   private saveOnLeaving(r: TaskRun): void {
     const unsaved = this.persistState(r, true);
     if (unsaved) logger(`task ${r.row.id}`).warn(`${unsaved}; the last saved state stays`);
   }
 
-  /** Logs a failed run and counts it; a run that has stopped meanwhile (finished, cancelled, swapped) keeps its row as it is. */
-  private recordFailure(r: TaskRun, message: string): void {
+  /** Logs a failed run, the `failures`th in a row; a run that has stopped meanwhile keeps its row as it is. */
+  private recordFailure(r: TaskRun, message: string, failures: number): void {
     logger(`task ${r.row.id}`).error(message);
     if (r.stopped) return;
-    r.failures++;
-    if (r.failures < MAX_CONSECUTIVE_FAILURES) {
+    if (failures < MAX_CONSECUTIVE_FAILURES) {
       this.deps.store.setTaskStatus(r.row.id, "active", message);
       return;
     }
-    this.stop(r, "error", `failed ${r.failures} times in a row; last error: ${message}`);
+    this.stop(r, "error", `failed ${failures} times in a row; last error: ${message}`);
     this.deps.onFailure?.(r.row, message);
   }
 
@@ -490,9 +427,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
 }
 
 /**
- * Runs a task's callback to its end and says what it threw, as text, or null if nothing. Call it as the task's owner:
- * awaiting what the callback returns (a thenable's then) and describing what it threw (getters, inspect hooks) run the
- * task's own code, so they happen right here, inside the owner's context, never after it.
+ * Runs a task's callback to its end and says what it threw, or null. Call it as the owner: awaiting a thenable and
+ * describing a throw run the task's own code, so they must happen inside the owner's context.
  */
 async function outcomeOf<A extends unknown[]>(fn: (...args: A) => unknown, args: A): Promise<string | null> {
   try {
@@ -501,20 +437,6 @@ async function outcomeOf<A extends unknown[]>(fn: (...args: A) => unknown, args:
   } catch (err) {
     return formatError(err);
   }
-}
-
-/**
- * Whether a running task is failing: its latest run threw. (The count resets when a run succeeds;
- * the row's last_error doesn't, so it can't tell on its own.)
- */
-export function isFailing(t: Pick<TaskSummary, "failures">): boolean {
-  return !!t.failures;
-}
-
-/** A message's id for a log line: a Discord id, or "?" for anything else (a faked one's id is the faker's text). */
-function messageId(message: unknown): string {
-  const id = (message as { id?: unknown } | null)?.id;
-  return isDiscordId(id) ? id : "?";
 }
 
 function summarize(row: TaskRow): TaskSummary {

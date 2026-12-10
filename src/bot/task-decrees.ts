@@ -26,7 +26,7 @@ import {
 } from "../court/index.ts";
 import type { TaskRow } from "../db/index.ts";
 import type { DecreeOptions, DecreeResult, HeraldCtx } from "../runtime/ctx.ts";
-import { decreed, MAX_HOPS, nextHop } from "../runtime/tasks/chain.ts";
+import { decreed, MAX_HOPS, nextHop } from "../runtime/tasks/index.ts";
 import { idOf, isDiscordId } from "../util/snowflake.ts";
 import { carryOutTaskDecree, type DecreeScene } from "./decrees.ts";
 import type { Herald } from "./herald.ts";
@@ -112,7 +112,7 @@ export class TaskDecrees {
     try {
       const where = await this.sceneFor(row, request);
       const issuer = { id: row.id, description: row.description, ownerId: row.owner_id };
-      const scene = { ...where, channelId: where.channel?.id ?? "", issuer };
+      const scene = { ...where, issuer };
       // Herald's own work, as no one; the decree's code a hop along the task's chain, as its own, and marked: nothing it
       // sets off, nor anything it leaves running, may issue another (and while the handler waits on it, the lock holds).
       const { commandId, result } = await outsideActing(() =>

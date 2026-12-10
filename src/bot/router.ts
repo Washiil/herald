@@ -2,6 +2,8 @@ import { AttachmentBuilder, type Message } from "discord.js";
 import { type BuiltinReply, handleBuiltin } from "../builtins/index.ts";
 import { fromDiscord, type Requester } from "../court/index.ts";
 import type { HandledAs, InboundInput } from "../db/index.ts";
+import { resolveChannel } from "../discord/channels.ts";
+import { memberFinder } from "../discord/members.ts";
 import { bus } from "../util/events.ts";
 import { handleDecree } from "./decrees.ts";
 import { repliedDecree } from "./follow-up.ts";
@@ -68,14 +70,15 @@ export async function onMessage(herald: Herald, message: Message): Promise<void>
 /** Carries out a command from the monarch or a courtier, recording what it's handled as before any slow work. */
 async function obey(herald: Herald, message: Message, command: string, requester: Requester, record: Recorder): Promise<void> {
   const { store, tasks, statuses } = herald;
+  const guild = herald.guildFor(message);
   const builtin = await handleBuiltin(command || "help", {
     store,
     tasks,
     statuses,
     requester,
-    findMember: herald.memberFinderFor(message),
-    findChannel: herald.channelFinderFor(message),
-    guildId: herald.guildFor(message)?.id,
+    findMember: memberFinder(guild),
+    findChannel: (query) => resolveChannel(guild, query),
+    guildId: guild?.id,
   });
   if (builtin) {
     record("builtin");

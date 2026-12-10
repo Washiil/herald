@@ -17,6 +17,7 @@ import type {
   TaskRow,
   UsageTotals,
 } from "../db/schema.ts";
+// From its own file, not the tasks barrel: the panel type-checks this, and the barrel reaches Bun-only code.
 import type { TaskPulse } from "../runtime/tasks/pulse.ts";
 import type { EventType, HeraldEvents } from "../util/events.ts";
 

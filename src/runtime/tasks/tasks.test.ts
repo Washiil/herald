@@ -3,7 +3,8 @@ import { EventEmitter } from "node:events";
 import * as discord from "discord.js";
 import { openDb, Store } from "../../db/index.ts";
 import { bus } from "../../util/events.ts";
-import { fromOtherGuild, guildsInEvent, involvesBot, TaskManager } from "./index.ts";
+import { fromOtherGuild, guildsInEvent, involvesBot } from "./events.ts";
+import { TaskManager } from "./index.ts";
 
 function setup(dbStore = new Store(openDb(":memory:"))) {
   const client = new EventEmitter();

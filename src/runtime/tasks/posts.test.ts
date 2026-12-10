@@ -8,7 +8,6 @@ import {
   currentChain,
   installListenerGuard,
   installRestGuard,
-  outsideActing,
   outsideWork,
   START,
 } from "../../court/index.ts";
@@ -131,7 +130,6 @@ function setup(maxWaitMs = 100, client = new EventEmitter()) {
     posts,
     taskCtx: async () => ctx,
     runAs: (row, fn) => (row.owner_id ? acting.run({ id: row.owner_id, role: "courtier", name: row.owner_id }, fn) : fn()),
-    outside: outsideActing,
   });
   const start = async (code: string, ownerId?: string) =>
     (await manager.create({ description: "d", code, commandId: null, ctx, guildId: "g1", ownerId })).id;

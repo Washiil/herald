@@ -13,8 +13,13 @@
  * wait goes on in the listener's own async context (a continuation runs in the context that awaited it), never the
  * poster's.
  */
-import { type Chain, currentChain } from "../../court/index.ts";
+import { type Chain, currentChain, firedByCode } from "../../court/index.ts";
+import { logger } from "../../util/log.ts";
 import { patchOnce, wrapMethod } from "../../util/patch.ts";
+import { isDiscordId } from "../../util/snowflake.ts";
+import { droppedLine } from "./bus.ts";
+import { MAX_HOPS } from "./chain.ts";
+import { fromOtherGuild, guildsInEvent, involvesBot } from "./events.ts";
 
 const CHANNEL_POST = /^\/channels\/\d+\/messages$/;
 /** A forum (or media) post: a thread whose starter message has the thread's id. */
@@ -153,6 +158,74 @@ const idOf = (message: unknown): string | undefined => {
   const id = (message as { id?: unknown } | null)?.id;
   return typeof id === "string" ? id : undefined;
 };
+
+/** A message's id for a log line: a Discord id, or "?" for anything else (a faked one's id is the faker's text). */
+const messageId = (message: unknown): string => {
+  const id = idOf(message);
+  return isDiscordId(id) ? id : "?";
+};
+
+/** What hearing Herald's own posts needs from the task manager. */
+export interface HeraldPostHooks {
+  /** The bot's own user id. */
+  botId: () => string | undefined;
+  /** Whether a webhook is one of Herald's (its personas post through them). */
+  ownsWebhook: (webhookId: string) => boolean;
+  /** Says a dropped delivery: on task `taskId`'s console if it's running (null for no task's post), else in Herald's log. */
+  warn: (taskId: string | null, line: string) => void;
+}
+
+/** The task a delivery is for: its id and server, and whether it has stopped by the time the delivery comes round. */
+interface Hearer {
+  readonly row: { readonly id: string; readonly guild_id: string | null };
+  readonly stopped: boolean;
+}
+
+type Deliver = (chain: Chain) => void;
+
+/**
+ * How a listener that hears Herald's own posts ({ herald: true }) gets a messageCreate: another server's is skipped, a
+ * member's goes as to any listener. Herald's own (its, or a persona's) is heard only as a post in a server (its DMs are
+ * private; a system message has no poster), one hop along its poster's chain, never by the poster's task, and not at all
+ * if the poster is unknown (fails closed). One fired by running code (firedByCode) goes on that code's chain, its origin
+ * never looked up, so a fake can't pass for another task's post nor keep one from hearing.
+ */
+export function hearHeraldPost(posts: PostOrigins, hooks: HeraldPostHooks) {
+  const hear = (task: Hearer, message: unknown, posted: Chain | null, deliver: Deliver): void => {
+    if (task.stopped) return;
+    if (!posted) {
+      // At debug level, by ids alone: enough to look into a task that didn't answer.
+      logger(`task ${task.row.id}`).debug(
+        `Herald's post (message ${messageId(message)}) wasn't heard: Herald doesn't know which code posted it`,
+      );
+      return;
+    }
+    if (posted.task === task.row.id) return;
+    const depth = posted.depth + 1;
+    if (depth <= MAX_HOPS) {
+      deliver({ task: null, origin: posted.task, depth, decreed: posted.decreed });
+      return;
+    }
+    if (posts.firstDrop(message)) hooks.warn(posted.task, droppedLine(`A post (message ${messageId(message)}) to tasks hearing Herald's`));
+  };
+  return (task: Hearer, args: unknown[], deliver: Deliver): void => {
+    if (fromOtherGuild(args, task.row.guild_id)) return;
+    if (!involvesBot(args, hooks.botId(), hooks.ownsWebhook)) {
+      deliver(currentChain());
+      return;
+    }
+    const message = args[0];
+    if (!guildsInEvent([message]).length || (message as { system?: unknown } | null)?.system === true) return;
+    if (firedByCode()) {
+      deliver(currentChain());
+      return;
+    }
+    const origin = posts.originOf(message);
+    // Waiting for the poster continues in the context the event came in (none, from the gateway), never the poster's.
+    if (origin instanceof Promise) void origin.then((posted) => hear(task, message, posted, deliver));
+    else hear(task, message, origin, deliver);
+  };
+}
 
 /** Each REST manager's PostOrigins (one per Herald, so tests' Heralds don't share). */
 const ORIGINS = new WeakMap<object, PostOrigins>();

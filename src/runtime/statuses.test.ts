@@ -1,6 +1,6 @@
 import { afterEach, expect, jest, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { acting, currentChain, outsideActing, type Requester } from "../court/index.ts";
+import { acting, currentChain, type Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { Personas } from "../discord/personas.ts";
 import { bus } from "../util/events.ts";
@@ -53,7 +53,6 @@ function setup() {
     botId: () => "bot",
     taskCtx: async (row, from) => from ?? ctxFor(row.owner_id ? courtier(row.owner_id) : monarch, row.guild_id),
     runAs: (row, fn) => (row.owner_id ? acting.run(courtier(row.owner_id), fn) : fn()),
-    outside: outsideActing,
   });
   const start = async (code: string, { ownerId, guildId = "g1" }: { ownerId?: string; guildId?: string } = {}) =>
     (

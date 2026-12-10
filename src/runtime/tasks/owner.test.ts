@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { acting, outsideActing, type Requester } from "../../court/index.ts";
+import { acting, type Requester } from "../../court/index.ts";
 import { openDb, Store } from "../../db/index.ts";
 import { formatResult } from "../sandbox.ts";
 import { TaskManager } from "./index.ts";
@@ -23,7 +23,6 @@ function setup(ctx: object) {
     botId: () => "bot",
     taskCtx: async () => ctx,
     runAs: (row, fn) => (row.owner_id ? acting.run({ id: row.owner_id, role: "courtier", name: row.owner_id }, fn) : fn()),
-    outside: outsideActing,
     onFailure: (row) => void failed.push(row.id),
   });
   const start = async (code: string, ownerId?: string) =>

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { acting, outsideActing } from "../../court/index.ts";
+import { acting } from "../../court/index.ts";
 import { openDb, Store } from "../../db/index.ts";
 import { TaskManager } from "./index.ts";
 
@@ -13,7 +13,6 @@ function setup(ctx: object, store = new Store(openDb(":memory:"))) {
     botId: () => "bot",
     taskCtx: async () => ctx,
     runAs: (row, fn) => (row.owner_id ? acting.run({ id: row.owner_id, role: "courtier", name: row.owner_id }, fn) : fn()),
-    outside: outsideActing,
   });
   const start = async (code: string, { guildId = "g1", ownerId }: { guildId?: string | null; ownerId?: string } = {}) =>
     (await manager.create({ description: "d", code, commandId: null, ctx, guildId, ownerId })).id;

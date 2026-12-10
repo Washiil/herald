@@ -63,7 +63,7 @@ function fakeMessage(content: string, opts: { author?: string; dm?: boolean; men
     channelId: "c1",
     url: "https://discord/msg",
     client: fakeClient(),
-    channel: { isDMBased: () => !!opts.dm, isSendable: () => true, send: async (p: any) => void log.push(`send:${p.content}`) },
+    channel: { id: "c1", isDMBased: () => !!opts.dm, isSendable: () => true, send: async (p: any) => void log.push(`send:${p.content}`) },
     inGuild: () => !opts.dm,
     attachments: new Collection(),
     reference: null,
