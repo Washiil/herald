@@ -13,7 +13,10 @@ export function checkCourtierSql(sql: string): void {
 
 type Bindings = unknown[];
 
-/** A statement as a courtier's code gets it: what runs it, and its columns. Nothing in it leads back to the database. */
+/**
+ * A statement as a courtier's code gets it: what runs it, its columns, and for...of over its rows (as a Statement is
+ * iterable). Nothing in it leads back to the database.
+ */
 function statementFor(st: Statement): object {
   return Object.freeze(
     Object.create(null, {
@@ -24,6 +27,7 @@ function statementFor(st: Statement): object {
       iterate: { value: (...p: Bindings) => st.iterate(...(p as [])) },
       finalize: { value: () => st.finalize() },
       columnNames: { get: () => [...st.columnNames] },
+      [Symbol.iterator]: { value: () => st.iterate() },
     }),
   );
 }

@@ -385,6 +385,7 @@ test("a courtier's database gives only what an x_ table needs; the rest of Heral
     ["who", "n"],
     ["zed", 1],
   ]);
+  expect([...all].map((row: { who: string }) => row.who)).toEqual(["zed", "una", "colden", "viv"]); // as a Statement is iterable
   // A statement or a transaction leads nowhere else: no prototype, no native handle, no database.
   expect([Object.getPrototypeOf(all), all.native, all.constructor, Object.isFrozen(all), ring.database, Object.isFrozen(ring)]).toEqual([
     null,
