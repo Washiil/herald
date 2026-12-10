@@ -96,12 +96,18 @@ declare namespace Herald {
     /** Message history, oldest first. `since` is a Date or ms timestamp. */
     fetchMessages(channel: Discord, opts?: { since?: Date | number; limit?: number }): Promise<Discord[]>;
     sleep(ms: number): Promise<void>;
-    /** A bun:sqlite Database. Your own tables need an x_ prefix and CREATE TABLE IF NOT EXISTS. */
+    /**
+     * A bun:sqlite Database. Your own tables need an x_ prefix and CREATE TABLE IF NOT EXISTS. A courtier's has only what
+     * is declared here (its statements: all, get, run, values, iterate, finalize, columnNames); anything else throws.
+     */
     db: {
       query(sql: string): Statement;
       prepare(sql: string): Statement;
       exec(sql: string): void;
       run(sql: string, ...params: unknown[]): { changes: number; lastInsertRowid: number | bigint };
+      /** Wraps `fn` so that calling it runs it in one transaction (or none of it, if it throws). */
+      transaction<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R;
+      readonly inTransaction: boolean;
     };
     /**
      * A JSON key-value store that persists across restarts. A courtier's set and delete act on their own key,

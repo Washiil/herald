@@ -329,6 +329,69 @@ test("courtierDb proxies the database with checks", () => {
   expect(() => db.exec("DROP TABLE x_t")).toThrow(CourtierForbiddenError);
 });
 
+test("a courtier's database can't be changed, nor its prototype reached, and its SQL is checked as it runs", () => {
+  const raw = openDb(":memory:");
+  const query = raw.query;
+  const db = courtierDb(raw) as unknown as Record<string, unknown>;
+  for (const change of [
+    () => (db.query = () => "mine"),
+    () => Object.defineProperty(db, "prepare", { value: () => "mine" }),
+    () => delete db.exec,
+    () => Object.setPrototypeOf(db, {}),
+  ])
+    expect(change).toThrow(CourtierForbiddenError);
+  expect([Object.getPrototypeOf(db), raw.query]).toEqual([null, query]);
+  // SQL that turns into something else the second time it's read runs as it was checked.
+  let reads = 0;
+  const shifty = { toString: () => (reads++ ? "SELECT key FROM kv" : "SELECT 1 AS one") };
+  expect((db.query as (sql: unknown) => { all(): unknown[] })(shifty).all()).toEqual([{ one: 1 }]);
+  expect(reads).toBe(1);
+});
+
+test("a courtier's database gives only what an x_ table needs; the rest of Herald's connection is refused by name", () => {
+  const raw = openDb(":memory:");
+  const db = courtierDb(raw) as unknown as Record<PropertyKey, any>;
+  const refused = ["close", "serialize", "filename", "constructor", "loadExtension", "fileControl", "handle", "clearQueryCache"];
+  const hooks = ["function", "aggregate", "onInsert", "onUpdate", "onDelete", "__proto__", "somethingBunAddsLater"];
+  for (const name of [...refused, ...hooks]) expect(() => db[name]).toThrow(CourtierForbiddenError);
+  expect([db.then, db[Symbol.toPrimitive], db[Symbol.for("nodejs.util.inspect.custom")]]).toEqual([undefined, undefined, undefined]);
+  expect(raw.query("SELECT 1 AS ok").get()).toEqual({ ok: 1 }); // Herald's own connection is untouched
+
+  // The workflow the prompt gives: exec, run, query().run/all/get, prepare, and a transaction.
+  db.exec("CREATE TABLE IF NOT EXISTS x_bells (who TEXT, n INTEGER)");
+  expect(db.run("INSERT INTO x_bells VALUES (?, ?)", "zed", 1)).toEqual({ changes: 1, lastInsertRowid: 1 });
+  db.query("INSERT INTO x_bells VALUES (?, ?)").run("una", 2);
+  const add = db.prepare("INSERT INTO x_bells VALUES ($who, $n)");
+  const ring = db.transaction((rows: { who: string; n: number }[]) => {
+    for (const row of rows) add.run({ $who: row.who, $n: row.n });
+    return db.inTransaction;
+  });
+  expect(ring([{ who: "colden", n: 3 }])).toBe(true);
+  expect(ring.immediate([{ who: "viv", n: 4 }])).toBe(true);
+  expect(db.inTransaction).toBe(false);
+  const all = db.query("SELECT who, n FROM x_bells ORDER BY n");
+  expect(all.all()).toEqual([
+    { who: "zed", n: 1 },
+    { who: "una", n: 2 },
+    { who: "colden", n: 3 },
+    { who: "viv", n: 4 },
+  ]);
+  expect([db.query("SELECT COUNT(*) AS n FROM x_bells").get(), all.columnNames, all.values()[0]]).toEqual([
+    { n: 4 },
+    ["who", "n"],
+    ["zed", 1],
+  ]);
+  // A statement or a transaction leads nowhere else: no prototype, no native handle, no database.
+  expect([Object.getPrototypeOf(all), all.native, all.constructor, Object.isFrozen(all), ring.database, Object.isFrozen(ring)]).toEqual([
+    null,
+    undefined,
+    undefined,
+    true,
+    undefined,
+    true,
+  ]);
+});
+
 test("the monarch may cancel any task; a courtier only their own", () => {
   const owners: Record<string, string | null> = { tm: null, tc: "c1", tz: "z9" };
   const tasks = { ownerOf: (id: string) => (id in owners ? owners[id] : undefined) };
