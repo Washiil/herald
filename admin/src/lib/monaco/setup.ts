@@ -13,7 +13,7 @@ const WORKERS: Record<string, new () => Worker> = { json: JsonWorker, typescript
 self.MonacoEnvironment = { getWorker: (_id, label) => new (WORKERS[label] ?? EditorWorker)() };
 
 /**
- * Task and order code is the body of an async function: a top-level `return` (TS1108), `await` (1375,
+ * Task code is the body of an async function: a top-level `return` (TS1108), `await` (1375,
  * 1378) or `for await` (1431) is fine there, though Monaco sees a plain script. And Monaco puts every
  * script in one global scope, so two editable models (the code and a copilot's diff) clash over the same
  * names (2300, 2393, 2451); Herald's own syntax check still catches a name declared twice in one snippet.

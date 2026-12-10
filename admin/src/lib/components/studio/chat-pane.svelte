@@ -1,7 +1,7 @@
 <script lang="ts">
 	import MessagesSquare from "@lucide/svelte/icons/messages-square";
 	import { tick } from "svelte";
-	import type { StudioKind, StudioMessage } from "$api";
+	import type { StudioMessage } from "$api";
 	import ChatComposer from "#lib/components/chat-composer.svelte";
 	import EmptyState from "#lib/components/empty-state.svelte";
 	import Markdown from "#lib/components/markdown.svelte";
@@ -14,24 +14,17 @@
 	import { sentWith, versionAction, versionNumbers } from "#lib/studio/versions.ts";
 
 	/**
-	 * The Studio's conversation with Claude about the task or order: what was asked and answered, each reply's version of the code,
+	 * The Studio's conversation with Claude about the task: what was asked and answered, each reply's version of the code,
 	 * the reply being written, and the composer for the next turn. `draft` is the editor's code;
 	 * `onchanges` shows a reply's changes (in the Code pane), and `changing` is the reply whose changes are shown.
 	 */
 	let {
 		chat,
-		kind,
 		linked,
 		draft,
 		onchanges,
 		changing,
-	}: { chat: StudioChat; kind: StudioKind; linked: boolean; draft: string; onchanges: (reply: StudioMessage) => void; changing: number | null } = $props();
-	/** What the chat asks first, and the example in its box, before anything's been made and after. */
-	const WORDS: Record<StudioKind, { ask: string; example: string; changeExample: string }> = {
-		task: { ask: "What should the task do?", example: "e.g. react to every message from Z with a bell", changeExample: "e.g. also ring for Colden, and stop after 5 more" },
-		order: { ask: "What should the order do?", example: "e.g. roll a die, or as many dice as it's told", changeExample: "e.g. also take a channel name" },
-	};
-	const words = $derived(WORDS[kind]);
+	}: { chat: StudioChat; linked: boolean; draft: string; onchanges: (reply: StudioMessage) => void; changing: number | null } = $props();
 	const replied = $derived(chat.messages.some((m) => m.role === "assistant"));
 	const versions = $derived(versionNumbers(chat.messages));
 
@@ -58,7 +51,7 @@
 <div class="flex min-h-0 flex-1 flex-col">
 	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-y-auto p-3" aria-live="polite">
 		{#if !chat.messages.length && !chat.live}
-			<EmptyState icon={MessagesSquare} title={linked ? "What should change?" : words.ask} class="h-full">
+			<EmptyState icon={MessagesSquare} title={linked ? "What should change?" : "What should the task do?"} class="h-full">
 				Describe it in plain English. Claude writes the code into the editor, and you refine it turn by turn, by asking again or by editing it yourself.
 			</EmptyState>
 		{:else}
@@ -97,7 +90,7 @@
 		class="px-3 pt-1 pb-3"
 		bind:value={chat.composer}
 		label="Your message to Claude"
-		placeholder={replied ? "Ask for a change…" : linked ? words.changeExample : words.example}
+		placeholder={replied ? "Ask for a change…" : linked ? "e.g. also ring for Colden, and stop after 5 more" : "e.g. react to every message from Z with a bell"}
 		pending={chat.pending}
 		onsend={() => void chat.send()}
 		onstop={() => chat.stop()}

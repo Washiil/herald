@@ -11,7 +11,6 @@ import Inbox from "@lucide/svelte/icons/inbox";
 import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
 import ListChecks from "@lucide/svelte/icons/list-checks";
 import MessageCircleQuestionMark from "@lucide/svelte/icons/message-circle-question-mark";
-import ScrollText from "@lucide/svelte/icons/scroll-text";
 import Settings from "@lucide/svelte/icons/settings";
 import Users from "@lucide/svelte/icons/users";
 
@@ -75,7 +74,6 @@ export const PAGES: Page[] = [
 		layout: "workspace",
 		monarchOnly: true,
 	},
-	{ href: "/orders", title: "Orders", description: "Saved commands anyone in the court can cast by name.", icon: ScrollText, group: "Automation" },
 	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: MessageCircleQuestionMark, group: "Tools", layout: "workspace", monarchOnly: true },
 	{
 		href: "/settings",

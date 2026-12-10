@@ -30,7 +30,7 @@ const INVALIDATES: Record<EventType, { topics: Topic[]; pace?: Pace; adds?: Topi
 	message: { topics: ["inbox", "users"], adds: "inbox" },
 	dm: { topics: ["users"] },
 	"command.start": { topics: ["decrees", "overview"], adds: "decrees" },
-	"command.end": { topics: ["decrees", "overview", "users", "orders"] }, // a decree may have saved an order
+	"command.end": { topics: ["decrees", "overview", "users"] },
 	usage: { topics: ["usage", "users", "overview"], pace: "slow" },
 	// Tasks' cards (their latest runs, whether they're failing) catch up; a task's own page follows its runs from the feed.
 	"task.run": { topics: ["tasks", "overview"], pace: "runs" },

@@ -136,7 +136,7 @@
 		</Alert>
 	{/if}
 
-	<CodeWorkbench {editing} thing="task" onsave={saveCode}>
+	<CodeWorkbench {editing} onsave={saveCode}>
 		{#snippet toolbar()}
 			<Button disabled={!editing.dirty || save.isPending || t.status !== "active"} onclick={saveCode} title="Swap the new code in live (Ctrl+S)">
 				<Save />{save.isPending ? "Saving…" : "Save"}

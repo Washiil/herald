@@ -5,7 +5,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import type { DeployOutcome } from "#lib/studio/deploy.ts";
 
-	/** How the last start, update or save went, at the top of the Run pane: dismissable, and a failure can go to the chat (`onsend`). */
+	/** How the last start or update went, at the top of the Run pane: dismissable, and a failure can go to the chat (`onsend`). */
 	let { outcome, ondismiss, onsend }: { outcome: DeployOutcome; ondismiss: () => void; onsend: (error: string) => void } = $props();
 	const TONE = { success: "border-success/30", info: "", warning: "border-warning/40", danger: "border-destructive/40" } as const;
 </script>

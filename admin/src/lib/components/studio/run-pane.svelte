@@ -37,7 +37,7 @@
 		outcome: DeployOutcome | null;
 		ondismiss: () => void;
 		onsend: (prompt: string) => void;
-		/** Its first line: the task's or order's state and what can be done with it (the Studio's own). */
+		/** Its first line: the task's state and what can be done with it (the Studio's own). */
 		status: Snippet;
 	} = $props();
 

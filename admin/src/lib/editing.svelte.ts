@@ -1,5 +1,5 @@
 /**
- * Editing code that lives on Herald (a task's or an order's, or a Studio draft of one): the draft, whether it's unsaved, Herald's
+ * Editing code that lives on Herald (a task's, or a Studio draft of one): the draft, whether it's unsaved, Herald's
  * problems with it as you type, and what to do when the code changes on Herald meanwhile. Create it in a
  * component's script: it sets up effects and a navigation guard there.
  */

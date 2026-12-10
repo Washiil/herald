@@ -30,15 +30,7 @@
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { type Snippet, untrack } from "svelte";
 	import { beforeNavigate, goto } from "$app/navigation";
-	import type {
-		Effort,
-		StudioKind,
-		StudioOrderResponse,
-		StudioSessionCreate,
-		StudioSessionDetail,
-		StudioSessionHead,
-		StudioSessionPatch,
-	} from "$api";
+	import type { Effort, StudioSessionCreate, StudioSessionDetail, StudioSessionHead, StudioSessionPatch } from "$api";
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
 	import { Autosave } from "#lib/autosave.svelte.ts";
@@ -50,10 +42,8 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import ProblemsBadge from "#lib/components/problems-badge.svelte";
 	import ChatPane from "#lib/components/studio/chat-pane.svelte";
-	import Segmented from "#lib/components/segmented.svelte";
 	import DeployButton from "#lib/components/studio/deploy-button.svelte";
 	import ModelChoice from "#lib/components/studio/model-choice.svelte";
-	import OrderRunPane from "#lib/components/studio/order-run-pane.svelte";
 	import RunPane from "#lib/components/studio/run-pane.svelte";
 	import RunStatus from "#lib/components/studio/run-status.svelte";
 	import SaveStatus from "#lib/components/studio/save-status.svelte";
@@ -74,35 +64,21 @@
 	import type { StudioVisit } from "#lib/studio/visit.svelte.ts";
 
 	/**
-	 * Building one task or order with Claude: the chat on the left, the code in the middle, and on the right the task as it
-	 * runs (or the order, cast once). `start` is the session as it was opened (null for a new one's, which gets a session
-	 * once something is typed, building what `visit` asks for); from then on this keeps it, saving the draft, title, kind
-	 * and model as they change, and holds its chat with Claude.
+	 * Building one task with Claude: the chat on the left, the code in the middle and the task as it runs on the right.
+	 * `start` is the session as it was opened (null for a new task's, which gets a session once something is typed);
+	 * from then on this keeps it, saving the draft, title and model as they change, and holds its chat with Claude.
 	 */
 	let { visit, start }: { visit: StudioVisit; start: StudioSessionDetail | null } = $props();
 	const opened = untrack(() => start);
 	const client = useQueryClient();
 
-	/** What it builds: a task or an order, which can change until it's linked to one. */
-	let kind = $state<StudioKind>(opened?.kind ?? untrack(() => visit.kind));
-	const KINDS = [
-		{ value: "task", label: "Task" },
-		{ value: "order", label: "Order" },
-	] as const;
 	let taskId = $state(opened?.task_id ?? null);
-	/** The order it saved, by name; `name` is the one typed for it until then. */
-	let orderName = $state(opened?.order_name ?? null);
-	let name = $state(opened?.order_name ?? "");
-	const linked = $derived(kind === "task" ? taskId !== null : orderName !== null);
-	const task = createQuery(() => ({ ...queries.task(taskId ?? ""), enabled: taskId !== null }));
-	const order = createQuery(() => ({ ...queries.order(orderName ?? ""), enabled: orderName !== null }));
-	const t = $derived(taskId !== null ? task.data : undefined);
-	const o = $derived(orderName !== null ? order.data : undefined);
-	/** The linked task or order as Herald has it: its query. */
-	const made = $derived(kind === "task" ? task : order);
-	// The draft is the session's. The task's or order's code (none for a new one) is compared with it three ways, through the
-	// code the draft last matched: an untouched draft follows it, an edited one is known to be behind.
-	const editing = new CodeEditing(() => (!linked ? undefined : kind === "task" ? task.data?.code : order.data?.code), {
+	const linked = $derived(taskId !== null);
+	const task = createQuery(() => ({ ...queries.task(taskId ?? ""), enabled: linked }));
+	const t = $derived(linked ? task.data : undefined);
+	// The draft is the session's. The task's code (none for a new task) is compared with it three ways, through the code the
+	// draft last matched: an untouched draft follows the task, an edited one is known to be behind.
+	const editing = new CodeEditing(() => (linked ? task.data?.code : undefined), {
 		kept: { draft: opened?.draft ?? "", base: opened?.base ?? null },
 		guardLeave: false,
 	});
@@ -113,8 +89,7 @@
 	let guildId = $state(opened?.guild_id ?? null);
 	// The top bar names the session after "Studio", except on a phone, where it shows only that name: the title bar has it already.
 	const phone = new IsMobile(640);
-	const untitled = $derived(`Untitled ${kind}`);
-	nameDetail(() => (visit.id === null ? null : phone.current ? "Studio" : title.trim() || untitled));
+	nameDetail(() => (visit.id === null ? null : phone.current ? "Studio" : title.trim() || "Untitled task"));
 
 	const saver = new Autosave<StudioSessionPatch>({
 		save,
@@ -124,7 +99,6 @@
 			base: opened?.base ?? null,
 			model: opened?.model ?? null,
 			effort: opened?.effort ?? null,
-			kind: opened?.kind ?? untrack(() => visit.kind),
 			taskId: opened?.task_id ?? null,
 			guildId: opened?.guild_id ?? null,
 		},
@@ -144,7 +118,7 @@
 	function sessionId(how: { keepalive?: boolean } = {}): Promise<number> {
 		if (visit.id !== null) return Promise.resolve(visit.id);
 		starting ??= (async () => {
-			const made = await api.send<StudioSessionHead>("POST", "/api/studio/sessions", { kind, title, draft: editing.draft } satisfies StudioSessionCreate, how);
+			const made = await api.send<StudioSessionHead>("POST", "/api/studio/sessions", { title, draft: editing.draft } satisfies StudioSessionCreate, how);
 			visit.id = made.id;
 			void client.invalidateQueries({ queryKey: keys.studio });
 			if (!over) await goto(`/studio/${made.id}`, { replace: true, reset: false });
@@ -191,8 +165,7 @@
 		session: savedSession,
 		code: () => editing.draft,
 		codeChanged: () => editing.draft !== editing.base,
-		description: () => title.trim() || untitled,
-		orderName: () => name.trim().toLowerCase(),
+		description: () => title.trim() || "Untitled task",
 		guildId: () => guildId,
 		taskId: () => taskId,
 		started: (session, { code, description }) => {
@@ -200,7 +173,7 @@
 			saver.markSaved({ taskId: session.task_id, base: code, guildId: session.guild_id, title: session.title });
 			({ task_id: taskId, guild_id: guildId } = session);
 			// Its name, unless one was typed while it started (that one saves as usual, and renames the task on the next Update).
-			if ((title.trim() || untitled) === description) title = session.title;
+			if ((title.trim() || "Untitled task") === description) title = session.title;
 			editing.saved(code); // the base the draft is compared with: what the task runs
 			void client.invalidateQueries({ queryKey: keys.tasks });
 		},
@@ -208,46 +181,23 @@
 			editing.saved(code);
 			void client.invalidateQueries({ queryKey: keys.tasks });
 		},
-		orderSaved: ({ order: saved, session }: StudioOrderResponse) => {
-			saver.markSaved({ base: saved.code, title: session.title });
-			orderName = name = saved.name;
-			if ((title.trim() || untitled) === saved.description) title = session.title;
-			editing.saved(saved.code);
-			client.setQueryData(queries.order(saved.name).queryKey, saved);
-			void client.invalidateQueries({ queryKey: keys.orders });
-		},
 		refused: (err) => editing.showRefusal(err),
 	});
 	const button = $derived(
 		deployButton({
-			kind,
 			linked,
 			live: t?.status === "active",
 			deploying: deployer.deploying,
 			codeChanged: editing.draft !== editing.base,
-			titleChanged: kind === "task" ? t !== undefined && title.trim() !== t.description : o !== undefined && title.trim() !== o.description,
-			unnamed: !name.trim(),
-			undescribed: !title.trim(),
+			titleChanged: t !== undefined && title.trim() !== t.description,
 			empty: !editing.draft.trim(),
 			problems: editing.problems.length,
 			conflict: editing.theirs !== null,
 		}),
 	);
 	const deploy = () => deployer.run(button.action);
-	/** Until the linked task or order loads, it isn't known what it runs: the button waits. */
-	const loading = $derived(linked && !made.data && !made.isError);
-	const chooseGuild = (id: string) => ((guildId = id), saver.change({ guildId: id }));
-	/** What the code editor and the Run pane's header say before anything's been made. */
-	const PLACEHOLDERS: Record<StudioKind, string> = {
-		task: "Ask Claude for the task in the chat, or write its setup here.",
-		order: "Ask Claude for the order in the chat, or write the code it runs when it's cast here.",
-	};
-	const NOT_YET: Record<StudioKind, string> = { task: "Not started", order: "Not saved" };
-	/** Switching what a new session builds; once it's saved, so is the switch. */
-	function chooseKind(next: StudioKind) {
-		kind = next;
-		if (visit.id !== null) saver.change({ kind });
-	}
+	/** Until the linked task loads, it isn't known whether it's live: the button waits. */
+	const loadingTask = $derived(linked && !t && !task.isError);
 
 	/** The linked task's runs, errors and log lines, from the live stream. */
 	let feed = $state<TaskFeed | null>(null);
@@ -298,7 +248,7 @@
 			return api.send("DELETE", `/api/studio/sessions/${id}`);
 		},
 		affects: ["studio"],
-		done: () => (!linked ? "Session deleted." : kind === "task" ? `Session deleted; task ${taskId} is untouched.` : `Session deleted; order ${orderName} is untouched.`),
+		done: () => (linked ? `Session deleted; task ${taskId} is untouched.` : "Session deleted."),
 	});
 	/** Deletes the session; what's waiting to save goes with it, but only once it's gone. */
 	function deleteSession() {
@@ -343,7 +293,6 @@
 {#snippet chatPane()}
 	<ChatPane
 		{chat}
-		{kind}
 		{linked}
 		draft={editing.draft}
 		onchanges={(reply) => show("code", { kind: "changes", reply: reply.id })}
@@ -354,11 +303,11 @@
 {#snippet codePane()}
 	{#if editing.theirs !== null}
 		<div class="flex flex-wrap items-center gap-2 border-b border-warning/30 bg-warning/10 px-3 py-1.5 text-xs" role="alert">
-			<span class="font-medium text-warning">The {kind}'s code changed elsewhere while you were editing.</span>
+			<span class="font-medium text-warning">The task's code changed elsewhere while you were editing.</span>
 			<span class="ml-auto flex flex-wrap gap-1">
 				<Button size="xs" variant="outline" onclick={() => show("code", { kind: "theirs" })}><GitCompare /> Compare</Button>
-				<Button size="xs" variant="outline" onclick={() => editing.loadTheirs()} title={`Throw your edits away for the ${kind}'s code now`}>Load theirs</Button>
-				<Button size="xs" variant="outline" onclick={() => editing.keepMine()} title={`Keep your draft: updating the ${kind} will replace its newer code, knowingly`}>Keep mine</Button>
+				<Button size="xs" variant="outline" onclick={() => editing.loadTheirs()} title="Throw your edits away for the task's code now">Load theirs</Button>
+				<Button size="xs" variant="outline" onclick={() => editing.keepMine()} title="Keep your draft: updating the task will replace its newer code, knowingly">Keep mine</Button>
 			</span>
 		</div>
 	{/if}
@@ -367,8 +316,8 @@
 		problems={editing.problems}
 		onSave={() => void saver.flush()}
 		onSubmit={() => void chat.send()}
-		label={`The ${kind}'s code`}
-		placeholder={linked ? undefined : PLACEHOLDERS[kind]}
+		label="The task's code"
+		placeholder={linked ? undefined : "Ask Claude for the task in the chat, or write its setup here."}
 		height="auto"
 		class="min-h-0 flex-1 rounded-none border-0"
 	/>
@@ -402,7 +351,7 @@
 		{@const theirs = editing.theirs}
 		<div class="flex min-h-0 flex-1 flex-col" bind:clientWidth={viewWidth}>
 			<div class="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-3 py-1.5">
-				<span class="text-xs font-medium">The {kind}'s code now, compared with your draft</span>
+				<span class="text-xs font-medium">The task's code now, compared with your draft</span>
 				<span class="ml-auto flex flex-wrap gap-1">
 					<Button size="xs" variant="outline" onclick={() => (editing.loadTheirs(), close(pane))}>Load theirs</Button>
 					<Button size="xs" variant="outline" onclick={() => (editing.keepMine(), close(pane))}>Keep mine</Button>
@@ -428,68 +377,29 @@
 {#snippet runStatus()}
 	{#if t}
 		<RunStatus task={t} />
-	{:else if o}
-		<span class={editing.draft === o.code ? "text-muted-foreground" : "text-warning"}>{editing.draft === o.code ? "Saved" : "Unsaved changes"}</span>
-		<a class="font-mono text-muted-foreground hover:text-foreground hover:underline" href={`/orders/${o.name}`}>{o.name}</a>
 	{:else}
-		<span class={made.isError ? "text-destructive" : "text-faint"}>{!linked ? NOT_YET[kind] : made.isError ? "Couldn't load" : "Loading…"}</span>
+		<span class={task.isError ? "text-destructive" : "text-faint"}>{!linked ? "Not started" : task.isError ? "Couldn't load" : "Loading…"}</span>
 	{/if}
 {/snippet}
 
 
 {#snippet runPane()}
-	{#if kind === "task"}
-		<RunPane {linked} task={t} failed={task.error?.message} {feed} outcome={deployer.outcome} ondismiss={() => deployer.dismiss()} onsend={sendToChat} status={runStatus} />
-	{:else}
-		<OrderRunPane
-			order={o}
-			{linked}
-			failed={order.error?.message}
-			saved={o !== undefined && editing.draft === o.code}
-			{guildId}
-			onguild={chooseGuild}
-			outcome={deployer.outcome}
-			ondismiss={() => deployer.dismiss()}
-			onsend={sendToChat}
-			status={runStatus}
-		/>
-	{/if}
+	<RunPane {linked} task={t} failed={task.error?.message} {feed} outcome={deployer.outcome} ondismiss={() => deployer.dismiss()} onsend={sendToChat} status={runStatus} />
 {/snippet}
 
 <!-- The session's bar: what it's called and whether it's saved on the left; how it asks Claude, the other sessions and the
      one button that puts the code to work on the right (on a phone, a row under the name). -->
 <div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-2 py-1.5 sm:h-11 sm:flex-nowrap sm:py-0 md:px-3">
 	<div class="flex w-full min-w-0 items-center gap-1.5 sm:w-auto sm:flex-1">
-		<!-- What it builds: a switch until it's linked to the task or order it made, a quiet word after. -->
-		{#if linked}
-			<span class="shrink-0 px-1 text-xs text-faint">{kind === "task" ? "Task" : "Order"}</span>
-		{:else}
-			<Segmented label="What this session builds" options={KINDS} value={kind} onchange={chooseKind} />
-		{/if}
 		<!-- As wide as what's typed (up to a point), so what follows sits right after it. -->
 		<input
 			class="h-7 max-w-80 min-w-24 truncate rounded-md bg-transparent px-2 text-sm font-medium outline-none field-sizing-content placeholder:text-muted-foreground hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
 			bind:value={title}
 			oninput={() => saver.change({ title })}
 			maxlength={200}
-			placeholder={untitled}
-			aria-label={kind === "task" ? "What the task is called" : "What the order does"}
+			placeholder="Untitled task"
+			aria-label="What the task is called"
 		/>
-		{#if kind === "order"}
-			<!-- The word it's cast by: typed until it's saved, then fixed (and a link to it). -->
-			<span class="text-faint" aria-hidden="true">·</span>
-			{#if orderName}
-				<a href={`/orders/${orderName}`} class="shrink-0 font-mono text-xs text-muted-foreground hover:text-foreground" title="The word it's cast by">{orderName}</a>
-			{:else}
-				<input
-					class="h-7 w-32 shrink-0 rounded-md border border-input bg-transparent px-2 font-mono text-xs outline-none placeholder:text-faint focus-visible:border-ring"
-					bind:value={name}
-					maxlength={32}
-					placeholder="name, e.g. roll-call"
-					aria-label="The word the order is cast by"
-				/>
-			{/if}
-		{/if}
 		<SaveStatus {saver} />
 	</div>
 	<!-- On a phone, a row of its own under the name: the pickers on the left, the button that deploys on the right. -->
@@ -498,11 +408,11 @@
 		<SessionPicker current={visit.id} ondelete={deleteSession} />
 		<div class="ml-auto flex items-center gap-1.5 sm:ml-0">
 			<DeployButton
-				action={loading ? (kind === "task" ? "update" : "resave") : button.action}
-				why={loading ? `Loading the ${kind}…` : button.why}
+				action={loadingTask ? "update" : button.action}
+				why={loadingTask ? "Loading the task…" : button.why}
 				deploying={deployer.deploying}
 				{guildId}
-				onguild={chooseGuild}
+				onguild={(id) => ((guildId = id), saver.change({ guildId: id }))}
 				onclick={deploy}
 			/>
 		</div>

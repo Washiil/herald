@@ -11,13 +11,11 @@ import type {
 	DecreesResponse,
 	GuildsResponse,
 	HandledAs,
-	OrderDetail,
 	TaskDetail,
 	InboxResponse,
 	MemberMatch,
 	ModelSettings,
 	LogsResponse,
-	OrdersResponse,
 	OverviewResponse,
 	ProvidersResponse,
 	StudioSessionDetail,
@@ -37,7 +35,6 @@ export const keys = {
 	inbox: ["inbox"],
 	decrees: ["decrees"],
 	tasks: ["tasks"],
-	orders: ["orders"],
 	channels: ["channels"],
 	logs: ["logs"],
 	settings: ["settings"],
@@ -105,9 +102,6 @@ export const queries = {
 	tasks: () => queryOptions({ queryKey: keys.tasks, queryFn: ({ signal }) => api.get<TasksResponse>("/api/tasks", { signal }) }),
 	task: (id: string) =>
 		queryOptions({ queryKey: [...keys.tasks, id], queryFn: ({ signal }) => api.get<TaskDetail>(`/api/tasks/${id}`, { signal }) }),
-	orders: () => queryOptions({ queryKey: keys.orders, queryFn: ({ signal }) => api.get<OrdersResponse>("/api/orders", { signal }) }),
-	order: (name: string) =>
-		queryOptions({ queryKey: [...keys.orders, name], queryFn: ({ signal }) => api.get<OrderDetail>(`/api/orders/${name}`, { signal }) }),
 	blockedChannels: () =>
 		queryOptions({
 			queryKey: [...keys.channels, "blocked"],

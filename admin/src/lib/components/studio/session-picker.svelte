@@ -13,7 +13,7 @@
 	import { ago, usd } from "#lib/format.ts";
 	import { queries } from "#lib/queries.ts";
 
-	/** The Studio's sessions, touched last first: open one, start a new task or order, or delete the one open (`current`, null for none yet). */
+	/** The Studio's sessions, touched last first: open one, start a new task, or delete the one open (`current`, null for none yet). */
 	let { current, ondelete }: { current: number | null; ondelete: () => void } = $props();
 	let open = $state(false);
 	let deleting = $state(false);
@@ -31,7 +31,6 @@
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end" class="w-80 max-w-[calc(100vw-1rem)]">
 		<DropdownMenu.Item onSelect={() => goto("/studio")}><Plus /> New task</DropdownMenu.Item>
-		<DropdownMenu.Item onSelect={() => goto("/studio?kind=order")}><Plus /> New order</DropdownMenu.Item>
 		<DropdownMenu.Separator />
 		<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">Recent</DropdownMenu.Label>
 		<div class="max-h-[min(24rem,60svh)] overflow-y-auto">
@@ -46,9 +45,8 @@
 					<DropdownMenu.Item onSelect={() => goto(`/studio/${s.id}`)} class="items-start">
 						<Check class={["mt-0.5", s.id !== current && "invisible"]} />
 						<span class="grid min-w-0 flex-1 gap-0.5">
-							<span class={["truncate", !s.title && "text-muted-foreground italic"]}>{s.title || `Untitled ${s.kind}`}</span>
+							<span class={["truncate", !s.title && "text-muted-foreground italic"]}>{s.title || "Untitled task"}</span>
 							<span class="flex gap-1.5 text-xs text-muted-foreground">
-								{#if s.kind === "order"}<span>Order{#if s.order_name}&nbsp;<span class="font-mono">{s.order_name}</span>{/if}</span>·{/if}
 								{#if s.task_id}<span class="font-mono">{s.task_id}</span>·{/if}
 								<span>{ago(s.updated_at)}</span>
 								{#if s.messages}·<span>{s.messages} message{s.messages === 1 ? "" : "s"}, {usd(s.cost)}</span>{/if}

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import PenLine from "@lucide/svelte/icons/pen-line";
 	import Play from "@lucide/svelte/icons/play";
-	import Save from "@lucide/svelte/icons/save";
 	import Upload from "@lucide/svelte/icons/upload";
 	import type { Component } from "svelte";
 	import GuildPicker from "#lib/components/studio/guild-picker.svelte";
@@ -9,9 +8,8 @@
 	import type { DeployAction } from "#lib/studio/deploy.ts";
 
 	/**
-	 * The title bar's Start, Start again, Update or Rename for a task, Save or Update for an order (see deployButton; `why`
-	 * says why it can't), and before a start, the server to start it in when Herald is in more than one (`guildId`, null
-	 * for the home one).
+	 * The title bar's Start, Start again, Update or Rename (see deployButton; `why` says why it can't), and before a start,
+	 * the server to start it in when Herald is in more than one (`guildId`, null for the home one).
 	 */
 	let {
 		action,
@@ -34,13 +32,11 @@
 		again: { label: "Start again", busy: "Starting…", icon: Play, title: "Its task has ended: start a new one from this code" },
 		update: { label: "Update task", busy: "Updating…", icon: Upload, title: "Swap the task's code for this one now (if its new setup fails, it keeps the old one)" },
 		rename: { label: "Rename task", busy: "Renaming…", icon: PenLine, title: "Only the name changed: the task's description changes, and its code runs on as it is" },
-		save: { label: "Save order", busy: "Saving…", icon: Save, title: "Save the code as an order, cast by its name" },
-		resave: { label: "Update order", busy: "Saving…", icon: Upload, title: "Save this code (and description) as the order's" },
 	};
 	const look = $derived(LOOKS[action]);
 </script>
 
-{#if action === "start" || action === "again"}<GuildPicker {guildId} label="Start it in" {onguild} />{/if}
+{#if action === "start" || action === "again"}<GuildPicker {guildId} {onguild} />{/if}
 <span title={why ?? look.title}>
 	<Button size="sm" class="shrink-0" disabled={why !== null} {onclick}><look.icon />{deploying ? look.busy : look.label}</Button>
 </span>

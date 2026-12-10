@@ -11,14 +11,8 @@
 	import type { CodeEditing } from "#lib/editing.svelte.ts";
 	import { MOD } from "#lib/keys.ts";
 
-	/** A task's or order's code page: a toolbar, the editor on the left, and tabs on the right (below it on a phone). */
-	let {
-		editing,
-		thing,
-		onsave,
-		toolbar,
-		side,
-	}: { editing: CodeEditing; thing: string; onsave: () => void; toolbar: Snippet; side: Snippet } = $props();
+	/** A task's code page: a toolbar, the editor on the left, and tabs on the right (below it on a phone). */
+	let { editing, onsave, toolbar, side }: { editing: CodeEditing; onsave: () => void; toolbar: Snippet; side: Snippet } = $props();
 	const mobile = new IsMobile();
 	/** The editor fits its code: at least 20rem, at most what the screen leaves. */
 	const fit = (max: string) => `min(max(20rem, ${editing.draft.split("\n").length * 19 + 24}px), ${max})`;
@@ -43,7 +37,7 @@
 	{#if editing.theirs !== null}
 		<Alert>
 			<AlertDescription class="flex flex-wrap items-center gap-2">
-				This {thing} changed since you opened it.
+				This task changed since you opened it.
 				<Button size="sm" onclick={() => editing.loadTheirs()}>Load theirs</Button>
 				<Button size="sm" variant="outline" onclick={() => editing.keepMine()}>Keep mine</Button>
 			</AlertDescription>
@@ -51,12 +45,12 @@
 	{/if}
 
 	{#if mobile.current}
-		<CodeEditor bind:value={editing.draft} readonly={editing.readOnly} problems={editing.problems} onSave={onsave} height={fit("60svh")} label={`The ${thing}'s code`} />
+		<CodeEditor bind:value={editing.draft} readonly={editing.readOnly} problems={editing.problems} onSave={onsave} height={fit("60svh")} label="The task's code" />
 		<div>{@render side()}</div>
 	{:else}
 		<Resizable.PaneGroup direction="horizontal" class="rounded-md">
 			<Resizable.Pane defaultSize={60} minSize={30}>
-				<CodeEditor bind:value={editing.draft} readonly={editing.readOnly} problems={editing.problems} onSave={onsave} height={fit("calc(100svh - 14rem)")} label={`The ${thing}'s code`} />
+				<CodeEditor bind:value={editing.draft} readonly={editing.readOnly} problems={editing.problems} onSave={onsave} height={fit("calc(100svh - 14rem)")} label="The task's code" />
 			</Resizable.Pane>
 			<Resizable.Handle withHandle />
 			<Resizable.Pane defaultSize={40} minSize={25} class="pl-4">

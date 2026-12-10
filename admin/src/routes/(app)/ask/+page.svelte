@@ -18,7 +18,7 @@
 		"Who spent the most this week?",
 		"Which tasks fail most often?",
 		"How many DMs did strangers send per day this month?",
-		"Which orders are cast most, and by whom?",
+		"Which decrees were declined this week, and why?",
 	];
 	/** How many earlier turns a question is asked after (Herald takes at most 8). */
 	const CONTEXT_TURNS = 8;

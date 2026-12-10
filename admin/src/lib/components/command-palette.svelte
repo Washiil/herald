@@ -2,7 +2,6 @@
 	import CodeXml from "@lucide/svelte/icons/code-xml";
 	import LogOut from "@lucide/svelte/icons/log-out";
 	import Moon from "@lucide/svelte/icons/moon";
-	import ScrollText from "@lucide/svelte/icons/scroll-text";
 	import Settings from "@lucide/svelte/icons/settings";
 	import Sun from "@lucide/svelte/icons/sun";
 	import ListChecks from "@lucide/svelte/icons/list-checks";
@@ -18,7 +17,7 @@
 
 	/**
 	 * ⌘K (or the sidebar's search button): every page by section, Settings' sections, people, active tasks, and a few
-	 * actions (making a task or an order, for the monarch).
+	 * actions (making a task, for the monarch).
 	 */
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 	const client = useQueryClient();
@@ -112,7 +111,6 @@
 		<Command.Group heading="Actions">
 			{#if session.isMonarch}
 				<Command.Item value="new task studio" onSelect={run(() => goto("/studio"))}><CodeXml /><span>New task</span></Command.Item>
-				<Command.Item value="new order studio" onSelect={run(() => goto("/studio?kind=order"))}><ScrollText /><span>New order</span></Command.Item>
 			{/if}
 			<Command.Item value="toggle theme dark light" onSelect={run(toggleMode)}>
 				{#if mode.current === "dark"}<Sun />{:else}<Moon />{/if}

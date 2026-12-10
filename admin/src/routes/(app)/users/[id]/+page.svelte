@@ -1,15 +1,13 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
-	import type { AnyColumn } from "#lib/columns.ts";
 	import { page } from "$app/state";
 	import { toast } from "svelte-sonner";
-	import type { OrderSummary, UserHistory } from "$api";
+	import type { UserHistory } from "$api";
 	import { api } from "#lib/api.ts";
 	import { joined } from "#lib/timeline.ts";
-	import { sortable, taskColumns, when } from "#lib/columns.ts";
+	import { taskColumns } from "#lib/columns.ts";
 	import CourtActions from "#lib/components/court-actions.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
-	import EntityLink from "#lib/components/entity-link.svelte";
 	import LoadError from "#lib/components/load-error.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import Panel from "#lib/components/panel.svelte";
@@ -20,7 +18,6 @@
 	import StatusBadge from "#lib/components/status-badge.svelte";
 	import TaskRow from "#lib/components/task-row.svelte";
 	import TimelineList from "#lib/components/timeline-list.svelte";
-	import { renderComponent } from "#lib/components/ui/data-table/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import * as Tabs from "#lib/components/ui/tabs/index.js";
 	import UserAvatar from "#lib/components/user-avatar.svelte";
@@ -57,13 +54,6 @@
 			loadingOlder = false;
 		}
 	}
-
-	const orderColumns: AnyColumn<OrderSummary>[] = [
-		{ accessorKey: "name", header: sortable("Order"), cell: ({ row }) => renderComponent(EntityLink, { kind: "order", id: row.original.name }) },
-		{ accessorKey: "description", header: "Description" },
-		{ accessorKey: "uses", header: sortable("Cast"), meta: { numeric: true } },
-		when("last_used_at", "Last cast"),
-	];
 </script>
 
 {#if user.isError}
@@ -100,7 +90,6 @@
 		<Tabs.List>
 			<Tabs.Trigger value="timeline">Conversation</Tabs.Trigger>
 			<Tabs.Trigger value="tasks">Tasks <span class="text-muted-foreground tabular-nums">{u.tasks.length}</span></Tabs.Trigger>
-			<Tabs.Trigger value="orders">Orders <span class="text-muted-foreground tabular-nums">{u.orders.length}</span></Tabs.Trigger>
 			<Tabs.Trigger value="spend">Spend</Tabs.Trigger>
 		</Tabs.List>
 		<Tabs.Content value="timeline" class="min-w-0 pt-4">{#if history}<TimelineList {history} counts={u.historyCounts} more={next !== null} loading={loadingOlder} onolder={loadOlder} />{/if}</Tabs.Content>
@@ -108,9 +97,6 @@
 			<DataTable label="their tasks" data={u.tasks} columns={taskColumns({ owner: false, rows: u.tasks })} href={(t) => `/tasks/${t.id}`} empty="No tasks.">
 				{#snippet card(task)}<TaskRow {task} owner={false} />{/snippet}
 			</DataTable>
-		</Tabs.Content>
-		<Tabs.Content value="orders" class="pt-4">
-			<DataTable label="their orders" data={u.orders} columns={orderColumns} href={(o) => `/orders/${o.name}`} empty="No orders." />
 		</Tabs.Content>
 		<Tabs.Content value="spend" class="pt-4">
 			<Panel title="Spend per day" meta="30 days: their decrees and their tasks' ctx.ai calls">

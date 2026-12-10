@@ -7,10 +7,10 @@
 	import { queries } from "#lib/queries.ts";
 
 	/**
-	 * Which server the Studio acts in (`guildId`, null for the home one): where a task starts, or an order is cast once.
-	 * Nothing to pick, and nothing shown, while Herald is in only one. `label` heads the menu ("Start it in").
+	 * Which server the Studio acts in (`guildId`, null for the home one): where a task starts.
+	 * Nothing to pick, and nothing shown, while Herald is in only one.
 	 */
-	let { guildId, label, onguild }: { guildId: string | null; label: string; onguild: (id: string) => void } = $props();
+	let { guildId, onguild }: { guildId: string | null; onguild: (id: string) => void } = $props();
 	const guilds = createQuery(() => queries.guilds());
 	const chosen = $derived(guilds.data?.find((g) => (guildId === null ? g.home : g.id === guildId)));
 </script>
@@ -19,13 +19,13 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Button {...props} variant="ghost" size="sm" class="max-w-40 shrink-0 gap-1 px-2 text-xs text-muted-foreground" title={label}>
+				<Button {...props} variant="ghost" size="sm" class="max-w-40 shrink-0 gap-1 px-2 text-xs text-muted-foreground" title="The server the task will run in">
 					<Server class="size-3.5" /><span class="truncate">{chosen?.name ?? "Server"}</span><ChevronDown class="size-3 opacity-60" />
 				</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end" class="w-56">
-			<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">{label}</DropdownMenu.Label>
+			<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">Start it in</DropdownMenu.Label>
 			<DropdownMenu.RadioGroup value={chosen?.id ?? ""} onValueChange={(id) => id && onguild(id)}>
 				{#each guilds.data as guild (guild.id)}
 					<DropdownMenu.RadioItem value={guild.id}>{guild.name}{#if guild.home}<span class="ml-auto text-xs text-muted-foreground">home</span>{/if}</DropdownMenu.RadioItem>
