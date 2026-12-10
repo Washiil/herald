@@ -58,15 +58,26 @@ export function startOwner(herald: Herald, session: StudioSessionRow): Requester
   return courtier === null ? herald.monarch("admin UI") : herald.courtier(courtier);
 }
 
+/** The 409 for a session linked to a task that's gone: it can neither start nor move, as whose code it holds can't be told. */
+export function goneLink(session: StudioSessionRow): Response {
+  return apiError(
+    `The task this session was linked to (${session.task_id}) is gone, so whose code it holds can't be told: put it in a new session.`,
+    409,
+  );
+}
+
 /**
  * Why a session may not be linked to task `taskId` (or to none, for null), or null if it may: the task must be one the
  * session's owner may change, and a session of the monarch's holding a courtier's task's code stays linked to that
- * courtier's tasks, so what it starts stays theirs (see startOwner).
+ * courtier's tasks, so what it starts stays theirs (see startOwner); and one linked to a task that's gone stays as it is
+ * (goneLink).
  */
 export function linkRefusal(herald: Herald, session: StudioSessionRow, taskId: string | null): Response | null {
   const notTheirs = taskId === null ? null : changeRefusal(herald, taskId, sessionOwner(herald, session));
   if (notTheirs) return notTheirs;
-  const held = session.task_id === null ? null : (herald.store.getTask(session.task_id)?.owner_id ?? null);
+  const linked = session.task_id === null ? undefined : herald.store.getTask(session.task_id);
+  if (linked === null) return goneLink(session);
+  const held = linked?.owner_id ?? null;
   if (held === null || held === session.user_id) return null;
   const to = taskId === null ? null : (herald.store.getTask(taskId)?.owner_id ?? null);
   if (to === held) return null;

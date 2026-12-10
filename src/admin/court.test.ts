@@ -492,6 +492,9 @@ test("the monarch's session on a courtier's task starts it again as the courtier
   };
   expect(await callAs("monarch", `/api/studio/sessions/${queen.id}`, "PATCH", { taskId: null })).toEqual({ status: 403, data: held });
   expect(await callAs("monarch", `/api/studio/sessions/${queen.id}`, "PATCH", { taskId: monarchs })).toEqual({ status: 403, data: held });
+  const zeds = (await herald.tasks.create({ description: "Zed's", code: "1", commandId: null, ctx: {} as any, ownerId: OTHER })).id;
+  expect(await callAs("monarch", `/api/studio/sessions/${queen.id}`, "PATCH", { taskId: zeds })).toEqual({ status: 403, data: held }); // another courtier's
+  herald.tasks.cancel(zeds);
   expect(store.getStudioSession(queen.id)!.task_id).toBe(again.data.id);
   const another = await taskOf("owner");
   expect((await callAs("monarch", `/api/studio/sessions/${queen.id}`, "PATCH", { taskId: another })).status).toBe(200); // still Colden's
@@ -529,6 +532,14 @@ test("a session linked to a task that's gone starts nothing, as whose code it ho
     } as never,
   ]);
   expect(store.db.query("SELECT COUNT(*) AS n FROM tasks").get()).toEqual(tasksBefore);
+  // Nor can it be unlinked or relinked so as to start: whose code it holds still can't be told.
+  const elsewhere = await taskOf("monarch");
+  for (const taskId of [null, elsewhere]) {
+    expect(await callAs("monarch", `/api/studio/sessions/${queen.id}`, "PATCH", { taskId })).toEqual({ status: 409, data });
+  }
+  expect(store.getStudioSession(queen.id)!.task_id).toBe(gone);
+  expect((await startAs("monarch", queen.id)).status).toBe(409);
+  herald.tasks.cancel(elsewhere);
 });
 
 test("the monarch's session on a dismissed courtier's task can't start it at all", async () => {

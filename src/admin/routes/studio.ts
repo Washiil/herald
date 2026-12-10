@@ -13,7 +13,7 @@ import type {
   StudioTurnEvent,
 } from "../api.ts";
 import { codeSchema } from "../code.ts";
-import { changeRefusal, linkRefusal, mayTouchSession, requesterOf, sessionOwner, startOwner } from "../court.ts";
+import { changeRefusal, goneLink, linkRefusal, mayTouchSession, requesterOf, sessionOwner, startOwner } from "../court.ts";
 import { studioSessions } from "../queries.ts";
 import { apiError, ndjson, param, route } from "../registry.ts";
 import { people } from "../views.ts";
@@ -193,11 +193,7 @@ export const studioRoutes = [
       const running = session.task_id !== null && store.getTask(session.task_id)?.status === "active";
       if (running || starting.has(session.id)) return apiError("This session's task is already running: update it instead.", 409);
       const owner = startOwner(herald, session);
-      if (!owner)
-        return apiError(
-          `The task this session was linked to (${session.task_id}) is gone, so whose code it holds can't be told: put it in a new session.`,
-          409,
-        );
+      if (!owner) return goneLink(session);
       starting.add(session.id);
       try {
         const made = await createTask(herald, body, owner);
