@@ -7,6 +7,7 @@
 	import DataTable from "#lib/components/data-table.svelte";
 	import LiveTaskCard from "#lib/components/live-task-card.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
+	import QuietNote from "#lib/components/quiet-note.svelte";
 	import SectionHeading from "#lib/components/section-heading.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
 	import TaskActions from "#lib/components/task-actions.svelte";
@@ -14,7 +15,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import { queries } from "#lib/queries.ts";
-	import { isLive, LIVE_STATES, type LiveState, liveCounts, liveOrder } from "#lib/tasks.ts";
+	import { isLive, LIVE_STATES, type LiveState, liveCounts, liveOrder, NO_LIVE_TASKS } from "#lib/tasks.ts";
 
 	/** Active tasks as cards, filtered by state; the ones that ended this week in a table under them. */
 	const tasks = createQuery(() => queries.tasks());
@@ -59,9 +60,7 @@
 				{/each}
 			</div>
 		{:else}
-			<p class="rounded-lg border border-dashed px-4 py-5 text-muted-foreground">
-				{live?.length ? `No ${LABELS[show as LiveState].toLowerCase()} tasks now.` : "No task is running. A decree that keeps going (a listener or a timer) shows up here."}
-			</p>
+			<QuietNote>{live?.length ? `No ${LABELS[show as LiveState].toLowerCase()} tasks now.` : NO_LIVE_TASKS}</QuietNote>
 		{/if}
 	</section>
 
@@ -70,7 +69,7 @@
 		{#if tasks.isError}
 			<!-- (Why is said once, at the top of the page.) -->
 		{:else if ended && !ended.length}
-			<p class="rounded-lg border border-dashed px-4 py-5 text-muted-foreground">None ended this week.</p>
+			<QuietNote>None ended this week.</QuietNote>
 		{:else}
 			<DataTable label="tasks that ended this week" data={ended} {columns} filterable href={(t) => `/tasks/${t.id}`}>
 				{#snippet card(task)}<TaskRow {task} />{/snippet}

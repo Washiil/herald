@@ -10,6 +10,7 @@
 	import LiveTaskCard from "#lib/components/live-task-card.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import Panel from "#lib/components/panel.svelte";
+	import QuietNote from "#lib/components/quiet-note.svelte";
 	import SectionHeading from "#lib/components/section-heading.svelte";
 	import StatCard from "#lib/components/stat-card.svelte";
 	import StatRow from "#lib/components/stat-row.svelte";
@@ -22,7 +23,7 @@
 	import { effortPhrase } from "#lib/models.ts";
 	import { queries } from "#lib/queries.ts";
 	import { session } from "#lib/session.ts";
-	import { liveCounts, liveOrder } from "#lib/tasks.ts";
+	import { liveCounts, liveOrder, NO_LIVE_TASKS } from "#lib/tasks.ts";
 	import { TONE_TEXT } from "#lib/tones.ts";
 
 	const overview = createQuery(() => queries.overview());
@@ -130,10 +131,10 @@
 					{#each tasks.slice(0, CARDS) as task (task.id)}<LiveTaskCard {task} />{/each}
 				</div>
 			{:else}
-				<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-5 text-muted-foreground">
-					No task is running. A decree that keeps going (a listener or a timer) shows up here.
-					<Button variant="outline" size="sm" href="/studio"><Plus /> New task</Button>
-				</div>
+				<QuietNote>
+					{NO_LIVE_TASKS}
+					{#snippet actions()}<Button variant="outline" size="sm" href="/studio"><Plus /> New task</Button>{/snippet}
+				</QuietNote>
 			{/if}
 		</section>
 

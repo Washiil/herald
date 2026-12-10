@@ -6,7 +6,7 @@
 	import EmptyState from "#lib/components/empty-state.svelte";
 	import Markdown from "#lib/components/markdown.svelte";
 	import ChatReply from "#lib/components/studio/chat-reply.svelte";
-	import ReplyHeader from "#lib/components/studio/reply-header.svelte";
+	import ReplyHeader from "#lib/components/reply-header.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 	import { usd } from "#lib/format.ts";
 	import { MOD } from "#lib/keys.ts";

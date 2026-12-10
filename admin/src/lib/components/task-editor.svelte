@@ -125,11 +125,6 @@
 				<span>Task <span class="font-mono">{t.id}</span></span>
 				<span>· owned by <a class="hover:underline" href={`/users/${t.owner.id}`}>{t.owner.name ?? t.owner.id}</a></span>
 				{#if t.command_id !== null}<span>· from decree <EntityLink kind="decree" id={t.command_id} /></span>{/if}
-				{#if t.written_by_task}
-					<span title="It may never issue decrees, whoever changes its code later, so decrees can't set off decrees.">
-						· <span class="font-medium text-foreground">can't issue decrees</span>: a decree task <EntityLink kind="task" id={t.written_by_task} /> issued wrote its code
-					</span>
-				{/if}
 			</span>
 		{/snippet}
 	</PageHeader>

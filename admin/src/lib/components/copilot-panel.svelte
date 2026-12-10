@@ -6,6 +6,7 @@
 	import AiPending from "#lib/components/ai-pending.svelte";
 	import CodeDiff from "#lib/components/code-diff.svelte";
 	import Markdown from "#lib/components/markdown.svelte";
+	import ProblemList from "#lib/components/problem-list.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -55,11 +56,7 @@
 
 	{#if result && "code" in result}
 		<Markdown text={result.summary} />
-		{#if result.problems.length}
-			<ul class="text-sm text-destructive" aria-label="Problems with the proposal">
-				{#each result.problems as p, i (i)}<li>{p.line ? `Line ${p.line}: ` : ""}{p.message}</li>{/each}
-			</ul>
-		{/if}
+		<ProblemList problems={result.problems} label="Problems with the proposal" class="text-sm" />
 		<CodeDiff original={asked} modified={result.code} />
 		<div class="flex items-center gap-3">
 			<Button onclick={() => onuse(result.code)}>Use this</Button>

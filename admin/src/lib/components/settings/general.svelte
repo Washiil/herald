@@ -4,6 +4,7 @@
 	import type { Effort, ModelChoice, ModelRequest, ModelSettings } from "$api";
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
+	import MonarchOnly from "#lib/components/monarch-only.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
@@ -92,9 +93,9 @@
 					Overridden here; the file says {modelName(s.defaults.model)} at {effortPhrase(s.defaults.effort)} effort.
 				{/if}
 			{/snippet}
-			{#if session.isMonarch}
+			<MonarchOnly>
 				<Button variant="outline" disabled={isDefault || reset.isPending} onclick={() => reset.mutate(undefined)}>Reset</Button>
-			{/if}
+			</MonarchOnly>
 		</SettingsRow>
 	{/if}
 </SettingsGroup>

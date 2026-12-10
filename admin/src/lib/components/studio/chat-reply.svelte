@@ -4,7 +4,8 @@
 	import Undo2 from "@lucide/svelte/icons/undo-2";
 	import type { StudioMessage } from "$api";
 	import Markdown from "#lib/components/markdown.svelte";
-	import ReplyHeader from "#lib/components/studio/reply-header.svelte";
+	import ProblemList from "#lib/components/problem-list.svelte";
+	import ReplyHeader from "#lib/components/reply-header.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { modelName, usd } from "#lib/format.ts";
@@ -49,11 +50,7 @@
 	{/if}
 	{#if message.status === "stopped"}<p class="text-xs text-muted-foreground italic">Stopped before it finished{message.text ? "" : ", before it wrote anything"}.</p>{/if}
 
-	{#if message.problems.length}
-		<ul class="grid gap-0.5 text-xs text-destructive" aria-label="Problems with this version">
-			{#each message.problems as p, i (i)}<li>{p.line ? `Line ${p.line}: ` : ""}{p.message}</li>{/each}
-		</ul>
-	{/if}
+	<ProblemList problems={message.problems} label="Problems with this version" class="grid gap-0.5 text-xs" />
 
 	{#if message.code !== null && version !== undefined}
 		<!-- The version it wrote: its number and size, where it stands, and what can be done with it. -->

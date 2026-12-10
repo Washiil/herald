@@ -6,6 +6,9 @@ import { type TaskState, taskState } from "./badges.ts";
 export const LIVE_STATES = ["failing", "dormant", "running"] as const satisfies readonly TaskState[];
 export type LiveState = (typeof LIVE_STATES)[number];
 
+/** What a list of live tasks says when it's empty. */
+export const NO_LIVE_TASKS = "No task is running. A decree that keeps going (a listener or a timer) shows up here.";
+
 export const isLive = (state: TaskState): state is LiveState => (LIVE_STATES as readonly TaskState[]).includes(state);
 
 /** Units for a timer's period, largest first: what one of it is called, and how a count of them reads. */
