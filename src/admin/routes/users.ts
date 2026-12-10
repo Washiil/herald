@@ -3,7 +3,7 @@ import type { Herald } from "../../bot/herald.ts";
 import { appointCourtier, dismissCourtier } from "../../builtins/court.ts";
 import type { NoteRow } from "../../db/index.ts";
 import { findMember } from "../../discord/members.ts";
-import { noteText, saveNote } from "../../runtime/memory.ts";
+import { noteText, noteWithWords, saveNote } from "../../runtime/memory.ts";
 import { isStatusName } from "../../runtime/statuses.ts";
 import { isSnowflake, userIdFrom } from "../../util/snowflake.ts";
 import type {
@@ -102,6 +102,9 @@ function noteAbout(herald: Herald, id: string, noteId: string): NoteRow | Respon
   return note;
 }
 
+/** The answer to a note whose words another of the person's notes holds already: one is enough. */
+const keptAlready = (note: NoteRow) => apiError(`They have that note already (#${note.id}).`, 409);
+
 /** How much of each list of a user's history a page of it reads. */
 const RECENT = 50;
 const CHART_DAYS = 30;
@@ -178,7 +181,7 @@ export const userRoutes = [
       const text = noteText(body.text);
       if (!text.ok) return apiError(`Not saved: ${text.why}.`, 400);
       const saved = saveNote(herald.store, { about: id, text: text.text, by: user!.id, commandId: null });
-      if (!saved.fresh) return apiError(`They have that note already (#${saved.note.id}).`, 409);
+      if (!saved.fresh) return keptAlready(saved.note);
       return userNote(people(herald))(saved.note);
     },
   }),
@@ -191,8 +194,11 @@ export const userRoutes = [
       if (note instanceof Response) return note;
       const text = noteText(body.text);
       if (!text.ok) return apiError(`Not saved: ${text.why}.`, 400);
-      const edited = herald.store.rewriteNote(note.id, { text: text.text, at: Date.now(), byUser: user!.id });
-      return edited ? userNote(people(herald))(edited) : apiError("They have no such note.", 404);
+      const same = noteWithWords(herald.store, id, text.text);
+      if (same && same.id !== note.id) return keptAlready(same);
+      // noteAbout has just found it, so it's there to rewrite.
+      const edited = herald.store.rewriteNote(note.id, { text: text.text, at: Date.now(), byUser: user!.id })!;
+      return userNote(people(herald))(edited);
     },
   }),
   route({

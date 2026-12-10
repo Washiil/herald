@@ -484,6 +484,18 @@ test("a user's page lists their notes, readable by the court; only the monarch a
       data: { id: 1, text: "Likes green tea.", at: expect.any(Number), by: by(MONARCH), commandId: null },
     });
     expect(f.store.getNote(1)).toMatchObject({ user_id: COURTIER, text: "Likes green tea.", by_user: MONARCH, command_id: null });
+    // An edit into another of their notes' words is refused as a second copy would be; into its own words, it's saved again.
+    expect(await f.call(`${notes}/1`, { method: "PUT", body: { text: "Is the court's jester." } })).toEqual({
+      status: 409,
+      data: { error: "They have that note already (#2)." },
+    });
+    expect((await f.call<UserNote>(`${notes}/1`, { method: "PUT", body: { text: "Likes green tea." } })).status).toBe(200);
+    expect(
+      f.store
+        .notesOf(COURTIER)
+        .map((n) => n.text)
+        .toSorted(),
+    ).toEqual(["Is the court's jester.", "Likes green tea."]);
 
     // Ids and words are checked; a note that isn't theirs, or isn't at all, isn't found.
     const theirs = saveNote(f.store, { about: STRANGER, text: "Likes coffee.", by: MONARCH, commandId: null }).note.id;

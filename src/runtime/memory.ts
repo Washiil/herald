@@ -61,6 +61,11 @@ export function noteRefusal(requester: Requester, about: string | null): string 
   return "only the monarch may save a note about someone else";
 }
 
+/** The note about user `about` that holds these words already (`text` being a note, from noteText), if there is one. */
+export function noteWithWords(store: Store, about: string, text: string): NoteRow | undefined {
+  return store.notesOf(about).find((note) => note.text === text);
+}
+
 /** What saving a note did: saved it (dropping `dropped` older ones, to keep NOTES_KEPT), or found the same words kept already. */
 export type SavedNote = { note: NoteRow; fresh: true; dropped: number } | { note: NoteRow; fresh: false };
 
@@ -70,7 +75,7 @@ export type SavedNote = { note: NoteRow; fresh: true; dropped: number } | { note
  * Who may save it is the caller's to check (noteRefusal).
  */
 export function saveNote(store: Store, n: { about: string; text: string; by: string; commandId: number | null }): SavedNote {
-  const same = store.notesOf(n.about).find((note) => note.text === n.text);
+  const same = noteWithWords(store, n.about, n.text);
   if (same) return { note: same, fresh: false };
   const added = store.addNote({ userId: n.about, text: n.text, at: Date.now(), byUser: n.by, commandId: n.commandId }, NOTES_KEPT);
   return { ...added, fresh: true };
