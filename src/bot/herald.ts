@@ -6,6 +6,7 @@ import { type ChannelFinder, resolveChannel } from "../discord/channels.ts";
 import { type MemberFinder, memberFinder } from "../discord/members.ts";
 import { Personas } from "../discord/personas.ts";
 import { buildCtx, type CtxInput, forTask, type HeraldCtx } from "../runtime/ctx.ts";
+import { Statuses } from "../runtime/statuses.ts";
 import { TaskManager } from "../runtime/tasks/index.ts";
 import { tellUser } from "./notify.ts";
 
@@ -34,6 +35,8 @@ export class Herald {
    * acting, so a courtier's code can post as a persona without being allowed to manage webhooks.
    */
   readonly personas: Personas;
+  /** The statuses code puts on members, and when each ends (started at boot once tasks are restored). */
+  readonly statuses: Statuses;
   private readonly guildId: string | undefined;
 
   constructor({ client, store, monarchId, guildId, agent }: HeraldOptions) {
@@ -56,6 +59,11 @@ export class Herald {
         void this.tellUser(this.monarchId, text);
         if (row.owner_id) void this.tellUser(row.owner_id, text);
       },
+    });
+    this.statuses = new Statuses({
+      store,
+      announce: (name, payload, guildId) => this.tasks.emitHerald(name, payload, guildId),
+      outside: outsideActing,
     });
   }
 

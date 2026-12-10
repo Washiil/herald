@@ -107,6 +107,7 @@ export async function startFixture(
     call,
     get: async <T>(path: string) => (await call<T>(path)).data,
     stop: async () => {
+      herald.statuses.stop();
       herald.tasks.pauseAll();
       await admin.stop();
     },

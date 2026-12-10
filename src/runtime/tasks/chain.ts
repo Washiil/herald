@@ -31,6 +31,11 @@ export function currentChain(): Chain {
   return chain.getStore() ?? START;
 }
 
+/** Runs `fn` (and everything it awaits or schedules) as the start of a chain, in no task's code: what Herald does by itself. */
+export function beginChain<T>(fn: () => T): T {
+  return chain.run(START, fn);
+}
+
 /** Runs `fn` (and everything it awaits or schedules) as task `task`'s code, part of `link`. */
 export function inChain<T>(link: Chain, task: string, fn: () => T): T {
   return chain.run({ task, origin: link.origin, depth: link.depth }, fn);

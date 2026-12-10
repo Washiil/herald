@@ -5,7 +5,7 @@ import { type FakeReply, fakeClaude, toolUse } from "../ai/fake-claude.ts";
 import { openDb, Store } from "../db/index.ts";
 import { bus } from "../util/events.ts";
 import { DAY_MS } from "../util/time.ts";
-import { keepInboxPruned } from "./boot.ts";
+import { keepInboxPruned, onReady } from "./boot.ts";
 import { repliedDecree } from "./follow-up.ts";
 import { Herald } from "./herald.ts";
 import { tellPrivately } from "./notify.ts";
@@ -329,8 +329,12 @@ test("tellPrivately reports a DM reply that couldn't be sent", async () => {
   error.mockRestore();
 });
 
-test("shutdown runs the stoppers first, then pauses tasks without ending them, logs out and closes the database", async () => {
+test("shutdown runs the stoppers first, stops statuses' timer, pauses tasks without ending them, logs out and closes the database", async () => {
   const { store, client, herald } = setup();
+  herald.statuses.start();
+  herald.statuses.set("g1", "u1", "cursed", 60_000, "m");
+  const timers = () => (herald.statuses as any).timers.size as number;
+  expect(timers()).toBe(1);
   const calls: string[] = [];
   client.destroy = async () => void calls.push("destroy");
   const { id } = await herald.tasks.create({
@@ -350,6 +354,7 @@ test("shutdown runs the stoppers first, then pauses tasks without ending them, l
   expect(await shutdown(herald, stoppers)).toBe(1);
   error.mockRestore();
   expect(calls).toEqual(["admin, db open: active", "timer", "destroy"]);
+  expect(timers()).toBe(0); // its time is kept in the database, and the next boot goes on from there
   expect(herald.tasks.list()).toEqual([]);
   expect(() => store.getTask(id)).toThrow(); // closed
 });
@@ -366,4 +371,30 @@ test("older decrees and tasks get their channel's server, or the home server", (
     "g1",
     "g1",
   ]);
+});
+
+test("at boot, statuses whose time ran out while Herald was down end once tasks are restored, so they hear it; in safe mode too", async () => {
+  const overdue = (store: Store) =>
+    store.putStatus({ guildId: "g1", userId: "u1", name: "cursed", at: 1, expiresAt: 2, byUser: "m", byTask: null });
+  const { store, client, herald } = setup();
+  overdue(store);
+  store.insertTask({
+    id: "thear",
+    description: "hears",
+    code: `task.on("herald:status.end", (p) => ctx.kv.set("heard", p));`,
+    commandId: null,
+    guildId: "g1",
+  });
+  await onReady(herald, client, { safeMode: false });
+  await new Promise((r) => setTimeout(r, 15));
+  expect(store.kvGet("heard")).toEqual({ userId: "u1", status: "cursed", reason: "expired" });
+  expect(store.dueStatuses()).toEqual([]);
+  herald.statuses.stop();
+  herald.tasks.pauseAll();
+
+  const safe = setup();
+  overdue(safe.store);
+  await onReady(safe.herald, safe.client, { safeMode: true });
+  expect(safe.store.dueStatuses()).toEqual([]);
+  safe.herald.statuses.stop();
 });

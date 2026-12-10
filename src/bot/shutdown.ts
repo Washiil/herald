@@ -8,12 +8,12 @@ const FORCE_EXIT_MS = 10_000;
 export type Stopper = () => void | Promise<void>;
 
 /**
- * Stops Herald cleanly: the stoppers run first (one failing doesn't stop the rest), then running
- * tasks are paused (state saved, still active, so the next boot restores them), and the Discord
- * connection and the database are closed. Returns how many tasks were paused. Decrees still running
- * are cut off.
+ * Stops Herald cleanly: the stoppers run first (one failing doesn't stop the rest), then statuses stop keeping time (they
+ * keep their times; the next boot ends any that ran out meanwhile), running tasks are paused (state saved, still active,
+ * so the next boot restores them), and the Discord connection and the database are closed. Returns how many tasks were
+ * paused. Decrees still running are cut off.
  */
-export async function shutdown(herald: Pick<Herald, "tasks" | "client" | "store">, stoppers: Stopper[] = []): Promise<number> {
+export async function shutdown(herald: Pick<Herald, "tasks" | "statuses" | "client" | "store">, stoppers: Stopper[] = []): Promise<number> {
   for (const stop of stoppers) {
     try {
       await stop();
@@ -21,6 +21,7 @@ export async function shutdown(herald: Pick<Herald, "tasks" | "client" | "store"
       log.error("A stopper failed during shutdown", err);
     }
   }
+  herald.statuses.stop();
   const paused = herald.tasks.pauseAll();
   await herald.client.destroy();
   herald.store.db.close();
