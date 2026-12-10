@@ -45,7 +45,8 @@ public_url = ""
 courtier_login = ""
 
 [admin.discord]
-# Sign in with Discord, beside the token: you (the monarch) and the court. Courtiers can look but not change anything.
+# Sign in with Discord, beside the token: you (the monarch) and the court. Courtiers can look, change their own tasks only,
+# and spend on Claude (the Studio, Ask, the copilot, triage) on Herald's model, charged to them.
 # It's on when client_id, public_url and DISCORD_CLIENT_SECRET (in .env) are all set; setting only some is an error.
 # In the Discord developer portal (OAuth2 -> Redirects) add: <public_url>/api/auth/discord/callback
 client_id = ""
