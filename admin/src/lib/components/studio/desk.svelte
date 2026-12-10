@@ -310,6 +310,7 @@
 				</span>
 			</div>
 			<CodeDiff
+				label={diff.heading}
 				original={diff.original}
 				modified={diff.modified}
 				height="auto"

@@ -51,6 +51,9 @@
 	/** A figure's sort button sits flush right, over the figures. */
 	const headPlacement = (meta: { numeric?: boolean; minor?: boolean } | undefined) => [...placement(meta), meta?.numeric && "[&_[data-slot=button]]:-mr-2.5 [&_[data-slot=button]]:ml-0"];
 
+	/** How a header's column is sorted, for screen readers: on the header cell itself, and only on the one sorted by. */
+	const ariaSort = (sorted: false | "asc" | "desc") => (sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined);
+
 	/** Whether a click inside a row was on something of its own (a link, a button, a field), which the row mustn't also act on. */
 	const clickedControl = (event: MouseEvent) =>
 		event.target instanceof Element && !!event.target.closest("a, button, input, select, textarea, [role=button]");
@@ -132,7 +135,7 @@
 				{#each table.getHeaderGroups() as group (group.id)}
 					<Table.Row>
 						{#each group.headers as header (header.id)}
-							<Table.Head class={["bg-muted/50 first:pl-4 last:pr-4", ...headPlacement(header.column.columnDef.meta)]}>
+							<Table.Head class={["bg-muted/50 first:pl-4 last:pr-4", ...headPlacement(header.column.columnDef.meta)]} aria-sort={ariaSort(header.column.getIsSorted())}>
 								{#if !header.isPlaceholder}
 									<FlexRender content={header.column.columnDef.header} context={header.getContext()} />
 								{/if}

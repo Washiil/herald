@@ -57,7 +57,7 @@
 	{#if result && "code" in result}
 		<Markdown text={result.summary} />
 		<ProblemList problems={result.problems} label="Problems with the proposal" class="text-sm" />
-		<CodeDiff original={asked} modified={result.code} />
+		<CodeDiff original={asked} modified={result.code} label="Current code and the proposed change" />
 		<div class="flex items-center gap-3">
 			<Button onclick={() => onuse(result.code)}>Use this</Button>
 			<span class="text-xs text-muted-foreground">Copies it into the editor; nothing is saved until you save.</span>

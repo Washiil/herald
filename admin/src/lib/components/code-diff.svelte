@@ -15,8 +15,17 @@
 		modified,
 		height = "24rem",
 		layout = "auto",
+		label,
 		class: className,
-	}: { original: string; modified: string; height?: string; layout?: "auto" | "side-by-side" | "inline"; class?: string } = $props();
+	}: {
+		original: string;
+		modified: string;
+		height?: string;
+		layout?: "auto" | "side-by-side" | "inline";
+		/** What the two versions are, for screen readers. */
+		label: string;
+		class?: string;
+	} = $props();
 
 	let host: HTMLDivElement;
 	let monaco = $state<Monaco>();
@@ -50,7 +59,7 @@
 	$effect(() => view?.updateOptions({ renderSideBySide: layout !== "inline", useInlineViewWhenSpaceIsLimited: layout === "auto" }));
 </script>
 
-<div class={cn("relative overflow-hidden rounded-md border", className)} style:height aria-label="Current code and the proposed change">
+<div class={cn("relative overflow-hidden rounded-md border", className)} style:height role="group" aria-label={label}>
 	<div bind:this={host} class="absolute inset-0"></div>
 	{#if !view}<Skeleton class="absolute inset-0 rounded-none" />{/if}
 </div>
