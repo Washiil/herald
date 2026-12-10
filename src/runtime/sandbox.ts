@@ -51,7 +51,7 @@ function captureConsole(logs: string[], onLog?: (level: ConsoleLevel, line: stri
  * Compiles `code` as the body of an async function. Throws CodeBlockedError if it contains a
  * blocked pattern (see court/code-guard.ts) and SyntaxError if it doesn't parse.
  */
-export function compile(code: string) {
+function compile(code: string) {
   checkCode(code);
   return new AsyncFunction(...PARAMS, code);
 }

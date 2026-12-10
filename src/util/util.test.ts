@@ -25,7 +25,6 @@ test("truncate, show and listOr", () => {
   expect(show({ a: 1 })).toBe("{ a: 1 }");
   expect(listOr([], "none")).toBe("none");
   expect(listOr(["a", "b"], "none")).toBe("a, b");
-  expect(listOr(["a", "b"], "none", "; ")).toBe("a; b");
 });
 
 test("error helpers handle errors, error codes and non-errors", () => {

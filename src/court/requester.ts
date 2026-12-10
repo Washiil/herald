@@ -39,7 +39,7 @@ export function ownerIdOf(requester: Requester): string | null {
 export type Permission = "ok" | "missing" | "not-yours";
 
 /** `owner` is the courtier's id, null for the monarch's, or undefined if there's no such thing. */
-export function ownerPermission(owner: string | null | undefined, requester: Requester): Permission {
+function ownerPermission(owner: string | null | undefined, requester: Requester): Permission {
   if (owner === undefined) return "missing";
   if (isCourtier(requester) && owner !== requester.id) return "not-yours";
   return "ok";

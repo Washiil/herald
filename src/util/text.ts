@@ -28,6 +28,6 @@ export function chunk(text: string, size = DISCORD_CHUNK_SIZE): string[] {
 }
 
 /** "a, b, c", or `empty` when there's nothing to list. */
-export function listOr(items: string[], empty: string, separator = ", "): string {
-  return items.length ? items.join(separator) : empty;
+export function listOr(items: string[], empty: string): string {
+  return items.length ? items.join(", ") : empty;
 }
