@@ -261,6 +261,8 @@ export interface UserDetail extends UserSummary, UserHistory {
   tasks: TaskSummary[];
   /** The statuses on them (ctx.status), in every server, the oldest first. */
   statuses: UserStatus[];
+  /** What Herald remembers about them, the most recent first. */
+  notes: UserNote[];
   /** The last 30 days. */
   spendByDay: DaySpend[];
 }
@@ -298,6 +300,30 @@ export interface UserStatus {
 /** DELETE /api/users/:id/statuses/:guild/:name: whether they had it (it's announced to the server's tasks as cleared). */
 export interface StatusCleared {
   cleared: boolean;
+}
+
+/**
+ * A note Herald keeps on a user: what was said, when, who said it, and the decree that saved it. The court may read them;
+ * the monarch adds, edits and deletes them (an edit is the monarch's words, saved then: the note keeps only its id).
+ */
+export interface UserNote {
+  id: number;
+  /** Plain text on one line, 1 to 200 characters. */
+  text: string;
+  at: number;
+  by: Person;
+  /** The decree that saved it; null if it was saved or last edited in the panel. */
+  commandId: number | null;
+}
+
+/** POST /api/users/:id/notes (answered with the new UserNote) and PUT /api/users/:id/notes/:note (with the note as edited). */
+export interface NoteRequest {
+  text: string;
+}
+
+/** DELETE /api/users/:id/notes/:note */
+export interface NoteDeleted {
+  deleted: boolean;
 }
 
 /** POST and DELETE /api/users/:id/court */

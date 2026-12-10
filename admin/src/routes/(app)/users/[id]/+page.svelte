@@ -9,6 +9,7 @@
 	import CourtActions from "#lib/components/court-actions.svelte";
 	import DataTable from "#lib/components/data-table.svelte";
 	import LoadError from "#lib/components/load-error.svelte";
+	import NoteList from "#lib/components/note-list.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import Panel from "#lib/components/panel.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
@@ -92,6 +93,7 @@
 			<Tabs.Trigger value="timeline">Conversation</Tabs.Trigger>
 			<Tabs.Trigger value="tasks">Tasks <span class="text-muted-foreground tabular-nums">{u.tasks.length}</span></Tabs.Trigger>
 			<Tabs.Trigger value="statuses">Statuses <span class="text-muted-foreground tabular-nums">{u.statuses.length}</span></Tabs.Trigger>
+			<Tabs.Trigger value="notes">Notes <span class="text-muted-foreground tabular-nums">{u.notes.length}</span></Tabs.Trigger>
 			<Tabs.Trigger value="spend">Spend</Tabs.Trigger>
 		</Tabs.List>
 		<Tabs.Content value="timeline" class="min-w-0 pt-4">{#if history}<TimelineList {history} counts={u.historyCounts} more={next !== null} loading={loadingOlder} onolder={loadOlder} />{/if}</Tabs.Content>
@@ -101,6 +103,7 @@
 			</DataTable>
 		</Tabs.Content>
 		<Tabs.Content value="statuses" class="pt-4"><StatusList userId={u.id} statuses={u.statuses} /></Tabs.Content>
+		<Tabs.Content value="notes" class="pt-4"><NoteList userId={u.id} notes={u.notes} /></Tabs.Content>
 		<Tabs.Content value="spend" class="pt-4">
 			<Panel title="Spend per day" meta="30 days: their decrees and their tasks' ctx.ai calls">
 				<div class="p-4"><SpendChart days={u.spendByDay} range={lastDays(30)} /></div>

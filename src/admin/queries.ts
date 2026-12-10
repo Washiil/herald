@@ -109,7 +109,7 @@ export interface UserFacts {
 }
 
 /**
- * Everyone Herald has heard from or about (in its messages, decrees or court) and the monarch, most
+ * Everyone Herald has heard from or about (in its messages, decrees, court or notes) and the monarch, most
  * recently seen first; just `userId` if given.
  */
 export function userFacts(db: Database, monarchId: string, opts: { userId?: string; limit: number }): UserFacts[] {
@@ -118,6 +118,7 @@ export function userFacts(db: Database, monarchId: string, opts: { userId?: stri
       `WITH ids(id) AS (
          SELECT user_id FROM inbound_messages UNION SELECT COALESCE(user_id, $monarch) FROM commands
          UNION SELECT user_id FROM courtiers UNION SELECT $monarch
+         UNION SELECT user_id FROM herald_notes
        )
        SELECT ids.id, c.name AS courtier_name, c.added_at AS court_since,
               (SELECT user_name FROM inbound_messages WHERE user_id = ids.id ORDER BY id DESC LIMIT 1) AS seen_name,

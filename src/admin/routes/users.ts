@@ -1,10 +1,22 @@
 import { z } from "zod";
 import type { Herald } from "../../bot/herald.ts";
 import { appointCourtier, dismissCourtier } from "../../builtins/court.ts";
+import type { NoteRow } from "../../db/index.ts";
 import { findMember } from "../../discord/members.ts";
+import { noteText, saveNote } from "../../runtime/memory.ts";
 import { isStatusName } from "../../runtime/statuses.ts";
 import { isSnowflake, userIdFrom } from "../../util/snowflake.ts";
-import type { CourtChange, MemberMatch, StatusCleared, UserDetail, UserHistory, UserStatus } from "../api.ts";
+import type {
+  CourtChange,
+  MemberMatch,
+  NoteDeleted,
+  Person,
+  StatusCleared,
+  UserDetail,
+  UserHistory,
+  UserNote,
+  UserStatus,
+} from "../api.ts";
 import { evenPage } from "../history.ts";
 import { decreesOf, dmsOf, historyCounts, lastDays, messagesOf, spendByDay, tasksOf, userFacts } from "../queries.ts";
 import { apiError, param, route } from "../registry.ts";
@@ -66,6 +78,30 @@ function statusesOf(herald: Herald, userId: string): UserStatus[] {
   }));
 }
 
+/** A note's id, as a path gives it. */
+const NOTE_ID = /^\d{1,15}$/;
+/** What the panel sends as a note's words: checked as one saved by a decree is (noteText). */
+const noteRequest = z.object({ text: z.string() });
+
+/** A note as the panel shows it, with who said it named. */
+const userNote =
+  (person: (userId: string) => Person) =>
+  (n: NoteRow): UserNote => ({ id: n.id, text: n.text, at: n.at, by: person(n.by_user), commandId: n.command_id });
+
+/** What Herald remembers about a user, the most recent first. */
+function notesOf(herald: Herald, userId: string): UserNote[] {
+  return herald.store.notesOf(userId).map(userNote(people(herald)));
+}
+
+/** Note `noteId` about user `id`, or the response saying why there's none: an id that isn't one, or no such note about them. */
+function noteAbout(herald: Herald, id: string, noteId: string): NoteRow | Response {
+  if (userIdFrom(id) !== id) return apiError("That isn't a Discord user id.", 400);
+  if (!NOTE_ID.test(noteId)) return apiError("That isn't a note's id.", 400);
+  const note = herald.store.getNote(Number(noteId));
+  if (note?.user_id !== id) return apiError("They have no such note.", 404);
+  return note;
+}
+
 /** How much of each list of a user's history a page of it reads. */
 const RECENT = 50;
 const CHART_DAYS = 30;
@@ -97,6 +133,7 @@ export const userRoutes = [
         historyCounts: historyCounts(store.db, monarchId, id),
         tasks: taskSummaries(herald, tasksOf(store.db, monarchId, id, RECENT)),
         statuses: statusesOf(herald, id),
+        notes: notesOf(herald, id),
         spendByDay: spendByDay(store.db, monarchId, lastDays(CHART_DAYS), id),
       };
     },
@@ -129,6 +166,42 @@ export const userRoutes = [
       if (!isStatusName(name)) return apiError("That isn't a status's name.", 400);
       if (!herald.statuses.clear(guild!, id, name)) return apiError("They don't have that status there.", 404);
       return { cleared: true };
+    },
+  }),
+  // Notes are changes too, so the monarch's alone (the registry's default); their words are checked as a decree's are.
+  route({
+    method: "POST",
+    path: "/api/users/:id/notes",
+    body: noteRequest,
+    run: ({ herald, user, params: { id }, body }): UserNote | Response => {
+      if (userIdFrom(id) !== id) return apiError("That isn't a Discord user id.", 400);
+      const text = noteText(body.text);
+      if (!text.ok) return apiError(`Not saved: ${text.why}.`, 400);
+      const saved = saveNote(herald.store, { about: id, text: text.text, by: user!.id, commandId: null });
+      if (!saved.fresh) return apiError(`They have that note already (#${saved.note.id}).`, 409);
+      return userNote(people(herald))(saved.note);
+    },
+  }),
+  route({
+    method: "PUT",
+    path: "/api/users/:id/notes/:note",
+    body: noteRequest,
+    run: ({ herald, user, params: { id, note: noteId }, body }): UserNote | Response => {
+      const note = noteAbout(herald, id, noteId);
+      if (note instanceof Response) return note;
+      const text = noteText(body.text);
+      if (!text.ok) return apiError(`Not saved: ${text.why}.`, 400);
+      const edited = herald.store.rewriteNote(note.id, { text: text.text, at: Date.now(), byUser: user!.id });
+      return edited ? userNote(people(herald))(edited) : apiError("They have no such note.", 404);
+    },
+  }),
+  route({
+    method: "DELETE",
+    path: "/api/users/:id/notes/:note",
+    run: ({ herald, params: { id, note: noteId } }): NoteDeleted | Response => {
+      const note = noteAbout(herald, id, noteId);
+      if (note instanceof Response) return note;
+      return { deleted: herald.store.deleteNote(note.id) };
     },
   }),
   route({
