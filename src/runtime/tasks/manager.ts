@@ -193,10 +193,13 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     return handler?.live && handler.run === this.running.get(id) ? handler.run.row : null;
   }
 
-  /** The courtier who owns a task (null for the monarch's), or undefined if there's no such active task. */
-  ownerOf(id: string): string | null | undefined {
+  /**
+   * The courtier who owns a task (null for the monarch's), or undefined if there's no such active task in a server that
+   * meets `guildId`'s (sharesServer; left out, any server, as for peek).
+   */
+  ownerOf(id: string, guildId?: string | null): string | null | undefined {
     const row = this.running.get(id)?.row ?? this.deps.store.getTask(id);
-    return row && row.status === "active" ? row.owner_id : undefined;
+    return row && row.status === "active" && sharesServer(guildId, row.guild_id) ? row.owner_id : undefined;
   }
 
   /** Cancels every active task a courtier owns. */

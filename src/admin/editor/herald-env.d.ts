@@ -190,7 +190,7 @@ declare namespace Herald {
        * keys it hasn't set are left out. Null if there's no such task or it exposes nothing.
        */
       peek(id: string): Record<string, any> | null;
-      /** The courtier who owns a task (null for the monarch's), or undefined if there's no such active task. */
+      /** The courtier who owns a task of this server (null for the monarch's), or undefined if there's no such active task. */
       ownerOf(id: string): string | null | undefined;
       cancel(id: string): boolean;
     };

@@ -32,6 +32,8 @@ export interface TaskApi extends TaskOwners {
    * always gets one scoped to its own server (ctx.ts).
    */
   peek(id: string, guildId?: string | null): Record<string, unknown> | null;
+  /** The courtier who owns an active task (of server `guildId`, if given), null for the monarch's; undefined if none. */
+  ownerOf(id: string, guildId?: string | null): string | null | undefined;
   cancel(id: string): boolean;
 }
 

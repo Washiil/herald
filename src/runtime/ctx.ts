@@ -103,7 +103,7 @@ export interface CtxInput {
 }
 
 /** A ctx.ai that records its token usage against `attribution`. */
-export function trackedAi(claude: Claude, store: Store, attribution: Attribution): HeraldCtx["ai"] {
+function trackedAi(claude: Claude, store: Store, attribution: Attribution): HeraldCtx["ai"] {
   const onUsage = usageRecorder(store, "ai", attribution);
   return (prompt, opts) => claude.ask(prompt, opts, { onUsage });
 }
@@ -158,7 +158,7 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
     }),
     requester,
   };
-  return isCourtier(requester) ? restrictForCourtier(ctx, ctx.tasks, requester) : ctx;
+  return isCourtier(requester) ? restrictForCourtier(ctx) : ctx;
 }
 
 /**
@@ -179,13 +179,14 @@ function statusControls(statuses: Statuses, guildId: string | null, byUser: stri
   });
 }
 
-/** Task controls whose list, and what they can peek at, are only the tasks of server `guildId`. */
+/** Task controls that see only the tasks of server `guildId`: another server's task is as if it didn't exist. */
 function inServer(tasks: TaskApi, guildId: string | undefined): TaskApi {
+  const ownerOf = (id: string) => tasks.ownerOf(id, guildId);
   return Object.freeze({
     list: () => tasks.list(guildId),
     peek: (id: string) => tasks.peek(id, guildId),
-    ownerOf: (id: string) => tasks.ownerOf(id),
-    cancel: (id: string) => tasks.cancel(id),
+    ownerOf,
+    cancel: (id: string) => ownerOf(id) !== undefined && tasks.cancel(id),
   });
 }
 
@@ -211,20 +212,20 @@ function courtierKv(kv: HeraldCtx["kv"], courtierId: string): HeraldCtx["kv"] {
 }
 
 /**
- * A courtier's code gets a guarded database, a kv store of its own keys (courtierKv), and can cancel only its own tasks.
- * `requester` is ctx's frozen copy, so what it may cancel is decided by who it was built for.
+ * A courtier's code gets a guarded database, a kv store of its own keys (courtierKv), and can cancel only its own tasks
+ * (one that doesn't exist isn't cancelled, as for the monarch). ctx.requester is ctx's frozen copy, so what it may cancel
+ * is decided by who it was built for.
  */
-function restrictForCourtier(ctx: HeraldCtx, tasks: TaskApi, requester: Readonly<Requester>): HeraldCtx {
+function restrictForCourtier(ctx: HeraldCtx): HeraldCtx {
+  const { tasks, requester } = ctx;
   return {
     ...ctx,
     db: courtierDb(ctx.db),
     kv: courtierKv(ctx.kv, requester.id),
     tasks: Object.freeze({
-      list: () => tasks.list(),
-      peek: (id: string) => tasks.peek(id),
-      ownerOf: (id: string) => tasks.ownerOf(id),
+      ...tasks,
       cancel: (id: string) => {
-        if (taskPermission(tasks, id, requester) !== "ok") throw new CourtierForbiddenError("cancelling someone else's task");
+        if (taskPermission(tasks, id, requester) === "not-yours") throw new CourtierForbiddenError("cancelling someone else's task");
         return tasks.cancel(id);
       },
     }),

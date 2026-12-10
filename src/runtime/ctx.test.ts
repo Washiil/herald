@@ -53,7 +53,7 @@ test("a courtier's ctx: kv keys of their own, guarded db, only their own tasks, 
   const ctx = await pending;
   expect(() => ctx.db.query("SELECT * FROM kv").all()).toThrow(CourtierForbiddenError);
   expect(() => ctx.tasks.cancel("tm")).toThrow(CourtierForbiddenError);
-  expect(() => ctx.tasks.cancel("tx")).toThrow(CourtierForbiddenError);
+  expect(ctx.tasks.cancel("tx")).toBe(false); // no such task: nothing to refuse, as for the monarch
   ctx.tasks.cancel("tc");
   expect(cancelled).toEqual(["tc"]);
   expect(ctx.tasks.list()).toHaveLength(2);
@@ -113,6 +113,33 @@ test("code peeks only at tasks of its own server, the monarch's and a courtier's
     expect([ctx.tasks.peek(here), ctx.tasks.peek(there)]).toEqual([{ n: 1 }, null]);
   }
   expect(tasks.peek(there)).toEqual({ n: 1 }); // the manager's own, unscoped, is Herald's alone
+});
+
+test("code's ctx.tasks.ownerOf and cancel see only its own server's tasks: another server's is as if it didn't exist", async () => {
+  const store = new Store(openDb(":memory:"));
+  const tasks = new TaskManager({ client: new EventEmitter(), store, botId: () => "bot", taskCtx: async (_row, from) => from ?? {} });
+  const start = async (guildId: string) =>
+    (await tasks.create({ description: guildId, code: "", commandId: null, ctx: {}, ownerId: COURTIER.id, guildId })).id;
+  const guild = { id: "g1", members: { fetch: async () => null } } as never;
+  for (const requester of [MONARCH, COURTIER]) {
+    const here = await start("g1");
+    const there = await start("g2");
+    const ctx = await buildCtx({
+      client: {} as any,
+      claude: {} as any,
+      store,
+      monarchId: "m",
+      tasks,
+      personas: new Personas({ channels: { cache: new Map() } } as never),
+      statuses: new Statuses({ store, announce: () => {} }),
+      requester,
+      guild,
+      channel: null,
+    });
+    expect([ctx.tasks.ownerOf(here), ctx.tasks.ownerOf(there)]).toEqual([COURTIER.id, undefined]);
+    expect([ctx.tasks.cancel(there), ctx.tasks.cancel(here)]).toEqual([false, true]);
+    expect([tasks.ownerOf(here), tasks.ownerOf(there)]).toEqual([undefined, COURTIER.id]); // still running, untouched
+  }
 });
 
 test("code can't change who it acts for: not who is acting, what it may cancel, what Herald's guards apply or whose a status is", async () => {
