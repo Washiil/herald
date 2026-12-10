@@ -61,9 +61,10 @@ export async function allMembers(guild: Guild, now = Date.now()): Promise<Collec
   return fetch;
 }
 
-/** Fuzzy member lookup by id, mention, username, global name or nickname. Best matches first. */
+/** Fuzzy member lookup by id, mention, username, global name or nickname. Best matches first; a blank query matches no one. */
 export async function findMember(guild: Guild, query: string): Promise<GuildMember[]> {
   const q = query.trim().toLowerCase().replace(/^@/, "");
+  if (!q) return [];
   const id = userIdFrom(q);
   if (id) {
     const m = await guild.members.fetch(id).catch(() => null);
@@ -89,6 +90,7 @@ export function memberFinder(guild: Guild | null): MemberFinder {
 /** Resolves a mention, id or name to exactly one member, or explains why it couldn't. */
 export async function resolveMember(query: string, find: MemberFinder): Promise<GuildMember | string> {
   const q = query.trim().replace(/^@/, "");
+  if (!q) return "Name someone: mention them, or give their id or name.";
   const candidates = await find(q);
   if (!candidates.length) return `I can't find anyone called "${q}".`;
   if (candidates.length === 1) return candidates[0]!;
