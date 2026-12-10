@@ -33,14 +33,12 @@ export const decreeColumns: AnyColumn<DecreeSummary>[] = [
 	{ accessorKey: "id", header: sortable("Decree"), cell: ({ row }) => renderComponent(EntityLink, { kind: "decree", id: row.original.id }) },
 	{ ...when<DecreeSummary>("at", "When", true), meta: { minor: true } },
 	{ id: "by", accessorFn: (d) => d.by.name ?? d.by.id, header: sortable("Given by"), cell: ({ row }) => renderComponent(DecreeBy, { decree: row.original }), meta: { minor: true } },
-	{ accessorKey: "text", header: "Decree text", cell: ({ row }) => renderComponent(Truncated, { text: row.original.text, max: 90, expand: false }) },
+	{ accessorKey: "text", header: "Decree text", cell: ({ row }) => renderComponent(Truncated, { text: row.original.text, max: 90 }) },
 	{ accessorKey: "status", header: sortable("Status"), cell: ({ row }) => renderComponent(StatusDot, { kind: "decree", status: row.original.status }) },
 	{ accessorKey: "cost", header: sortable("Cost"), cell: ({ row }) => usd(row.original.cost), meta: { numeric: true, minor: true } },
 ];
 
 interface TaskColumnOptions {
-	/** A last column, e.g. restart and cancel on the tasks page. */
-	actions?: AnyColumn<TaskSummary>;
 	/** The owner column; left out where every task has the same owner (a user's page). */
 	owner?: boolean;
 	/** The tasks shown: the last-error column is left out when none has an error. */
@@ -48,7 +46,7 @@ interface TaskColumnOptions {
 }
 
 /** Task columns, without the ones that would say nothing for these tasks. */
-export function taskColumns({ actions, owner = true, rows }: TaskColumnOptions = {}): AnyColumn<TaskSummary>[] {
+export function taskColumns({ owner = true, rows }: TaskColumnOptions = {}): AnyColumn<TaskSummary>[] {
 	const errors = !rows || rows.some((t) => t.last_error);
 	const columns: (AnyColumn<TaskSummary> | false)[] = [
 		{ accessorKey: "id", header: sortable("Task"), cell: ({ row }) => renderComponent(EntityLink, { kind: "task", id: row.original.id }) },
@@ -56,7 +54,7 @@ export function taskColumns({ actions, owner = true, rows }: TaskColumnOptions =
 			accessorKey: "description",
 			header: "Description",
 			// Narrower while a last error shares the row, so the table fits the page.
-			cell: ({ row }) => renderComponent(Truncated, { text: row.original.description, expand: false, width: errors ? "max-w-[50vw] md:max-w-xs xl:max-w-sm" : undefined }),
+			cell: ({ row }) => renderComponent(Truncated, { text: row.original.description, width: errors ? "max-w-[50vw] md:max-w-xs xl:max-w-sm" : undefined }),
 		},
 		owner && {
 			id: "owner",
@@ -82,12 +80,10 @@ export function taskColumns({ actions, owner = true, rows }: TaskColumnOptions =
 					text: `${row.original.failures ? `${row.original.failures}× in a row: ` : ""}${row.original.last_error ?? ""}`,
 					// Red only for a live task's: an ended one's last error is history (its badge says how it ended).
 					tone: row.original.status === "active" ? "error" : undefined,
-					expand: false,
 					width: "max-w-[40vw] md:max-w-48 xl:max-w-60",
 				}),
 			meta: { minor: true },
 		},
-		actions ?? false,
 	];
 	return columns.filter((c) => c !== false);
 }

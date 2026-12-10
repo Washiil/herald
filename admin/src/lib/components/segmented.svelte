@@ -1,6 +1,4 @@
 <script lang="ts" generics="T extends string | number | boolean">
-	import type { Snippet } from "svelte";
-
 	/** A row of mutually exclusive choices, the chosen one raised: presets, filters, effort levels. */
 	let {
 		options,
@@ -8,7 +6,6 @@
 		label,
 		disabled = false,
 		onchange,
-		item,
 		wrap = false,
 	}: {
 		options: readonly { value: T; label: string; count?: number }[];
@@ -17,8 +14,6 @@
 		label: string;
 		disabled?: boolean;
 		onchange?: (value: T) => void;
-		/** Draws an option's content, in place of its label (and count). */
-		item?: Snippet<[{ value: T; label: string; count?: number }]>;
 		/** Wraps onto more lines when it doesn't fit, rather than scrolling sideways. */
 		wrap?: boolean;
 	} = $props();
@@ -45,12 +40,8 @@
 				onchange?.(option.value);
 			}}
 		>
-			{#if item}
-				{@render item(option)}
-			{:else}
-				{option.label}
-				{#if option.count !== undefined}<span class="text-faint tabular-nums">{option.count}</span>{/if}
-			{/if}
+			{option.label}
+			{#if option.count !== undefined}<span class="text-faint tabular-nums">{option.count}</span>{/if}
 		</button>
 	{/each}
 </div>

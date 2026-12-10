@@ -27,7 +27,7 @@
 	const show = (value: unknown) => {
 		const person = isSnowflake(value) ? people.get(String(value)) : undefined;
 		if (person) return renderComponent(UserCell, { id: person.id, name: person.name, avatar: person.avatar });
-		return renderComponent(Truncated, { text: cellText(value), max: 40, expand: false, width: "max-w-[40vw] md:max-w-xs" });
+		return renderComponent(Truncated, { text: cellText(value), max: 40, width: "max-w-[40vw] md:max-w-xs" });
 	};
 	/** Rows shown before "Show all": enough to read at a glance without a scroller inside the answer. */
 	const FIRST_ROWS = 10;
