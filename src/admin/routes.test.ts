@@ -201,6 +201,16 @@ test("a decree's page has its code, cost, the tasks it started and the message t
   store.finishCommand(ids.monarchDecree, "ok", "rang");
 });
 
+test("a decree with no logged message still says where it was given, when Herald can see the channel", async () => {
+  client.channels.cache.set("c1", { id: "c1", name: "town-square" });
+  try {
+    expect(await get<DecreeDetail>(`/api/decrees/${ids.monarchDecree}`)).toMatchObject({ message: null, channelName: "town-square" });
+  } finally {
+    client.channels.cache.delete("c1");
+  }
+  expect((await get<DecreeDetail>(`/api/decrees/${ids.monarchDecree}`)).channelName).toBeNull();
+});
+
 test("a declined decree is listed under its own status and never counts as failed", async () => {
   store.finishCommand(ids.monarchDecree, "error", "no bell");
   store.finishCommand(ids.courtierDecree, "declined", "only the monarch may kick");
