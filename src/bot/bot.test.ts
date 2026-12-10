@@ -647,3 +647,14 @@ test("an attachment's name is inert in the decree's context: it can't start a li
   );
   expect(turn.match(/^Requested by:.*$/gm)).toEqual(["Requested by: Colden (id c1), a COURTIER, not the monarch. Courtier limits apply."]);
 });
+
+test("statuses start keeping time at boot even if restoring tasks fails", async () => {
+  const { store, client, herald } = setup();
+  store.putStatus({ guildId: "g1", userId: "u1", name: "cursed", at: 1, expiresAt: 2, byUser: "m", byTask: null });
+  herald.tasks.restoreAll = async () => {
+    throw new Error("the database is locked");
+  };
+  await expect(onReady(herald, client, { safeMode: false })).rejects.toThrow("the database is locked");
+  expect(store.dueStatuses()).toEqual([]); // the one that ran out while Herald was down has ended
+  herald.statuses.stop();
+});

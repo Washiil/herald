@@ -10,7 +10,7 @@ import type { Herald } from "./herald.ts";
 /**
  * On login: restore persistent tasks (unless in safe mode) and tell the monarch about any that failed. Then statuses start
  * keeping time: those whose time ran out while Herald was down end now, after the tasks that would hear it are back
- * (in safe mode too, with tasks dormant).
+ * (in safe mode too, with tasks dormant, and even if restoring them failed, so statuses never stop running out).
  */
 export async function onReady(herald: Herald, client: Client<true>, { safeMode }: { safeMode: boolean }): Promise<void> {
   log.info(`Herald is ready as ${client.user.tag}.`);
@@ -20,9 +20,14 @@ export async function onReady(herald: Herald, client: Client<true>, { safeMode }
     herald.statuses.start();
     return;
   }
-  const { restored, failed } = await herald.tasks.restoreAll();
-  log.info(`Restored ${restored} task(s); ${failed.length} failed.`);
-  herald.statuses.start();
+  let failed: Awaited<ReturnType<Herald["tasks"]["restoreAll"]>>["failed"];
+  try {
+    const restoring = await herald.tasks.restoreAll();
+    failed = restoring.failed;
+    log.info(`Restored ${restoring.restored} task(s); ${failed.length} failed.`);
+  } finally {
+    herald.statuses.start();
+  }
   if (!failed.length) return;
   await herald.tellUser(
     herald.monarchId,
