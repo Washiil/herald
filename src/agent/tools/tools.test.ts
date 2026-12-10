@@ -42,6 +42,17 @@ test("courtiers are offered the task tools but not the monarch's", () => {
   expect(names(MONARCH)).toEqual(expect.arrayContaining(["read_task", "update_task", "manage_court", "read_decree_code", "report"]));
 });
 
+test("read_decree_code shows the code an earlier decree ran", async () => {
+  const { store, call } = setup();
+  const id = store.insertCommand({ channelId: "c", text: "ring the bell" });
+  expect(await call(MONARCH, "read_decree_code", { id })).toBe(`Decree #${id} ("ring the bell") ran no code.`);
+  store.appendCommandCode(id, { tool: "run_code", description: "ring", code: "await bell.ring();" });
+  expect(await call(MONARCH, "read_decree_code", { id })).toBe(
+    `Decree #${id}: "ring the bell"\n\n// 1. run_code: ring\nawait bell.ring();`,
+  );
+  expect(await call(MONARCH, "read_decree_code", { id: 999 })).toBe("No decree #999.");
+});
+
 test("update_task swaps the code and says so; read_task shows the new code and kept state", async () => {
   const { tasks, call } = setup();
   const { id } = await tasks.create({
