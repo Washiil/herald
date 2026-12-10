@@ -14,6 +14,7 @@ import {
   courtierDb,
   courtierDenial,
   courtierMayCall,
+  disconnect,
   installChannelBlockGuard,
   installListenerGuard,
   installRestGuard,
@@ -236,7 +237,7 @@ test("a courtier's raw client listener stays guarded when Discord fires it", asy
   await Bun.sleep(1);
   expect(outcomes).toHaveLength(1);
   expect(outcomes[0]).toBeInstanceOf(CourtierForbiddenError);
-  client.destroy();
+  await disconnect(client);
 });
 
 test("listeners registered during someone's work run in it (a courtier's as the courtier); others are left as they are", () => {
@@ -300,7 +301,7 @@ test("a courtier's message collector collects as the courtier and cleans up its 
   collector.stop();
   expect(client.listenerCount("messageCreate")).toBe(before);
   expect(client.listenerCount("guildDelete")).toBe(0);
-  client.destroy();
+  await disconnect(client);
 });
 
 test("courtier SQL may use x_ tables but not Herald's tables or schema changes", () => {
@@ -498,7 +499,7 @@ test("events from blocked channels never reach listeners, collectors or Herald i
   expect(seen).toEqual(["listener:open", "open-collector:open"]);
   collector.stop();
   openCollector.stop();
-  client.destroy();
+  await disconnect(client);
 });
 
 /**
@@ -651,5 +652,5 @@ test("discord.js's own webhook posts carry the thread in the query, and the guar
   await expect(webhook("77").send({ content: "x", threadId: "20" })).rejects.toBeInstanceOf(ChannelBlockedError); // a thread of blocked 10
   await expect(acting.run(COURTIER, () => webhook("88").send({ content: "x" }))).rejects.toBeInstanceOf(CourtierForbiddenError);
   expect(await acting.run(COURTIER, () => webhook("77").send({ content: "x" }))).toMatchObject({ id: "m1" });
-  client.destroy();
+  await disconnect(client);
 });

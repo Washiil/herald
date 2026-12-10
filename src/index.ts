@@ -10,6 +10,7 @@ import { installHooks } from "./bot/hooks.ts";
 import { onMessage } from "./bot/router.ts";
 import { exitOnSignals, type Stopper, shutdown } from "./bot/shutdown.ts";
 import { ConfigError, loadConfig, ROOT } from "./config/index.ts";
+import { connect } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
 import { createClient, explainDisallowedIntents } from "./discord/client.ts";
 import { errorMessage } from "./util/errors.ts";
@@ -86,7 +87,7 @@ if (config.admin.enabled) {
 exitOnSignals(herald, stoppers);
 
 try {
-  await client.login(config.discordToken);
+  await connect(client, config.discordToken);
 } catch (err) {
   log.error(`Could not log in to Discord (check DISCORD_TOKEN in .env): ${errorMessage(err)}`);
   await shutdown(herald, stoppers);

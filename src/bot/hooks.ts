@@ -1,4 +1,4 @@
-import { installCallbackGuards, installChannelBlockGuard, installRestGuard } from "../court/index.ts";
+import { installCallbackGuards, installChannelBlockGuard, installConnectionGuard, installRestGuard } from "../court/index.ts";
 import { installModerationLog } from "../discord/moderation-log.ts";
 import { installPostOrigins } from "../runtime/tasks/posts.ts";
 import type { Herald } from "./herald.ts";
@@ -8,7 +8,8 @@ import type { Herald } from "./herald.ts";
  * moderation log, and the post origins that tasks hearing Herald's posts depend on), so that the REST guard, wrapped
  * around them, refuses a request before they see it: a refused request is never logged as an action, nor noted as a
  * post. Then the guards on events: blocked channels, and the callbacks code registers, which keep the context of the work
- * that registered them (whose code, its scope, its chain) wherever they're called from.
+ * that registered them (whose code, its scope, its chain) wherever they're called from. Last, Herald's connection to
+ * Discord, which only Herald's own startup and shutdown may open or close.
  */
 export function installHooks(herald: Herald): void {
   const { client } = herald;
@@ -33,4 +34,6 @@ export function installHooks(herald: Herald): void {
   // manager's; and the same for what Bun calls with no context at all: EventTarget listeners (an AbortSignal's, a
   // MessagePort's...), their on… handlers, finalizers and performance observers.
   installCallbackGuards(client.rest);
+  // Logging Herald in or out, or its gateway, is Herald's own startup's and shutdown's alone.
+  installConnectionGuard();
 }

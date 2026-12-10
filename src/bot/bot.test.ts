@@ -1,8 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { Collection, Events, REST, Routes } from "discord.js";
+import { Client, Collection, Events, REST, Routes } from "discord.js";
 import { type FakeReply, fakeClaude, toolUse } from "../ai/fake-claude.ts";
-import { acting } from "../court/index.ts";
+import { acting, ConnectionGuardedError, disconnect } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { bus } from "../util/events.ts";
 import { workScope } from "../util/log.ts";
@@ -507,4 +507,15 @@ test("in a callback Bun runs with no context (an abort, a port's message, a broa
   expect(sent.filter((s) => s.includes("/bans/"))).toEqual([]);
   expect([forged.log, store.recentCommands(10), store.inbound({ limit: 10 })]).toEqual([[], [], []]);
   herald.tasks.pauseAll();
+});
+
+test("Herald's hooks hold its connection to Discord: no code may log it out or in, only its own startup and shutdown", async () => {
+  const { herald } = setup();
+  class OwnRest extends REST {} // (its own class: hooking REST itself would hook every other test's too)
+  herald.client.rest = new OwnRest();
+  installHooks(herald);
+  const client = new Client({ intents: [] });
+  await expect(client.destroy()).rejects.toBeInstanceOf(ConnectionGuardedError);
+  await expect(client.login("token")).rejects.toBeInstanceOf(ConnectionGuardedError);
+  await disconnect(client);
 });

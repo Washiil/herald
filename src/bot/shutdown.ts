@@ -1,3 +1,4 @@
+import { disconnect } from "../court/index.ts";
 import { log } from "../util/log.ts";
 import type { Herald } from "./herald.ts";
 
@@ -23,7 +24,7 @@ export async function shutdown(herald: Pick<Herald, "tasks" | "statuses" | "clie
   }
   herald.statuses.stop();
   const paused = herald.tasks.pauseAll();
-  await herald.client.destroy();
+  await disconnect(herald.client);
   herald.store.db.close();
   return paused;
 }
