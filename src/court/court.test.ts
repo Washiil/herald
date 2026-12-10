@@ -765,3 +765,31 @@ test("a collector's collect handler of the code's that throws is logged, and the
   );
   await disconnect(client);
 });
+
+test("a code's listener that throws on every event is logged for its first three throws, then once to say the rest aren't", () => {
+  const e = new EventEmitter();
+  const lines: { scope: string | null; text: string }[] = [];
+  const off = bus.on("log", (line) => void (line.text.includes("listener threw") && lines.push({ scope: line.scope, text: line.text })));
+  let heard = 0;
+  try {
+    workScope.run("task tbusy", () =>
+      acting.run(COURTIER, () =>
+        e.on("messageCreate", () => {
+          throw "a bug";
+        }),
+      ),
+    );
+    listenAsHerald(e, "messageCreate", () => heard++);
+    for (let i = 0; i < 10; i++) e.emit("messageCreate", {});
+  } finally {
+    off();
+  }
+  const threw = `A "messageCreate" listener threw (the event's other listeners still heard it)`;
+  expect(lines).toEqual([
+    { scope: "task tbusy", text: `${threw}: a bug` },
+    { scope: "task tbusy", text: `${threw}: a bug` },
+    { scope: "task tbusy", text: `${threw}: a bug` },
+    { scope: "task tbusy", text: `${threw} 3 times: further throws of it aren't logged.` },
+  ]);
+  expect(heard).toBe(10); // the others heard every one
+});

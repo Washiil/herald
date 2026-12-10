@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { inWork, outsideWork } from "../runtime/tasks/chain.ts";
-import { logUncaught, workScope } from "../util/log.ts";
+import { logger, logUncaught, workScope } from "../util/log.ts";
 import { bound, installContextGuard } from "./context-guard.ts";
 
 type Listener = ((...args: unknown[]) => unknown) & { listener?: Listener };
@@ -62,6 +62,9 @@ export function emitterPrototype(emitter: object): object {
   return proto;
 }
 
+/** How many throws of one listener are logged; after them, one line says the rest aren't, so a busy event can't fill the log. */
+const LOGGED_THROWS = 3;
+
 /** An event's name for a log line, made where it's registered: a string quoted (its first 64 characters), else its kind. */
 function eventName(event: unknown): string {
   return typeof event === "string" ? JSON.stringify(event.slice(0, 64)) : `a ${typeof event}`;
@@ -70,8 +73,8 @@ function eventName(event: unknown): string {
 /**
  * `listener` bound to the context it's registered in, if that's someone's work (inWork): every store, so a courtier's runs
  * as them, and a decree's or task's in its scope and chain, whoever fires the event. If it throws, that's caught and
- * logged (inertly, under that work's scope), so one bad listener of the code's can't stop the event's other listeners:
- * an emitter calls them in turn and stops at the first throw. (One that returns a promise which rejects goes, as before,
+ * logged (inertly, under that work's scope, its first LOGGED_THROWS throws), so one bad listener of the code's can't stop
+ * the event's other listeners: an emitter calls them in turn and stops at the first throw. (One that returns a promise which rejects goes, as before,
  * to the process's unhandled rejections, which Herald logs inertly; it stops nothing.) `.listener` lets `off(original)`
  * and `listeners()` see the original. Anything registered outside someone's work (Herald's own, discord.js's), and a
  * wrapper already made, is left as it is.
@@ -81,11 +84,14 @@ function bindToWork(listener: Listener, event: unknown): Listener {
   const call = bound(listener);
   const scope = workScope.getStore();
   const what = `A ${eventName(event)} listener threw (the event's other listeners still heard it)`;
+  let throws = 0;
   const wrapper = function (this: unknown, ...args: unknown[]) {
     try {
       return call.apply(this, args);
     } catch (err) {
-      logUncaught(what, err, scope);
+      throws++;
+      if (throws <= LOGGED_THROWS) logUncaught(what, err, scope);
+      if (throws === LOGGED_THROWS) logger(scope).error(`${what} ${LOGGED_THROWS} times: further throws of it aren't logged.`);
       return undefined;
     }
   } as Wrapper;
