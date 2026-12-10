@@ -14,7 +14,6 @@ export const CORE_TABLES = [
   "kv",
   "usage",
   "courtiers",
-  "orders",
   "blocked_channels",
   "herald_state",
   "inbound_messages",
