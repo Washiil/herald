@@ -178,14 +178,14 @@ test("deleting a session stops its turn, which then keeps nothing", async () => 
   expect(store.db.query("SELECT COUNT(*) AS n FROM studio_messages WHERE session_id = ?").get(session.id)).toEqual({ n: 0 });
 });
 
-test("one turn at a time per session; only the monarch may chat, about a session that exists, saying something", async () => {
+test("one turn at a time per session; only its owner or the monarch may chat, about a session that exists, saying something", async () => {
   script = () => ({ content: [text("Slowly…")], pace: 20 });
   const session = newSession("x");
   const first = turn(session.id, { instruction: "one", code: CODE });
   await until(() => store.studioMessages(session.id).length === 1);
   expect((await turn(session.id, { instruction: "two", code: CODE })).status).toBe(409);
   await first;
-  expect((await turn(session.id, { instruction: "one", code: CODE }, { as: fixture.cookieFor(COURTIER) })).status).toBe(403);
+  expect((await turn(session.id, { instruction: "one", code: CODE }, { as: fixture.cookieFor(COURTIER) })).status).toBe(404); // the monarch's
   expect((await turn(999999, { instruction: "one", code: CODE })).status).toBe(404);
   expect((await turn(session.id, { instruction: "  ", code: CODE })).status).toBe(400);
 });

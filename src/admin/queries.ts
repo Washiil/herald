@@ -267,14 +267,18 @@ export function schemaOf(db: Database): string {
   return [...tables].map(([table, cols]) => `${table}: ${cols.join(", ")}`).join("\n");
 }
 
-/** The Studio sessions touched last, without their drafts, with how many chat messages each has and what they cost. */
-export function studioSessions(db: Database, limit: number): StudioSessionsResponse {
+/**
+ * The Studio sessions touched last, without their drafts, with how many chat messages each has and what they cost: every
+ * one, or only courtier `userId`'s if given.
+ */
+export function studioSessions(db: Database, limit: number, userId?: string): Omit<StudioSessionsResponse[number], "owner">[] {
   return db
     .query(
       `SELECT s.id, s.kind, s.task_id, s.title, s.guild_id, s.model, s.effort, s.created_at, s.updated_at, s.user_id,
               COUNT(m.id) AS messages, COALESCE(SUM(m.cost_usd), 0) AS cost
        FROM studio_sessions s LEFT JOIN studio_messages m ON m.session_id = s.id
-       GROUP BY s.id ORDER BY s.updated_at DESC, s.id DESC LIMIT ?`,
+       WHERE $user IS NULL OR s.user_id = $user
+       GROUP BY s.id ORDER BY s.updated_at DESC, s.id DESC LIMIT $limit`,
     )
-    .all(limit) as StudioSessionsResponse;
+    .all({ $user: userId ?? null, $limit: limit }) as Omit<StudioSessionsResponse[number], "owner">[];
 }

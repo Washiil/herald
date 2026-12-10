@@ -468,7 +468,10 @@ export interface TaskCreateResponse {
   result: string;
 }
 
-/** POST /api/studio/sessions/:id/start: a task from the session's code, as POST /api/tasks makes one. */
+/**
+ * POST /api/studio/sessions/:id/start: a task from the session's code, as POST /api/tasks makes one, for whoever's code it is:
+ * the courtier owning the task it's linked to, else the session's courtier, else the monarch.
+ */
 export type StudioStartRequest = TaskCreateRequest;
 
 /**
@@ -484,16 +487,22 @@ export type GuildsResponse = { id: string; name: string; home: boolean }[];
 /** A Studio session without its code (draft and base): what saving one answers. */
 export type StudioSessionHead = Omit<StudioSessionRow, "draft" | "base">;
 
-/** GET /api/studio/sessions?limit: the sessions touched last first, each with how many chat messages it has and what they cost. */
-export type StudioSessionsResponse = (StudioSessionHead & { messages: number; cost: number })[];
+/**
+ * GET /api/studio/sessions?limit: the sessions touched last first, each with how many chat messages it has, what they cost
+ * and whose it is (the monarch is shown everyone's, a courtier only their own).
+ */
+export type StudioSessionsResponse = (StudioSessionHead & { messages: number; cost: number; owner: Person })[];
 
 /** A message of a Studio chat as the panel shows it: a reply's code comes with Herald's problems with it, and what it looked up. */
 export type StudioMessage = Omit<StudioMessageRow, "lookups"> & { problems: CodeProblem[]; lookups: string[] };
 
-/** GET /api/studio/sessions/:id: the session, its draft and base, and its chat (oldest first). */
-export type StudioSessionDetail = StudioSessionRow & { messages: StudioMessage[] };
+/** GET /api/studio/sessions/:id: the session, its draft and base, whose it is, and its chat (oldest first). */
+export type StudioSessionDetail = StudioSessionRow & { owner: Person; messages: StudioMessage[] };
 
-/** POST /api/studio/sessions/:id/turn: what the monarch asks, and the code in the editor as it is now (hand edits count). */
+/**
+ * POST /api/studio/sessions/:id/turn: what's asked, and the code in the editor as it is now (hand edits count). Its owner's
+ * or the monarch's to send; Claude builds for the session's owner.
+ */
 export interface StudioTurnRequest {
   instruction: string;
   code: string;
@@ -501,8 +510,8 @@ export interface StudioTurnRequest {
 
 /**
  * POST /api/studio/sessions/:id/turn answers with newline-delimited JSON, one event per line, as Claude writes:
- * `sent`, the monarch's message as stored; `title`, a name for a task that has none (the panel takes it only if the
- * monarch hasn't typed one); `lookup`, something Claude looked up (by its label); `text`, the next piece of the reply; and last `reply`, the reply as stored (done, stopped
+ * `sent`, the message asked as stored; `title`, a name for a task that has none (the panel takes it only if none has
+ * been typed); `lookup`, something Claude looked up (by its label); `text`, the next piece of the reply; and last `reply`, the reply as stored (done, stopped
  * or failed), its code split from its words and checked; `ping` every 15 seconds says it's still going, and means nothing
  * else. Closing the request stops Claude.
  */
@@ -521,8 +530,8 @@ export interface StudioSessionCreate {
 }
 
 /**
- * POST /api/studio/open: a task's latest session, or a new one starting from the task's description and code (its draft and
- * base both the task's code). Answers with its head.
+ * POST /api/studio/open: the signed-in person's latest session on a task, or a new one of theirs starting from the task's
+ * description and code (its draft and base both the task's code). Answers with its head. A courtier may open only their own tasks.
  */
 export interface StudioOpenRequest {
   taskId: string;

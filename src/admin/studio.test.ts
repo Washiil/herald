@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import type { StudioSessionDetail, StudioSessionHead, StudioSessionsResponse } from "./api.ts";
-import { COURTIER, startFixture } from "./test-fixture.ts";
+import { COURTIER, MONARCH, startFixture } from "./test-fixture.ts";
 
 const fixture = await startFixture();
 const { store, admin, call, get } = fixture;
@@ -29,7 +29,7 @@ test("a new task's session starts where DM decrees act, and keeps its draft out 
   const detail = await get<StudioSessionDetail>(`/api/studio/sessions/${made.id}`);
   expect(detail).toMatchObject({ id: made.id, draft: "task.on('messageCreate', () => {});", base: null, messages: [] });
   const listed = (await get<StudioSessionsResponse>("/api/studio/sessions")).find((s) => s.id === made.id);
-  expect(listed).toEqual({ ...made, messages: 0, cost: 0 });
+  expect(listed).toEqual({ ...made, messages: 0, cost: 0, owner: { id: MONARCH, name: "queen", avatar: "https://cdn.example/queen.png" } });
 
   expect((await create()).title).toBe(""); // nothing typed yet is fine: the panel only makes one once something is
   expect((await call(`/api/studio/sessions/999999`)).status).toBe(404);
@@ -94,10 +94,12 @@ test("deleting a session takes its chat with it and leaves its task alone", asyn
   expect((await call(`/api/studio/sessions/${data.id}`, { method: "DELETE" })).status).toBe(404);
 });
 
-test("a courtier can't list or read the Studio's sessions, drafts included", async () => {
+test("a courtier can't list or read the monarch's sessions, drafts included: to them there's no such session", async () => {
   const { id } = await create({ draft: "secret plans" });
-  for (const path of ["/api/studio/sessions", `/api/studio/sessions/${id}`]) {
+  const asCourtier = async <T>(path: string) => {
     const res = await fetch(admin.url + path, { headers: { cookie: fixture.cookieFor(COURTIER) } });
-    expect([path, res.status]).toEqual([path, 403]);
-  }
+    return { status: res.status, data: (await res.json()) as T };
+  };
+  expect((await asCourtier<StudioSessionsResponse>("/api/studio/sessions")).data.some((s) => s.id === id)).toBe(false);
+  expect(await asCourtier(`/api/studio/sessions/${id}`)).toEqual({ status: 404, data: { error: "No such Studio session." } });
 });

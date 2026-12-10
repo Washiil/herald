@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Herald } from "../../bot/herald.ts";
 import { EFFORTS } from "../../config/index.ts";
+import { isCourtier, ownerIdOf, type Requester } from "../../court/index.ts";
 import type { StudioKind, StudioSessionRow } from "../../db/index.ts";
 import { shown, studioTurn, taskStatus } from "../ai/studio.ts";
 import type {
@@ -12,9 +13,10 @@ import type {
   StudioTurnEvent,
 } from "../api.ts";
 import { codeSchema } from "../code.ts";
-import { requesterOf } from "../court.ts";
+import { changeRefusal, linkRefusal, mayTouchSession, requesterOf, startOwner } from "../court.ts";
 import { studioSessions } from "../queries.ts";
 import { apiError, ndjson, param, route } from "../registry.ts";
+import { people } from "../views.ts";
 import { choosable } from "./settings.ts";
 import { createTask, newTask } from "./tasks.ts";
 
@@ -32,9 +34,13 @@ const starting = new Set<number>();
 /** The turn under way in each session (one at a time), to stop it if the session is deleted. */
 const turns = new Map<number, AbortController>();
 
-/** A session's row, or the 404 saying there's none. */
-function sessionOr404(herald: Herald, id: number): StudioSessionRow | Response {
-  return herald.store.getStudioSession(id) ?? apiError("No such Studio session.", 404);
+/**
+ * A session's row, if `requester` may touch it (the monarch any, a courtier their own); else the 404 saying there's none, as
+ * someone else's is to a courtier, so its id gives nothing away.
+ */
+function sessionOr404(herald: Herald, id: number, requester: Requester): StudioSessionRow | Response {
+  const session = herald.store.getStudioSession(id);
+  return session && mayTouchSession(session, requester) ? session : apiError("No such Studio session.", 404);
 }
 
 /** How the turn's status line reads for each kind: how the task runs. */
@@ -43,62 +49,77 @@ const STATUS: Record<StudioKind, (herald: Herald, s: StudioSessionRow, draft: st
 };
 
 /**
- * The Studio's sessions: one task being built with Claude each, kept with its draft and chat. The monarch's alone, reads
- * included (they hold drafts of code that may not run yet). Deleting a session never touches its task.
+ * The Studio's sessions: one task being built with Claude each, kept with its draft and chat, and whose it is. The court
+ * uses it: a courtier sees and touches only their own sessions (they hold drafts of code that may not run yet, and chats),
+ * the monarch everyone's. A session acts for its owner whoever is at it: the tasks it starts and links to are theirs, and a
+ * courtier's asks Claude with Herald's own model and effort, as a courtier. Deleting a session never touches its task.
  */
 export const studioRoutes = [
   route({
     method: "GET",
     path: "/api/studio/sessions",
-    access: "monarch",
+    access: "court",
     query: z.object({ limit: param.limit(100, 30) }),
-    run: ({ herald, query }): StudioSessionsResponse => studioSessions(herald.store.db, query.limit),
+    run: ({ herald, query, user }): StudioSessionsResponse => {
+      const requester = requesterOf(herald, user!);
+      const person = people(herald);
+      const listed = studioSessions(herald.store.db, query.limit, isCourtier(requester) ? requester.id : undefined);
+      return listed.map((s) => ({ ...s, owner: person(s.user_id ?? herald.monarchId) }));
+    },
   }),
   route({
     method: "POST",
     path: "/api/studio/sessions",
-    access: "monarch",
+    access: "court",
     body: z.object({ title: title.optional(), draft: codeSchema.optional() }),
-    // A new task's: it acts where DM decrees do, until it's started.
-    run: ({ herald, body }): StudioSessionHead =>
+    // A new task's, the signed-in person's: it acts where DM decrees do, until it's started.
+    run: ({ herald, body, user }): StudioSessionHead =>
       head(
         herald.store.createStudioSession({
           title: body.title ?? "",
           guildId: herald.homeGuild()?.id ?? null,
           draft: body.draft ?? "",
           base: null,
+          userId: ownerIdOf(requesterOf(herald, user!)),
         }),
       ),
   }),
   route({
     method: "POST",
     path: "/api/studio/open",
-    access: "monarch",
+    access: "court",
     body: z.object({ taskId: z.string().min(1).max(64) }),
-    run: ({ herald, body }): StudioSessionHead | Response => {
+    // The signed-in person's own session on the task: a courtier may open only their own tasks (others' stay to read on
+    // their pages), and nobody resumes someone else's chat this way.
+    run: ({ herald, body, user }): StudioSessionHead | Response => {
       const { store } = herald;
-      const latest = store.latestStudioSession(body.taskId);
+      const requester = requesterOf(herald, user!);
+      const notYours = changeRefusal(herald, body.taskId, requester);
+      if (notYours) return notYours;
+      const userId = ownerIdOf(requester);
+      const latest = store.latestStudioSession(body.taskId, userId);
       if (latest) return head(latest);
       const task = store.getTask(body.taskId);
       if (!task) return apiError("No such task.", 404);
       const { id, description, guild_id, code } = task;
-      return head(store.createStudioSession({ taskId: id, title: description, guildId: guild_id, draft: code, base: code }));
+      return head(store.createStudioSession({ taskId: id, title: description, guildId: guild_id, draft: code, base: code, userId }));
     },
   }),
   route({
     method: "GET",
     path: "/api/studio/sessions/:id",
-    access: "monarch",
-    run: ({ herald, params }): StudioSessionDetail | Response => {
-      const row = sessionOr404(herald, idOf(params));
+    access: "court",
+    run: ({ herald, params, user }): StudioSessionDetail | Response => {
+      const row = sessionOr404(herald, idOf(params), requesterOf(herald, user!));
       if (row instanceof Response) return row;
-      return { ...row, messages: herald.store.studioMessages(row.id).map(shown) };
+      const owner = people(herald)(row.user_id ?? herald.monarchId);
+      return { ...row, owner, messages: herald.store.studioMessages(row.id).map(shown) };
     },
   }),
   route({
     method: "PATCH",
     path: "/api/studio/sessions/:id",
-    access: "monarch",
+    access: "court",
     body: z
       .object({
         title: title.optional(),
@@ -110,23 +131,30 @@ export const studioRoutes = [
         effort: z.enum(EFFORTS).nullable().optional(),
       })
       .refine((b) => Object.values(b).some((v) => v !== undefined), "Send something to change."),
-    run: ({ herald, params, body }): StudioSessionHead | Response => {
+    run: ({ herald, params, body, user }): StudioSessionHead | Response => {
+      const session = sessionOr404(herald, idOf(params), requesterOf(herald, user!));
+      if (session instanceof Response) return session;
       if (body.model && !choosable(herald, body.model)) return apiError(`${body.model} isn't one of the models Herald offers.`, 400);
       if (body.taskId && !herald.store.getTask(body.taskId)) return apiError("No such task.", 400);
+      // Linked, it would update and start the task as its owner: only one the session's owner may change, and never away
+      // from the courtier whose code it holds.
+      const unlinkable = body.taskId === undefined ? null : linkRefusal(herald, session, body.taskId);
+      if (unlinkable) return unlinkable;
       if (body.guildId && !herald.client.guilds.cache.has(body.guildId)) return apiError("Herald isn't in that server.", 400);
-      const id = idOf(params);
-      if (!herald.store.updateStudioSession(id, body)) return apiError("No such Studio session.", 404);
-      return head(herald.store.getStudioSession(id)!);
+      if (!herald.store.updateStudioSession(session.id, body)) return apiError("No such Studio session.", 404);
+      return head(herald.store.getStudioSession(session.id)!);
     },
   }),
   route({
     method: "POST",
     path: "/api/studio/sessions/:id/turn",
-    access: "monarch",
+    access: "court",
     timeout: 0, // Claude may think a long while before the first word
     body: z.object({ instruction: z.string().trim().min(1).max(4000), code: codeSchema }),
-    run: ({ herald, hub, params, body, req }) => {
-      const session = sessionOr404(herald, idOf(params));
+    // A turn stops at its next ping once whoever asked is signed out (say, a courtier dismissed meanwhile), as the event
+    // stream does: it keeps what it got, as a reply stopped part way.
+    run: ({ herald, hub, auth, params, body, req, user }) => {
+      const session = sessionOr404(herald, idOf(params), requesterOf(herald, user!));
       if (session instanceof Response) return session;
       const status = STATUS[session.kind](herald, session, body.code, hub.recentEvents());
       if (turns.has(session.id)) return apiError("Claude is still answering in this session.", 409);
@@ -141,25 +169,33 @@ export const studioRoutes = [
             if (turns.get(session.id) === turn) turns.delete(session.id); // a newer turn's lock isn't this one's to release
           }
         },
-        { ping: { type: "ping" }, stop: turn.signal },
+        { ping: { type: "ping" }, stop: turn.signal, alive: () => auth.sessionUser(req) !== null },
       );
     },
   }),
   route({
     method: "POST",
     path: "/api/studio/sessions/:id/start",
-    access: "monarch",
+    access: "court",
     body: newTask,
-    // One step, so a session is never left unlinked from a task it started (which a second start would run again).
+    // One step, so a session is never left unlinked from a task it started (which a second start would run again). The task
+    // is whoever's code it is (see startOwner), whoever starts it: a courtier's code never runs as the monarch for being
+    // started by them, nor for being opened by them from the courtier's task.
     run: async ({ herald, params, body, user }): Promise<StudioStartResponse | Response> => {
       const { store } = herald;
-      const session = sessionOr404(herald, idOf(params));
+      const session = sessionOr404(herald, idOf(params), requesterOf(herald, user!));
       if (session instanceof Response) return session;
       const running = session.task_id !== null && store.getTask(session.task_id)?.status === "active";
       if (running || starting.has(session.id)) return apiError("This session's task is already running: update it instead.", 409);
+      const owner = startOwner(herald, session);
+      if (!owner)
+        return apiError(
+          `The task this session was linked to (${session.task_id}) is gone, so whose code it holds can't be told: put it in a new session.`,
+          409,
+        );
       starting.add(session.id);
       try {
-        const made = await createTask(herald, body, requesterOf(herald, user!));
+        const made = await createTask(herald, body, owner);
         if (made instanceof Response) return made;
         if (made.outcome === "failed")
           store.discardFailedTask(made.id); // nothing ran: a fixed draft starts a fresh one
@@ -175,12 +211,13 @@ export const studioRoutes = [
   route({
     method: "DELETE",
     path: "/api/studio/sessions/:id",
-    access: "monarch",
+    access: "court",
     // A turn under way stops first; it keeps nothing once its session is gone.
-    run: ({ herald, params }) => {
-      const id = idOf(params);
-      turns.get(id)?.abort();
-      return herald.store.deleteStudioSession(id) ? { deleted: true } : apiError("No such Studio session.", 404);
+    run: ({ herald, params, user }) => {
+      const session = sessionOr404(herald, idOf(params), requesterOf(herald, user!));
+      if (session instanceof Response) return session;
+      turns.get(session.id)?.abort();
+      return herald.store.deleteStudioSession(session.id) ? { deleted: true } : apiError("No such Studio session.", 404);
     },
   }),
 ];

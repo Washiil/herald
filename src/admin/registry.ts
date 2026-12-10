@@ -105,22 +105,28 @@ const PING_MS = 15_000;
 /**
  * A response that streams newline-delimited JSON: `work` emits events (one line each) until it's done, then the response
  * ends; `ping`, if given, goes out every `pingMs` (15 seconds) meanwhile. The signal `work` gets aborts when the client goes away (or
- * `stop` does), so it can stop early.
+ * `stop` does), so it can stop early. `alive`, if given, is asked before each ping: once it says no (whoever asked is signed
+ * out), the work is stopped as `stop` would.
  */
 export function ndjson<Event>(
   request: Request,
   work: (emit: (event: Event) => void, signal: AbortSignal) => Promise<void>,
-  { ping, pingMs = PING_MS, stop }: { ping?: Event; pingMs?: number; stop?: AbortSignal } = {},
+  { ping, pingMs = PING_MS, stop, alive }: { ping?: Event; pingMs?: number; stop?: AbortSignal; alive?: () => boolean } = {},
 ): Response {
   const gone = new AbortController();
-  const signal = AbortSignal.any([request.signal, gone.signal, ...(stop ? [stop] : [])]);
+  const ended = new AbortController();
+  const signal = AbortSignal.any([request.signal, gone.signal, ended.signal, ...(stop ? [stop] : [])]);
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       const emit = (event: Event) => {
         if (!signal.aborted) controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       };
-      const pinging = ping === undefined ? undefined : setInterval(() => emit(ping), pingMs);
+      const beat = (ping: Event) => {
+        if (alive && !alive()) ended.abort();
+        else emit(ping);
+      };
+      const pinging = ping === undefined ? undefined : setInterval(() => beat(ping), pingMs);
       try {
         await work(emit, signal);
       } catch (err) {
