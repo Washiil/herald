@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { describeApiError } from "../../agent/index.ts";
 import { type UsageCallback, type UsageLike, usageFields } from "../../ai/index.ts";
 import type { Store } from "../../db/index.ts";
+import { inert } from "../../util/fence.ts";
 import type { AiSpend } from "../api.ts";
 import { apiError } from "../registry.ts";
 
@@ -13,13 +14,15 @@ export const AI_TIMEOUT_SECONDS = 255;
 const NAME_CHARS = 100;
 
 /**
- * A person's name as a prompt quotes it: on one line (whitespace and invisible characters collapsed to spaces), cut short,
- * and in JSON's quotes, so nothing in it can end the quote or start a line of its own. Names are typed by people (the
- * monarch names courtiers in the panel, with anything in them), so the prompts treat them as data.
+ * A person's name as the panel's system prompts put it in a sentence of theirs: inert, as every value Herald quotes is
+ * (util/fence.ts: on one line, fence tags escaped), with invisible characters gone and runs of spaces made one, cut short,
+ * and in JSON's quotes, which is what marks where it ends in the sentence ("Colden", a courtier, builds…), so nothing in
+ * it can read as Herald's own words. Names are typed by people (the monarch names courtiers in the panel, with anything
+ * in them).
  */
 export function quotedName(name: string): string {
-  const flat = name
-    .replace(/[\s\p{Cc}\p{Cf}]+/gu, " ")
+  const flat = inert(name.replace(/[\p{Cc}\p{Cf}]+/gu, " "))
+    .replace(/\s+/g, " ")
     .trim()
     .slice(0, NAME_CHARS);
   return JSON.stringify(flat || "someone");
