@@ -169,6 +169,21 @@ test("a decree is recorded, reacted to, and a failure or decline reported privat
   expect(refused.store.recentCommands(1)[0]).toMatchObject({ status: "declined", text: "kick Z", outcome: "only the monarch may kick" });
 });
 
+test("in a server, a failed or declined decree whose DM can't be delivered gets 📭; one whose DM arrives doesn't", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const delivered = setup(() => reported("failed", "No dice."));
+  const roll = fakeMessage(`<@${BOT}> roll dice`);
+  await onMessage(delivered.herald, roll.message);
+  expect(roll.log).toEqual(["react:⏳", "unreact:⏳", "react:❌"]);
+
+  const closed = setup(() => reported("declined", "only the monarch may kick"));
+  const kick = fakeMessage(`<@${BOT}> kick Z`);
+  kick.message.client.users.fetch = async () => Promise.reject(new Error("Cannot send messages to this user"));
+  await onMessage(closed.herald, kick.message);
+  expect(kick.log).toEqual(["react:⏳", "unreact:⏳", "react:🚫", "react:📭"]);
+  warn.mockRestore();
+});
+
 test("a decree announces when it starts and how it ended", async () => {
   const { store, herald } = setup(() => reported("failed", "No dice."));
   const seen: unknown[] = [];
@@ -320,6 +335,8 @@ test("failure and decline reports name the decree from a server and only give th
   expect(declined).toBe("🚫 #13 declined: https://discord/msg\n> kick Z\nonly the monarch may kick");
   expect(reportedCommandId(declined)).toBe(13);
   expect(privateReport(14, server, "kick Z\nthen ban Y", "error", "no")).toBe(
+    "❌ #14 failed: https://discord/msg\n> kick Z then ban Y\nno",
+  );
   expect(privateReport(12, dm, "kick Z", "error", "Z outranks me")).toBe("❌ Z outranks me");
   expect(privateReport(13, dm, "kick Z", "declined", "only the monarch may kick")).toBe("🚫 only the monarch may kick");
   expect(reportedCommandId("❌ Z outranks me")).toBeNull();

@@ -15,6 +15,8 @@ import { privateReport } from "./reports.ts";
 
 /** The reaction a decree's message gets while it runs, then for how it ended. */
 const REACT: Record<"pending" | EndStatus, string> = { pending: "⏳", ...END_ICON };
+/** Added in a server when the DM saying why a decree failed or was declined couldn't be delivered (DMs closed, say). */
+const UNDELIVERED = "📭";
 
 /** Told the id of a decree's command row as soon as it exists, before any slow work. */
 export type OnCommand = (commandId: number) => void;
@@ -130,7 +132,7 @@ async function agentWork(
 
 /**
  * Runs a decree given in a message through Claude. In a server, why it failed or was declined goes to the requester by
- * DM; in a DM, that's replied right there.
+ * DM (and the decree gets 📭 if that can't be delivered, so they know to look); in a DM, that's replied right there.
  */
 export async function handleDecree(
   herald: Herald,
@@ -147,7 +149,8 @@ export async function handleDecree(
   const work: Work = (commandId) => agentWork(herald, scene, command, requester, commandId, typed);
   const { commandId, result } = await carryOut(herald, scene, command, requester, work, onCommand);
   if (result.status === "ok") return;
-  await tellPrivately(message, requester, privateReport(commandId, message, command, result.status, result.text));
+  const told = await tellPrivately(message, requester, privateReport(commandId, message, command, result.status, result.text));
+  if (!told && message.inGuild()) await message.react(UNDELIVERED).catch(() => {});
 }
 
 /**
