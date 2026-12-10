@@ -409,6 +409,25 @@ test("updating a task that isn't running changes nothing", async () => {
   expect(await manager.update("nope", { code: "" })).toBeNull();
 });
 
+test("a task cancelled while an update is getting its ctx stays cancelled: the new code never starts", async () => {
+  const { client, store, manager } = setup();
+  const { id } = await manager.create({ description: "old", code: `task.on("messageCreate", () => {});`, commandId: null, ctx: {} });
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  (manager as any).deps.taskCtx = async (_row: unknown, from?: unknown) => {
+    await gate;
+    return from ?? {};
+  };
+  const updating = manager.update(id, { code: `task.state.started = true; task.on("messageCreate", () => {});` });
+  manager.cancel(id); // say, its courtier is dismissed meanwhile
+  open();
+  expect(await updating).toBeNull();
+  expect(manager.has(id)).toBe(false);
+  expect(client.listenerCount("messageCreate")).toBe(0);
+  const row = store.getTask(id)!;
+  expect([row.status, row.code.includes("started"), JSON.parse(row.state)]).toEqual(["cancelled", false, {}]);
+});
+
 test("a setup that fails is announced as errored, and one that finishes the task as done", async () => {
   const { manager } = setup();
   const statuses: unknown[] = [];

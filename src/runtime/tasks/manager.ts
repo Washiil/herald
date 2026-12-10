@@ -248,6 +248,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       written_by_task: change.writtenByTask ?? old.row.written_by_task, // once written by a task's decree, always so
     };
     const ctx = await this.deps.taskCtx(next); // before halting, so a failure here changes nothing
+    if (this.running.get(id) !== old) return null; // stopped (say, cancelled) or swapped meanwhile: it's not this one's to swap
     this.halt(old);
 
     const { run, result } = await this.launch(next, ctx);
