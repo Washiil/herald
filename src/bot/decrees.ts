@@ -80,6 +80,7 @@ export function handleDecree(
       store: herald.store,
       isBlocked: (id) => herald.isBlockedChannel(id),
       activeTasks: herald.tasks.list(ctx.guild?.id),
+      statusesInUse: ctx.guild ? herald.statuses.inUse(ctx.guild.id) : [],
       requester,
       monarch: { id: herald.monarchId, name: ctx.monarch ? `${ctx.monarch.displayName} (@${ctx.monarch.user.username})` : "the monarch" },
       repliedTo,

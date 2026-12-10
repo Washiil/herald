@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { declinedText, type EndStatus } from "../util/outcome.ts";
-import { followUpLines, recentLines, requesterLines, taskLine } from "./context.ts";
+import { followUpLines, recentLines, requesterLines, statusLines, taskLine } from "./context.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COLDEN: Requester = { id: "c1", role: "courtier", name: "Colden" };
@@ -63,6 +63,18 @@ test("an active task's line says whose it is, the task events it hears and sends
     "- t1ab: Pet (emits task:pet.died; exposes hunger, name)",
   );
   expect(taskLine(pet)).toBe("- t1ab: Pet"); // a dormant task, or one that shares nothing
+});
+
+test("the statuses in use in the server get one line, name and how many have each; none, no line", () => {
+  expect(statusLines([])).toEqual([]);
+  expect(
+    statusLines([
+      { name: "infected", members: 3 },
+      { name: "cursed", members: 1 },
+    ]),
+  ).toEqual(["Statuses in use (ctx.status; name and how many members have it): infected (3), cursed (1)"]);
+  const many = Array.from({ length: 25 }, (_, i) => ({ name: `s${i}`, members: 25 - i }));
+  expect(statusLines(many)[0]).toEndWith("s18 (7), s19 (6), and 5 more");
 });
 
 /** Adds a finished decree and returns its row. */

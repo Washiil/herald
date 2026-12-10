@@ -10,6 +10,8 @@ const MAX_CHANNELS = 50;
 const RECENT_COMMANDS = 5;
 /** How much of a followed-up decree's code goes into the context. */
 const MAX_FOLLOW_UP_CODE = 6000;
+/** How many of the statuses in use the context names. */
+const MAX_STATUSES = 20;
 /** How much of a recent decree's text and outcome goes into the context. */
 const MAX_RECENT_TEXT = 200;
 
@@ -21,6 +23,8 @@ export interface ContextInput {
   /** Whether Herald must stay out of a channel (it, its parent or its category is blocked). */
   isBlocked: (channelId: string) => boolean;
   activeTasks: TaskSummary[];
+  /** The statuses in use in the server, each with how many members have it. */
+  statusesInUse: { name: string; members: number }[];
   requester: Requester;
   /** Who the monarch is, so a courtier's decree can't be mistaken for theirs. */
   monarch: { id: string; name: string };
@@ -93,10 +97,22 @@ export function taskLine(t: TaskSummary): string {
   return `- ${t.id}: ${t.description}${ownerNote(t.ownerId)}${sharedNote(t)}`;
 }
 
-/** Herald's own state: tasks, the court and what generated code has stored. */
-function stateLines(store: Store, activeTasks: TaskSummary[]): string[] {
+/**
+ * The statuses in use in the server, so code builds on them: the most worn MAX_STATUSES, and how many more there are;
+ * nothing when there are none.
+ */
+export function statusLines(inUse: ContextInput["statusesInUse"]): string[] {
+  if (!inUse.length) return [];
+  const shown = inUse.slice(0, MAX_STATUSES).map((s) => `${s.name} (${s.members})`);
+  const more = inUse.length > MAX_STATUSES ? `, and ${inUse.length - MAX_STATUSES} more` : "";
+  return [`Statuses in use (ctx.status; name and how many members have it): ${shown.join(", ")}${more}`];
+}
+
+/** Herald's own state: tasks, statuses, the court and what generated code has stored. */
+function stateLines(store: Store, activeTasks: TaskSummary[], statusesInUse: ContextInput["statusesInUse"]): string[] {
   return [
     activeTasks.length ? `Active tasks:\n${activeTasks.map(taskLine).join("\n")}` : "Active tasks: none",
+    ...statusLines(statusesInUse),
     `Court: ${listOr(
       store.courtiers().map((c) => `${c.name} = ${c.user_id}`),
       "empty",
@@ -151,11 +167,11 @@ export function recentLines(store: Store, guild: Pick<Guild, "id"> | null): stri
 
 /** Summarizes the situation for the model: where it is, who was mentioned, and what's been happening. */
 export function describeContext(input: ContextInput): string {
-  const { message, store, activeTasks, requester, repliedTo } = input;
+  const { message, store, activeTasks, statusesInUse, requester, repliedTo } = input;
   return [
     ...whereLines(input),
     ...mentionLines(message),
-    ...stateLines(store, activeTasks),
+    ...stateLines(store, activeTasks, statusesInUse),
     ...recentLines(store, input.guild),
     ...followUpLines(repliedTo, store, requester),
   ].join("\n");

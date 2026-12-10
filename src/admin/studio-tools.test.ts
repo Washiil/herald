@@ -54,6 +54,11 @@ const pet = await runTask(
   COURTIER,
 );
 await runTask(`task.on("task:pet.fed", () => {});`, "g2");
+// Statuses on members of the home server, and one in another server, which isn't listed.
+herald.statuses.set("g1", "700000000000000001", "infected", null, "m");
+herald.statuses.set("g1", "700000000000000002", "infected", null, "m");
+herald.statuses.set("g1", "700000000000000002", "cursed", 60_000, "m");
+herald.statuses.set("g2", "700000000000000002", "elsewhere", null, "m");
 
 const CODE = "task.on('messageCreate', () => {});";
 
@@ -111,7 +116,7 @@ function results(body: any, calls: Record<string, string>): Record<string, unkno
 
 const usageRows = () => (store.db.query("SELECT COUNT(*) AS n FROM usage WHERE source = 'admin'").get() as { n: number }).n;
 
-test("Claude looks up channels, roles, members, kv keys, tables and tasks before it writes, and the reply says what it looked up", async () => {
+test("Claude looks up channels, roles, members, kv keys, tables, tasks and statuses before it writes, and the reply says what it looked up", async () => {
   const session = store.createStudioSession({ taskId: null, title: "Bells", guildId: "g1", draft: CODE, base: null });
   script = (_body, n) =>
     n === 0
@@ -124,6 +129,7 @@ test("Claude looks up channels, roles, members, kv keys, tables and tasks before
             toolUse("c4", "list_kv_keys", {}),
             toolUse("c5", "list_tables", {}),
             toolUse("c6", "list_tasks", {}),
+            toolUse("c7", "list_statuses", {}),
           ],
           stop_reason: "tool_use",
         }
@@ -138,6 +144,7 @@ test("Claude looks up channels, roles, members, kv keys, tables and tasks before
     c4: "list_kv_keys",
     c5: "list_tables",
     c6: "list_tasks",
+    c7: "list_statuses",
   });
   expect(found.list_channels).toEqual([
     { id: "500000000000000001", name: "Kingdom", kind: "category", category: null },
@@ -166,6 +173,10 @@ test("Claude looks up channels, roles, members, kv keys, tables and tasks before
       exposes: ["hunger"],
     },
   ]);
+  expect(found.list_statuses).toEqual([
+    { name: "infected", members: 2, who: ["700000000000000001", "700000000000000002"] },
+    { name: "cursed", members: 1, who: ["700000000000000002"] },
+  ]);
 
   // Every round streamed, apart; every call metered; the reply keeps what it looked up.
   const said = events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join("");
@@ -177,13 +188,14 @@ test("Claude looks up channels, roles, members, kv keys, tables and tasks before
     "kv keys",
     "tables",
     "tasks",
+    "statuses",
   ]);
   expect(usageRows()).toBe(before + 2);
   const reply = events.at(-1) as Extract<StudioTurnEvent, { type: "reply" }>;
   expect(reply.message).toMatchObject({
     status: "done",
     code: CODE,
-    lookups: ["channels", "roles", "members 'colden'", "kv keys", "tables", "tasks"],
+    lookups: ["channels", "roles", "members 'colden'", "kv keys", "tables", "tasks", "statuses"],
   });
   expect(reply.message.text).toStartWith("Let me check the server.");
   expect(store.studioMessages(session.id).at(-1)!.lookups).toBe(JSON.stringify(reply.message.lookups));
@@ -197,6 +209,7 @@ test("Claude looks up channels, roles, members, kv keys, tables and tasks before
     "list_kv_keys",
     "list_tables",
     "list_tasks",
+    "list_statuses",
   ]);
   expect(opening.system[0].cache_control).toEqual({ type: "ephemeral" });
   expect(opening.cache_control).toEqual({ type: "ephemeral" }); // this round's exchange, cached for the next
