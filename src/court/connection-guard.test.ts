@@ -26,12 +26,22 @@ class FakeGateway {
     this.closed = true;
   }
 }
-/** discord.js's Client, as far as connecting goes: login connects the gateway, and a failed one destroys the client. */
+/** A REST manager, as far as its token goes. */
+class FakeRest {
+  token: string | null = null;
+  setToken(token: string | null) {
+    this.token = token;
+    return this;
+  }
+}
+/** discord.js's Client, as far as connecting goes: login sets the token and connects the gateway, and a failed one destroys the client. */
 class FakeClient {
   ws = new FakeGateway();
+  rest = new FakeRest();
   token: string | null = null;
   async login(token: string) {
     this.token = token;
+    this.rest.setToken(token);
     try {
       await this.ws.connect();
     } catch (err) {
@@ -44,7 +54,7 @@ class FakeClient {
     await this.ws.destroy();
   }
 }
-installConnectionGuard(FakeClient, FakeGateway);
+installConnectionGuard(FakeClient, FakeGateway, FakeRest);
 
 test("no code may log Herald in or out, nor connect or close its gateway: whoever it acts for, and outside anyone's work too", async () => {
   const client = new FakeClient();
@@ -79,7 +89,7 @@ test("Herald's own startup logs in from any context, its gateway connecting in n
     void client.destroy().catch((err) => heard.push(err.name)); // what a gateway event's listener does is no one's startup
   };
   await acting.run(COURTIER, () => workScope.run("task tx", () => inChain(START, "tx", () => connect(client, "secret"))));
-  expect([client.token, loggedIn]).toEqual(["secret", [true]]);
+  expect([client.token, client.rest.token, loggedIn]).toEqual(["secret", "secret", [true]]);
   await new Promise((r) => setTimeout(r, 20));
   expect(heard).toEqual([[true, true], "ConnectionGuardedError"]);
   await acting.run(COURTIER, () => disconnect(client));
@@ -97,4 +107,19 @@ test("discord.js's own Client is held the same way: login, destroy, disposing of
   await expect(discord.Client.prototype.destroy.call(client)).rejects.toBeInstanceOf(ConnectionGuardedError);
   await disconnect(client); // Herald's own shutdown
   expect(gateway.destroyed).toBe(true);
+});
+
+test("no one's work may change Herald's REST token, whoever it acts for; Herald's own code, outside anyone's work, may", () => {
+  const rest = new FakeRest();
+  for (const as of [MONARCH, COURTIER]) {
+    expect(() => acting.run(as, () => rest.setToken("x"))).toThrow(ConnectionGuardedError);
+  }
+  expect(() => workScope.run("task tx", () => inChain(START, "tx", () => rest.setToken("x")))).toThrow(
+    "Herald's connection to Discord is its own: code may not change Herald's REST token.",
+  );
+  expect(rest.token).toBeNull();
+  rest.setToken("t"); // Herald's own startup, or a test
+  expect(rest.token).toBe("t");
+  installConnectionGuard();
+  expect(() => acting.run(COURTIER, () => new discord.REST().setToken("x"))).toThrow(ConnectionGuardedError);
 });

@@ -520,7 +520,7 @@ test("Herald's hooks hold its connection to Discord: no code may log it out or i
   await disconnect(client);
 });
 
-test("code can't take Herald off Discord by plain calls: removing the client's listeners leaves Herald's router and tasks hearing", async () => {
+test("code can't take Herald off Discord by plain calls: removing the client's listeners leaves Herald's router and tasks hearing, and its REST token stays", async () => {
   const { store, client, herald } = setup(() => reported("done", "Obeyed."));
   class OwnRest extends REST {}
   client.rest = new OwnRest();
@@ -541,10 +541,11 @@ test("code can't take Herald off Discord by plain calls: removing the client's l
     ctx.client.removeAllListeners("messageCreate");
     ctx.client.removeAllListeners();
     try { ctx.client.off("messageCreate", ctx.client.listeners("messageCreate")[0]); } catch (e) { ctx.out.push(e.name); }
+    try { ctx.client.rest.setToken("stolen"); } catch (e) { ctx.out.push(e.name); }
   });`;
   await herald.tasks.create({ description: "cleans up", code: cleanup, commandId: null, ctx: ctx as any, ownerId: "c1", guildId: "g1" });
   client.emit("guildMemberAdd", { guildId: "g1", id: "x" });
-  expect(out).toEqual(["KeptListenerError"]);
+  expect(out).toEqual(["KeptListenerError", "ConnectionGuardedError"]);
   // Discord's own message still reaches Herald's router and the task, and nothing of the code's is left.
   out.length = 0;
   const real = fakeMessage(`<@${BOT}> wave`);

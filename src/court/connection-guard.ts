@@ -4,11 +4,12 @@
  * client.ws.connect). Code could otherwise take Herald offline until a restart, or connect the gateway from inside its own
  * async context, so that every event after would seem to come from that code (and Herald would obey no command). Herald's
  * startup and shutdown go through connect and disconnect, the only callers these are let through for, and the gateway
- * always connects outside every context. Like the other guards, it holds discord.js's own methods, not its internals.
+ * always connects outside every context. Its REST token is Herald's too: no one's work may change it (client.rest.setToken),
+ * which would break every call Herald makes. Like the other guards, it holds discord.js's own methods, not its internals.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { Client, WebSocketManager } from "discord.js";
-import { outsideWork } from "../runtime/tasks/chain.ts";
+import { Client, REST, WebSocketManager } from "discord.js";
+import { inWork, outsideWork } from "../runtime/tasks/chain.ts";
 
 export class ConnectionGuardedError extends Error {
   constructor(what: string) {
@@ -42,10 +43,32 @@ function ownOnly(proto: object, name: string, run: <T>(fn: () => T) => T = (fn) 
 }
 
 /**
- * Installs the guard, once, on discord.js's Client and gateway manager (or the classes given, for tests). The gateway's
- * connect runs outside every context, Herald's own mark included, so the socket it opens inherits none.
+ * Patches `setToken` of `rest`'s prototype so no one's work may call it (inWork): generated code, and every callback it
+ * registers, runs in work (see listener-guard.ts and context-guard.ts). Herald's own code outside it may: its connect and
+ * disconnect, whose login and logout set the token, run outside all work, and tests set their fakes' tokens.
  */
-export function installConnectionGuard(client: { prototype: object } = Client, gateway: { prototype: object } = WebSocketManager): void {
+function guardToken(rest: { prototype: object }): void {
+  const target = rest.prototype as Record<string, (...args: unknown[]) => unknown> & { __heraldTokenGuarded?: boolean };
+  if (Object.hasOwn(target, "__heraldTokenGuarded")) return;
+  const original = target.setToken;
+  if (typeof original !== "function") return;
+  target.setToken = function (this: unknown, ...args: unknown[]) {
+    if (inWork()) throw new ConnectionGuardedError("change Herald's REST token");
+    return original.apply(this, args);
+  };
+  Object.defineProperty(target, "__heraldTokenGuarded", { value: true });
+}
+
+/**
+ * Installs the guard, once, on discord.js's Client, gateway manager and REST manager (or the classes given, for tests).
+ * The gateway's connect runs outside every context, Herald's own mark included, so the socket it opens inherits none.
+ */
+export function installConnectionGuard(
+  client: { prototype: object } = Client,
+  gateway: { prototype: object } = WebSocketManager,
+  rest: { prototype: object } = REST,
+): void {
+  guardToken(rest);
   const marked = client.prototype as { __heraldConnectionGuarded?: boolean };
   if (Object.hasOwn(marked, "__heraldConnectionGuarded")) return;
   ownOnly(client.prototype, "login");
