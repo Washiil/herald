@@ -142,10 +142,10 @@
 							</dd>
 						</div>
 					{:else if d.channelName}
-						<!-- No message logged: where it was given, by its channel (an order cast from the admin panel says so). -->
+						<!-- No message logged: where it was given, by its channel. -->
 						<div class="grid gap-1">
 							<dt class="text-xs text-muted-foreground">Where</dt>
-							<dd>{d.channelName === "admin panel" ? "Cast from the admin panel" : `#${d.channelName}`}</dd>
+							<dd>#{d.channelName}</dd>
 						</div>
 					{/if}
 					<div class="grid gap-1">

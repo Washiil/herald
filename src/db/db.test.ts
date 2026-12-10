@@ -271,7 +271,7 @@ test("a Studio session keeps its draft and chat, changes only what's given, and 
   expect(store.deleteStudioSession(s.id)).toBe(false);
 });
 
-test("a task's or order's latest Studio session is the one touched last", () => {
+test("a task's latest Studio session is the one touched last", () => {
   const store = new Store(openDb(":memory:"));
   const first = store.createStudioSession({ taskId: "t1", title: "", guildId: null, draft: "", base: null }, 1000);
   const second = store.createStudioSession({ taskId: "t1", title: "", guildId: null, draft: "", base: null }, 2000);
@@ -280,12 +280,6 @@ test("a task's or order's latest Studio session is the one touched last", () => 
   store.updateStudioSession(first.id, { draft: "edited" }, 4000);
   expect(store.latestStudioSession("task", "t1")!.id).toBe(first.id);
   expect(store.latestStudioSession("task", "t2")).toBeNull();
-
-  // An order's session is linked by the order's name, not mistaken for a task's of the same id.
-  const order = store.createStudioSession({ kind: "order", orderName: "wave", title: "", guildId: null, draft: "", base: null }, 5000);
-  expect(order).toMatchObject({ kind: "order", order_name: "wave", task_id: null });
-  expect(store.latestStudioSession("order", "wave")!.id).toBe(order.id);
-  expect(store.latestStudioSession("task", "wave")).toBeNull();
 });
 
 test("a Studio session made before orders came to the Studio builds a task", () => {

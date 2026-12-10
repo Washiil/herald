@@ -7,7 +7,7 @@ import type { CourtChange, MemberMatch, UserDetail, UserHistory } from "../api.t
 import { evenPage } from "../history.ts";
 import { decreesOf, dmsOf, historyCounts, lastDays, messagesOf, spendByDay, tasksOf, userFacts } from "../queries.ts";
 import { apiError, param, route } from "../registry.ts";
-import { decreeSummaries, orderSummaries, roleOf, taskSummaries, userSummary } from "../views.ts";
+import { decreeSummaries, roleOf, taskSummaries, userSummary } from "../views.ts";
 
 const MAX_USERS = 1000;
 /** How many people a member search answers with. */
@@ -81,10 +81,6 @@ export const userRoutes = [
         ...historyOf(herald, id),
         historyCounts: historyCounts(store.db, monarchId, id),
         tasks: taskSummaries(herald, tasksOf(store.db, monarchId, id, RECENT)),
-        orders: orderSummaries(
-          herald,
-          store.orders().filter((o) => (o.owner_id ?? monarchId) === id),
-        ),
         spendByDay: spendByDay(store.db, monarchId, lastDays(CHART_DAYS), id),
       };
     },

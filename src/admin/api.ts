@@ -10,9 +10,7 @@ import type {
   CodeEntry,
   CommandRow,
   InboundRow,
-  OrderRow,
   OutboundDmRow,
-  StudioKind,
   StudioMessageRow,
   StudioSessionChanges,
   StudioSessionRow,
@@ -21,7 +19,6 @@ import type {
 } from "../db/schema.ts";
 import type { TaskPulse } from "../runtime/tasks/pulse.ts";
 import type { EventType, HeraldEvents } from "../util/events.ts";
-import type { EndStatus } from "../util/outcome.ts";
 
 export type { Effort, ModelChoice } from "../config/schema.ts";
 export type {
@@ -29,7 +26,6 @@ export type {
   HandledAs,
   InboundRow,
   OutboundDmRow,
-  StudioKind,
   StudioMessageRow,
   StudioMessageStatus,
   StudioSessionRow,
@@ -219,7 +215,7 @@ export interface Person {
   avatar: string | null;
 }
 
-/** A decree or order cast in a list: its row without the code, with who gave it (the monarch, for older rows without a giver). */
+/** A decree in a list: its row without the code, with who gave it (the monarch, for older rows without a giver). */
 export type DecreeSummary = Omit<CommandRow, "code"> & { cost: number; by: Person };
 
 /** A task in a list: its row without code or state. */
@@ -232,9 +228,6 @@ export type TaskSummary = Omit<TaskRow, "code" | "state"> & {
   /** What it waits on and how its latest runs went, while running. */
   pulse: TaskPulse | null;
 };
-
-/** An order in a list: its row without the code, with its owner (the monarch, for one without). */
-export type OrderSummary = Omit<OrderRow, "code"> & { owner: Person };
 
 /**
  * A stretch of a user's history, newest first: their messages, their decrees and the DMs Herald sent them, all reaching
@@ -266,7 +259,6 @@ export interface HistoryCounts {
 export interface UserDetail extends UserSummary, UserHistory {
   historyCounts: HistoryCounts;
   tasks: TaskSummary[];
-  orders: OrderSummary[];
   /** The last 30 days. */
   spendByDay: DaySpend[];
 }
@@ -318,7 +310,7 @@ export interface DecreeDetail extends DecreeSummary {
   tasks: TaskSummary[];
   /** The logged message that gave it, if any. */
   message: InboxMessage | null;
-  /** The name of the channel it was given in, if Herald can see it ("admin panel" for an order cast from there). */
+  /** The name of the channel it was given in, if Herald can see it. */
   channelName: string | null;
 }
 
@@ -330,12 +322,6 @@ export type TasksResponse = TaskSummary[];
 
 /** GET /api/tasks/:id */
 export type TaskDetail = Omit<TaskSummary, "code"> & Pick<TaskRow, "code"> & { state: unknown };
-
-/** GET /api/orders */
-export type OrdersResponse = OrderSummary[];
-
-/** GET /api/orders/:name */
-export type OrderDetail = OrderSummary & Pick<OrderRow, "code">;
 
 /** A model the panel offers, with its price in USD per million tokens. */
 export interface ModelOption {
@@ -446,66 +432,6 @@ export type StudioStartResponse = { outcome: TaskCreateResponse["outcome"]; id: 
 /** GET /api/guilds: the servers Herald is in; `home` is the one DM decrees (and new Studio tasks) act on. */
 export type GuildsResponse = { id: string; name: string; home: boolean }[];
 
-/**
- * PUT /api/orders/:name: answers with the saved order. The order keeps its owner, so a courtier's keeps
- * courtier limits, and that courtier may still change or delete it afterwards, monarch's edits included.
- */
-export interface OrderEditRequest {
-  code: string;
-  description?: string;
-}
-
-/**
- * POST /api/orders: a new order of the monarch's, saved under `name` (one lowercase word, not a built-in command's). Its
- * code is checked like any order's. Answers with the order; refused (409) if an order already has that name.
- */
-export interface OrderCreateRequest {
-  name: string;
-  description: string;
-  code: string;
-}
-
-/**
- * POST /api/studio/sessions/:id/order: saves the session's order in one step: a new one under `name` (as POST /api/orders
- * makes it), or, once the session has one, its own (the same name) updated (as PUT /api/orders/:name). Either way the
- * session is linked to it, with the code it saved as the draft's base.
- */
-export type StudioOrderRequest = OrderCreateRequest;
-export interface StudioOrderResponse {
-  order: OrderDetail;
-  /** Whether it was new (else updated). */
-  created: boolean;
-  session: StudioSessionHead;
-}
-
-/**
- * POST /api/orders/:name/cast: casts the saved order once, as the monarch casting it from a DM to Herald would (held to a
- * courtier's limits if a courtier saved it), in `guildId`'s server (the home one if left out), with `args` as the words
- * after its name. It's logged as a decree. What it replies (ctx.message.reply, or ctx.channel.send in the channel it was
- * cast in) comes back to the panel instead of being posted; anything else it does, it does for real.
- */
-export interface OrderCastRequest {
-  args: string;
-  guildId?: string;
-}
-export interface OrderCastResponse {
-  /** Whether it worked (status "ok"). */
-  ok: boolean;
-  /** How it ended: it worked, it failed, or one of Herald's guards declined it (courtier limits, blocked channels or code). */
-  status: EndStatus;
-  /** What it ended with, as the decree log has it. */
-  outcome: string;
-  /** What it returned or why it failed, and its console output, as text. */
-  result: string;
-  /** What it replied, in order: each message's text (with a note of any embeds or files). */
-  replies: string[];
-  ms: number;
-  /** What its ctx.ai calls cost. */
-  cost: number;
-  /** The decree it's logged as. */
-  decreeId: number;
-}
-
 /** A Studio session without its code (draft and base): what saving one answers. */
 export type StudioSessionHead = Omit<StudioSessionRow, "draft" | "base">;
 
@@ -539,25 +465,25 @@ export type StudioTurnEvent =
   | { type: "text"; text: string }
   | { type: "reply"; message: StudioMessage };
 
-/** POST /api/studio/sessions: a session for a new task (or order, by `kind`), made once something is typed (answers with its head). */
+/** POST /api/studio/sessions: a session for a new task, made once something is typed (answers with its head). */
 export interface StudioSessionCreate {
-  kind?: StudioKind;
   title?: string;
   draft?: string;
 }
 
 /**
- * POST /api/studio/open: a task's (or an order's) latest session, or a new one starting from its description and code (its
- * draft and base both that code). Answers with its head.
+ * POST /api/studio/open: a task's latest session, or a new one starting from the task's description and code (its draft and
+ * base both the task's code). Answers with its head.
  */
-export type StudioOpenRequest = { taskId: string } | { orderName: string };
+export interface StudioOpenRequest {
+  taskId: string;
+}
 
 /**
- * PATCH /api/studio/sessions/:id: only what changed (answers with its head). `base` is the task's or order's live code as the
- * draft last matched it; a null model or effort goes back to Herald's own. `kind` may change only while the session is linked
- * to no task or order (409 else). An order is linked by saving it (POST /api/studio/sessions/:id/order), not here.
+ * PATCH /api/studio/sessions/:id: only what changed (answers with its head). `base` is the task's live code as the draft last
+ * matched it; a null model or effort goes back to Herald's own.
  */
-export type StudioSessionPatch = Omit<StudioSessionChanges, "orderName">;
+export type StudioSessionPatch = Omit<StudioSessionChanges, "kind" | "orderName">;
 
 /** What one AI request spent, recorded in usage with source "admin". */
 export interface AiSpend {
@@ -604,7 +530,7 @@ export interface CopilotRequest {
   code?: string;
 }
 
-/** POST /api/ai/code in "change" mode: proposed code, never applied (saving it goes through the PUT routes). */
+/** POST /api/ai/code in "change" mode: proposed code, never applied (saving it goes through PUT /api/tasks/:id). */
 export interface CopilotChange extends AiSpend {
   code: string;
   /** Markdown: what changed. */

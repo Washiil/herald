@@ -1,5 +1,5 @@
 /**
- * What task and order code sees, for the admin panel's code editor (Monaco), served at
+ * What task code sees, for the admin panel's code editor (Monaco), served at
  * GET /api/editor/types. It declares globals, so it's kept out of the bot's own typecheck
  * (tsconfig.json excludes this folder). The wording follows the system prompt (src/agent/prompt.ts),
  * and a test checks it declares every key of the real ctx and task.
@@ -9,7 +9,7 @@ declare namespace Herald {
   /** A discord.js object; typed loosely here. */
   type Discord = any;
 
-  /** Who gave the command: the monarch or a courtier. When the monarch casts an order a courtier saved, role is "courtier". */
+  /** Who gave the command: the monarch or a courtier. */
   interface Requester {
     id: string;
     role: "monarch" | "courtier";
@@ -64,7 +64,7 @@ declare namespace Herald {
     message: Discord | null;
     /** The monarch's GuildMember. */
     monarch: Discord | null;
-    /** Who gave the command (when the monarch casts an order a courtier saved, role is "courtier"). */
+    /** Who gave the command. */
     requester: Requester;
     /** When an order is cast: the text after its name ("summary 6 hours" → "6 hours"); otherwise "". */
     args: string;

@@ -7,8 +7,6 @@ import type {
   InboxResponse,
   MemberMatch,
   ModelSettings,
-  OrderDetail,
-  OrderSummary,
   OverviewResponse,
   TaskDetail,
   TaskSummary,
@@ -251,24 +249,6 @@ test("a running task counts as failing only while its latest run failed, and its
   // Its card shows what it listens to and how its runs went.
   expect(await pulse()).toEqual({ events: ["messageCreate"], every: [], nextRunAt: null, recentRuns: [false, true] });
   herald.tasks.cancel(id);
-});
-
-test("orders are listed without their code, and each one's page has it", async () => {
-  store.saveOrder({ name: "wave", description: "wave back", code: "return 1;", ownerId: COURTIER });
-  expect(await get<OrderSummary[]>("/api/orders")).toEqual([
-    {
-      name: "wave",
-      description: "wave back",
-      created_at: expect.any(Number),
-      uses: 0,
-      last_used_at: null,
-      owner_id: COURTIER,
-      owner: { id: COURTIER, name: "Colden", avatar: null },
-    },
-  ]);
-  expect(await get<OrderDetail>("/api/orders/wave")).toMatchObject({ name: "wave", code: "return 1;" });
-  expect((await call("/api/orders/nope")).status).toBe(404);
-  expect((await get<UserDetail>(`/api/users/${COURTIER}`)).orders.map((o) => o.name)).toEqual(["wave"]);
 });
 
 test("people to appoint are found by name or id among everyone Herald has heard from", async () => {

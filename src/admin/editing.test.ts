@@ -7,7 +7,7 @@ import { acting } from "../court/index.ts";
 import { buildCtx } from "../runtime/ctx.ts";
 import { TaskRun } from "../runtime/tasks/run.ts";
 import { bus, type HeraldEvents } from "../util/events.ts";
-import type { CodeProblem, OrderDetail, TaskEditResponse, ValidateResponse } from "./api.ts";
+import type { ApiError, CodeProblem, TaskEditResponse, ValidateResponse } from "./api.ts";
 import { COURTIER, MONARCH, nextEvent, startFixture } from "./test-fixture.ts";
 
 const TYPES_FILE = resolve(import.meta.dir, "editor/herald-env.d.ts");
@@ -64,8 +64,9 @@ test("checking code never runs it, not even a macro import smuggled past the fun
     const payload = `}\nimport { writeFileSync } from "node:fs" with { type: "macro" };\nwriteFileSync(${JSON.stringify(mark)}, "ran");\n{`;
     const { data } = await call<ValidateResponse>("/api/code/validate", { method: "POST", body: { code: payload } });
     expect(data).toEqual({ ok: false, problems: [{ kind: "syntax", message: expect.stringContaining("closes its function early") }] });
-    store.saveOrder({ name: "macro", description: "d", code: "return 1;" });
-    expect((await call("/api/orders/macro", { method: "PUT", body: { code: payload } })).status).toBe(400);
+    store.insertTask({ id: "tmacro", description: "d", code: "1", commandId: null });
+    const saved = await call<ApiError>("/api/tasks/tmacro", { method: "PUT", body: { code: payload } });
+    expect([saved.status, saved.data.problems?.map((p) => p.kind)]).toEqual([400, ["syntax"]]);
     expect(existsSync(mark)).toBe(false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -200,15 +201,6 @@ test("a courtier's task changed from the panel still runs its setup as that cour
   } finally {
     herald.buildCtx = build;
   }
-});
-
-test("an order's code can be changed, keeping its owner, and blocked code is refused", async () => {
-  store.saveOrder({ name: "wave", description: "wave back", code: "return 1;", ownerId: COURTIER });
-  const saved = await call<OrderDetail>("/api/orders/wave", { method: "PUT", body: { code: "return 2;" } });
-  expect(saved.data).toMatchObject({ name: "wave", code: "return 2;", description: "wave back", owner_id: COURTIER });
-  expect((await call("/api/orders/wave", { method: "PUT", body: { code: "require('fs')" } })).status).toBe(400);
-  expect(store.getOrder("wave")!.code).toBe("return 2;");
-  expect((await call("/api/orders/nope", { method: "PUT", body: { code: "1" } })).status).toBe(404);
 });
 
 test("the editor's types need a session and declare every key of the real ctx and task", async () => {

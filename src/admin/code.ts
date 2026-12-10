@@ -4,7 +4,7 @@ import { syntaxProblem } from "../runtime/sandbox.ts";
 import type { CodeProblem } from "./api.ts";
 import { apiError } from "./registry.ts";
 
-/** Task or order code sent to the panel, up to 100 KB. */
+/** Task code sent to the panel, up to 100 KB. */
 export const codeSchema = z.string().max(100_000);
 
 /** 1-based line and column of `index` in `text`. */
@@ -14,8 +14,8 @@ function positionOf(text: string, index: number): { line: number; column: number
 }
 
 /**
- * What would stop `code` from running as a task or order: a blocked pattern (the same check every
- * decree, task and order gets) and a syntax error. Nothing is run.
+ * What would stop `code` from running as a task: a blocked pattern (the same check every decree and
+ * task gets) and a syntax error. Nothing is run.
  */
 export function validateCode(code: string): CodeProblem[] {
   const problems: CodeProblem[] = [];

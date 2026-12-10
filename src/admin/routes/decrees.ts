@@ -5,7 +5,7 @@ import { decreesPage, messageOf, tasksStartedBy } from "../queries.ts";
 import { apiError, param, route } from "../registry.ts";
 import { channelNameOf, decreeSummaries, inboxMessages, taskSummaries } from "../views.ts";
 
-/** Decrees and order casts: what was asked, what ran, what it cost. */
+/** Decrees: what was asked, what ran, what it cost. */
 export const decreeRoutes = [
   route({
     method: "GET",

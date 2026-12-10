@@ -1,9 +1,9 @@
 /** The code copilot: Claude proposes a change to a task's code, or explains it. Nothing is applied here. */
-import { fence, withMonarchPrompt } from "../../agent/index.ts";
+import { fence, TASK_DOCS, withMonarchPrompt } from "../../agent/index.ts";
 import { textOf } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
 import type { CopilotChange, CopilotExplanation, CopilotRequest } from "../api.ts";
-import { codeDocs, codeScope, readReply } from "./coding.ts";
+import { codeDocs, readReply, TASK_SCOPE } from "./coding.ts";
 import { meter, UnusableReplyError } from "./shared.ts";
 
 const MAX_TOKENS = 16000;
@@ -24,9 +24,9 @@ function systemPrompt(herald: Herald, mode: CopilotRequest["mode"]): string {
     mode === "change"
       ? "Change the code as the monarch asks. Reply with a short markdown summary of what you changed, then the complete new code in one ```js block, and nothing after it."
       : "Explain what the code does, in markdown, briefly: what triggers it, what it does, what it keeps in state, and anything risky. Don't rewrite it.";
-  const base = `You are the code copilot in the admin panel of Herald, a Discord bot. You work on the JavaScript of one task: ${codeScope("task")}. ${job}
+  const base = `You are the code copilot in the admin panel of Herald, a Discord bot. You work on the JavaScript of one task: ${TASK_SCOPE}. ${job}
 
-${codeDocs("task")}`;
+${codeDocs(TASK_DOCS)}`;
   return withMonarchPrompt(base, herald.agent.monarchPrompt ?? "");
 }
 

@@ -1,7 +1,7 @@
 /** Turns rows into the shapes the API sends (see api.ts). */
 import type { Herald } from "../bot/herald.ts";
-import type { CommandRow, InboundRow, OrderRow, TaskRow } from "../db/index.ts";
-import type { DecreeSummary, InboxMessage, OrderSummary, Person, Role, TaskSummary, UserSummary } from "./api.ts";
+import type { CommandRow, InboundRow, TaskRow } from "../db/index.ts";
+import type { DecreeSummary, InboxMessage, Person, Role, TaskSummary, UserSummary } from "./api.ts";
 import type { UserFacts } from "./queries.ts";
 
 /** Decrees without their code, with what each cost and who gave it. */
@@ -22,12 +22,6 @@ export function taskSummaries(herald: Herald, rows: TaskRow[]): TaskSummary[] {
     owner: person(row.owner_id ?? herald.monarchId),
     pulse: herald.tasks.pulse(row.id),
   }));
-}
-
-/** Orders without their code, with their owner (the monarch, for one saved without). */
-export function orderSummaries(herald: Herald, rows: OrderRow[]): OrderSummary[] {
-  const person = people(herald);
-  return rows.map(({ code: _code, ...order }) => ({ ...order, owner: person(order.owner_id ?? herald.monarchId) }));
 }
 
 /** The name to show for a user: their court name, else the one they last wrote to Herald with, else Discord's cached username. */
@@ -61,12 +55,8 @@ export function people(herald: Herald): (userId: string) => Person {
   return (id) => ({ id, name: name(id), avatar: avatarOf(herald, id) });
 }
 
-/** The channel an order cast from the admin panel is recorded in: no Discord channel has this id. */
-export const PANEL_CHANNEL_ID = "admin-panel";
-
-/** A channel's name from Discord's cache (the admin panel's, for a cast from there); DMs and channels Herald can't see have none. */
+/** A channel's name from Discord's cache; DMs and channels Herald can't see have none. */
 export function channelNameOf(herald: Herald, channelId: string): string | null {
-  if (channelId === PANEL_CHANNEL_ID) return "admin panel";
   const channel = herald.client.channels.cache.get(channelId);
   return channel && "name" in channel && typeof channel.name === "string" ? channel.name : null;
 }

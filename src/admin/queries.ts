@@ -186,7 +186,7 @@ export function tasksOf(db: Database, monarchId: string, userId: string, limit: 
     .all({ $monarch: monarchId, $user: userId, $limit: limit }) as TaskRow[];
 }
 
-/** Decrees and order casts, newest first, from before the id `before` and with `status` if given. */
+/** Decrees, newest first, from before the id `before` and with `status` if given. */
 export function decreesPage(db: Database, opts: { before?: number; status?: CommandStatus; limit: number }): CommandRow[] {
   return db
     .query(

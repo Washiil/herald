@@ -154,8 +154,8 @@ export interface InboundQuery {
   limit: number;
 }
 
-/** What a Studio session builds: a task (code that keeps running) or an order (code cast by name). */
-export type StudioKind = "task" | "order";
+/** What a Studio session builds: a task (code that keeps running). */
+export type StudioKind = "task";
 
 /** A task or order being built in the admin panel's Studio: its draft, and the task or order it's linked to once there is one. */
 export interface StudioSessionRow {
