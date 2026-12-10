@@ -12,7 +12,8 @@ import { exitOnSignals, type Stopper, shutdown } from "./bot/shutdown.ts";
 import { ConfigError, loadConfig, ROOT } from "./config/index.ts";
 import { connect, listenAsHerald } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
-import { createClient, explainDisallowedIntents } from "./discord/client.ts";
+import { createClient, disallowedIntentsHelp } from "./discord/client.ts";
+import { fromDiscord } from "./runtime/tasks/index.ts";
 import { errorMessage } from "./util/errors.ts";
 import { log, logUncaught, setLogLevel } from "./util/log.ts";
 
@@ -65,9 +66,20 @@ listenAsHerald(process, "unhandledRejection", (reason: unknown) => logUncaught("
 listenAsHerald(process, "uncaughtException", (err: unknown) => logUncaught("Uncaught exception", err));
 // Code can emit "error" on the client itself, so its argument is described as one nothing caught is.
 listenAsHerald(client, Events.Error, (err: unknown) => logUncaught("Discord client error", err));
-explainDisallowedIntents(client);
 // Run first at shutdown, before tasks pause and the database closes.
 const stoppers: Stopper[] = [keepInboxPruned(store, config.admin.inboxRetentionDays)];
+// Discord refusing the intents leaves discord.js stopped for good: say what to switch on, and shut down as a failed login
+// does. Only Discord's own close counts, so code can't take Herald down by faking one (ctx.client.emit).
+listenAsHerald(client, Events.ShardDisconnect, async (event: { code: number }) => {
+  const help = fromDiscord() ? disallowedIntentsHelp(event.code) : null;
+  if (!help) return;
+  log.error(help);
+  try {
+    await shutdown(herald, stoppers);
+  } finally {
+    process.exit(1);
+  }
+});
 if (config.admin.enabled) {
   try {
     const admin = startAdmin(herald, {
@@ -91,6 +103,9 @@ try {
   await connect(client, config.discordToken);
 } catch (err) {
   log.error(`Could not log in to Discord (check DISCORD_TOKEN in .env): ${errorMessage(err)}`);
-  await shutdown(herald, stoppers);
-  process.exit(1);
+  try {
+    await shutdown(herald, stoppers);
+  } finally {
+    process.exit(1);
+  }
 }

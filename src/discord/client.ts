@@ -1,6 +1,4 @@
-import { Client, Events, GatewayCloseCodes, GatewayIntentBits, Partials, PresenceUpdateStatus } from "discord.js";
-import { listenAsHerald } from "../court/listener-guard.ts";
-import { log } from "../util/log.ts";
+import { Client, GatewayCloseCodes, GatewayIntentBits, Partials, PresenceUpdateStatus } from "discord.js";
 
 /**
  * The gateway intents Herald asks for, and what relies on each. Generated code can only see what
@@ -23,7 +21,7 @@ export const INTENTS: { intent: GatewayIntentBits; privileged?: true; for: strin
 ];
 
 /** The names of the privileged intents, for the error shown when the portal hasn't enabled them. */
-export function privilegedIntentNames(): string[] {
+function privilegedIntentNames(): string[] {
   return INTENTS.filter((i) => i.privileged).map((i) => GatewayIntentBits[i.intent]);
 }
 
@@ -49,16 +47,13 @@ export function createClient(): Client {
 }
 
 /**
- * Explains the one login failure that needs the developer portal: Discord closes the connection
- * (code 4014) when a privileged intent is requested but not switched on, and discord.js just stops.
+ * What to do about the one gateway close that needs the developer portal, or null for any other close code: Discord
+ * closes the connection (code 4014) when a privileged intent is requested but not switched on, and discord.js just stops.
  */
-export function explainDisallowedIntents(client: Client): void {
-  listenAsHerald(client, Events.ShardDisconnect, (event: { code: number }) => {
-    if (event.code !== GatewayCloseCodes.DisallowedIntents) return;
-    log.error(
-      `Discord refused Herald's intents. In the developer portal, under Bot → Privileged Gateway Intents, ` +
-        `turn on: ${privilegedIntentNames().join(", ")}. Then start Herald again.`,
-    );
-    process.exit(1);
-  });
+export function disallowedIntentsHelp(closeCode: number): string | null {
+  if (closeCode !== GatewayCloseCodes.DisallowedIntents) return null;
+  return (
+    `Discord refused Herald's intents. In the developer portal, under Bot → Privileged Gateway Intents, ` +
+    `turn on: ${privilegedIntentNames().join(", ")}. Then start Herald again.`
+  );
 }
