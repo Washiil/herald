@@ -1,5 +1,5 @@
 /**
- * Fences Herald puts around what it quotes to Claude (a command, its context, notes, data), and the values
+ * Fences Herald puts around what it quotes to Claude (a command, its context, notes, data, an attachment), and the values
  * it shows in them, made so that what's quoted can't pass for Herald's own lines or fences.
  */
 
@@ -8,7 +8,7 @@
  * meets, even one of Herald's own). Text inside a fence, or quoted into the context, has them escaped, so it can't pass
  * itself off as Herald's own.
  */
-const FENCE_TAG = /<(\s*\/?\s*(?:context|command|data|notes)\b[^>]*)(>?)/gi;
+const FENCE_TAG = /<(\s*\/?\s*(?:context|command|data|notes|attachment)\b[^>]*)(>?)/gi;
 
 /** `text` with any fence tags in it escaped, so it can't close a fence, open one, or pass for one of Herald's own. */
 export function escapeFenceTags(text: string): string {

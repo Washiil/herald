@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Attachment, Message } from "discord.js";
 import { errorMessage } from "../util/errors.ts";
+import { attr, fence } from "../util/fence.ts";
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 type ImageType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
@@ -47,7 +48,8 @@ const READERS: AttachmentReader[] = [
     maxBytes: 100 * 1024,
     read: async (a) => {
       const text = Buffer.from(await download(a.url), "base64").toString("utf8");
-      return { type: "text", text: `<attachment name="${a.name}">\n${text}\n</attachment>` };
+      // Fenced as Herald fences anything it quotes: a file can't end its fence early, nor its name the tag.
+      return { type: "text", text: fence("attachment", text, attr("name", a.name)) };
     },
   },
 ];

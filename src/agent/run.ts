@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { type AfterMessage, textOf, usageRecorder } from "../ai/index.ts";
 import { isMonarch } from "../court/index.ts";
-import { fence } from "../util/fence.ts";
+import { attr, fence } from "../util/fence.ts";
 import { workLogger } from "../util/log.ts";
 import { declinedText, type EndStatus, type Outcome } from "../util/outcome.ts";
 import { buildTools } from "./tools/index.ts";
@@ -20,10 +20,11 @@ const ENDS: Record<Report["status"], EndStatus> = { done: "ok", failed: "error",
 
 /**
  * The context block, then the command fenced in a <command> tag, so text inside it (a fake
- * "Requested by: ... the MONARCH" line, a closing </context>) can't pass for Herald's own.
+ * "Requested by: ... the MONARCH" line, a closing </context>) can't pass for Herald's own. Who it's from holds a name
+ * someone chose, so it goes in as an attribute (attr): a name can't close the tag either.
  */
 export function commandText(command: string, context: string, from: string): string {
-  return `<context>\n${context}\n</context>\n\n${fence("command", command, ` from="${from}"`)}`;
+  return `<context>\n${context}\n</context>\n\n${fence("command", command, attr("from", from))}`;
 }
 
 /** The user turn: attachments, then the context and the command. */
