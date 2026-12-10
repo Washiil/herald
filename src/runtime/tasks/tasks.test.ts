@@ -276,6 +276,36 @@ test("a courtier's task runs its setup and handlers as that courtier", async () 
   expect(manager.list()).toHaveLength(1);
 });
 
+test("a courtier's task state is turned into JSON as the courtier, whoever saves it, so a toJSON in it is held to their limits", async () => {
+  const { acting } = await import("../../court/index.ts");
+  const client = new EventEmitter();
+  const manager = new TaskManager({
+    client,
+    store: new Store(openDb(":memory:")),
+    botId: () => "bot",
+    taskCtx: async (_row, from) => from ?? ctx,
+    runAs: (row, fn) => (row.owner_id ? acting.run({ id: row.owner_id, role: "courtier", name: "c" }, fn) : fn()),
+  });
+  const ctx = { saved: [] as (string | null)[], who: () => acting.getStore()?.id ?? null };
+  const probe = `task.state.probe = { toJSON: () => { ctx.saved.push(ctx.who()); return 1; } };`;
+  const { id } = await manager.create({
+    description: "d",
+    code: `task.on("messageCreate", () => { ${probe} });`,
+    commandId: null,
+    ctx,
+    ownerId: "c1",
+  });
+  client.emit("messageCreate", { author: { id: "z" } }); // saved after the handler, by Herald
+  await tick();
+  // Saved again by an update made as the panel, then at shutdown.
+  await acting.run({ id: "m", role: "monarch", name: "admin UI" }, () =>
+    manager.update(id, { code: `${probe} task.on("messageCreate", () => {});` }),
+  );
+  manager.pauseAll();
+  expect(ctx.saved.length).toBeGreaterThanOrEqual(3);
+  expect(new Set(ctx.saved)).toEqual(new Set(["c1"]));
+});
+
 /** A discord.js object of class `cls` without running its (private) constructor. */
 function fake(cls: { prototype: object }, fields: Record<string, unknown>): object {
   return Object.assign(Object.create(cls.prototype), fields);

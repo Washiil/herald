@@ -204,6 +204,20 @@ test("a courtier's task changed from the panel still runs its setup as that cour
   }
 });
 
+test("what a courtier's setup returns is shown as the courtier when the panel saves or restarts it", async () => {
+  const build = herald.buildCtx.bind(herald);
+  herald.buildCtx = async (input) => Object.assign(await build(input), { who: () => acting.getStore()?.role ?? "no one" });
+  try {
+    const id = await newTask("1", COURTIER);
+    const code = `task.on("messageCreate", () => {}); return { [Symbol.for("nodejs.util.inspect.custom")]: () => "shown as " + ctx.who() };`;
+    expect((await put(id, { code })).data.result).toContain("shown as courtier");
+    const restarted = await call<TaskEditResponse>(`/api/tasks/${id}/restart`, { method: "POST", body: {} });
+    expect(restarted.data.result).toContain("shown as courtier");
+  } finally {
+    herald.buildCtx = build;
+  }
+});
+
 test("the editor's types need a session and declare every key of the real ctx and task", async () => {
   expect((await fetch(`${fixture.admin.url}/api/editor/types`)).status).toBe(401);
   const res = await fetch(`${fixture.admin.url}/api/editor/types`, { headers: { cookie: fixture.cookie } });

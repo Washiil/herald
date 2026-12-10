@@ -88,3 +88,27 @@ test("a ring buffer keeps only the newest items, oldest first", () => {
 test("startOfDay is local midnight", () => {
   expect(startOfDay(new Date(2026, 0, 2, 15, 30))).toBe(+new Date(2026, 0, 2));
 });
+
+test("show and describeError say so when the value throws as it's described", () => {
+  const throws = {
+    [Symbol.for("nodejs.util.inspect.custom")]: () => {
+      throw new Error("no");
+    },
+  };
+  expect(show(throws)).toBe("(a value that threw while being shown)");
+  const bad = Object.defineProperty(new Error("x"), "stack", {
+    get() {
+      throw new Error("no stack");
+    },
+  });
+  expect(describeError(bad)).toEqual({ name: "Thrown", message: "(a value that threw while being described)" });
+  // errorMessage gives a string whatever the message is, and says so when reading it throws.
+  const throwing = Object.defineProperty(new Error("x"), "message", {
+    get() {
+      throw new Error("no");
+    },
+  });
+  expect(errorMessage(throwing)).toBe("(a value that threw while being described)");
+  expect(errorMessage(Object.assign(new Error("x"), { message: 5 }))).toBe("5");
+  expect(errorMessage({ toString: () => ({}) })).toBe("(a value that threw while being described)");
+});

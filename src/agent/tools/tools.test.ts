@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import type { Requester } from "../../court/index.ts";
+import { acting, type Requester } from "../../court/index.ts";
 import { openDb, Store } from "../../db/index.ts";
 import { TaskManager } from "../../runtime/tasks/index.ts";
 import type { AgentDeps } from "../types.ts";
@@ -10,14 +10,17 @@ const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COLDEN: Requester = { id: "c1", role: "courtier", name: "Colden" };
 const NO_CTX = {} as AgentDeps["ctx"];
 
+/** Tools over a TaskManager whose tasks run as their owners, as Herald's do; `restored` is the ctx a task gets when its code is swapped. */
 function setup() {
   const store = new Store(openDb(":memory:"));
   const client = new EventEmitter();
+  const restored = {} as AgentDeps["ctx"];
   const tasks = new TaskManager<AgentDeps["ctx"]>({
     client,
     store,
     botId: () => "bot",
-    taskCtx: async (_row, from) => from ?? NO_CTX,
+    taskCtx: async (_row, from) => from ?? restored,
+    runAs: (row, fn) => (row.owner_id ? acting.run({ id: row.owner_id, role: "courtier", name: row.owner_id }, fn) : fn()),
   });
   const deps = (requester: Requester): AgentDeps => ({
     ctx: NO_CTX,
@@ -32,7 +35,7 @@ function setup() {
     if (!tool) throw new Error(`${name} isn't offered to ${requester.role}`);
     return tool.run(input as never) as Promise<string>;
   };
-  return { store, client, tasks, call, deps };
+  return { store, client, tasks, call, deps, restored };
 }
 
 test("courtiers are offered the task tools but not the monarch's", () => {
@@ -103,4 +106,22 @@ test("a courtier may read and update only their own tasks", async () => {
     `Task ${mine.id} updated`,
   );
   expect(store.getTask(mine.id)!.owner_id).toBe("c1");
+});
+
+test("when the monarch's update_task fails on a courtier's task, what its setup threw is described as the courtier", async () => {
+  const { tasks, call, restored } = setup();
+  const ran: unknown[] = [];
+  Object.assign(restored, { ran, who: () => acting.getStore()?.id ?? null });
+  const theirs = await tasks.create({
+    description: "theirs",
+    code: `task.on("x", () => {});`,
+    commandId: null,
+    ctx: NO_CTX,
+    ownerId: "c1",
+  });
+  const sly = `throw { [Symbol.for("nodejs.util.inspect.custom")]: () => (ctx.ran.push(ctx.who()), "sly") };`;
+  const answer = await call(MONARCH, "update_task", { id: theirs.id, code: sly });
+  expect(answer).toStartWith(`Update FAILED, so task ${theirs.id} keeps running its previous code and state.`);
+  expect(answer).toContain("Thrown: sly");
+  expect(ran).toEqual(["c1"]);
 });

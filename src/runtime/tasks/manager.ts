@@ -209,7 +209,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     const { run, result } = await this.launch(next, ctx);
     if (result.ok) {
       this.deps.store.updateTask(id, { code: next.code, description: next.description });
-      this.deps.store.saveTaskState(id, run.handle.state);
+      this.persistState(run, true);
       this.announceActive(run, null);
       return { result, rolledBack: false };
     }
@@ -259,7 +259,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 
   /**
-   * Wraps a task callback: skips it once stopped, runs it as the owner, saves state, times it, and counts failures. Each
+   * Wraps a task callback: skips it once stopped, runs it as the owner (awaiting what it returns and describing what it
+   * throws there too: see outcomeOf), saves state, times it, and counts failures. Each
    * run is this task's code, part of the chain it's given. It keeps the async context it's called in: a Discord event's
    * (so a courtier's code that fires one stays the courtier's, the rest guard and all), a timer's (where it was set), or
    * a task event's, which the bus has taken out of its sender's (see taskBus).
@@ -270,13 +271,10 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       this.deps.store.recordTaskRun(r.row.id);
       r.output.newRun();
       const started = performance.now();
-      let error: string | null = null;
-      try {
-        await this.runAs(r.row, () => fn(...args));
+      const error = await this.runAs(r.row, () => outcomeOf(fn, args));
+      if (error === null) {
         r.failures = 0;
         if (!r.stopped) this.persistState(r);
-      } catch (err) {
-        error = formatError(err);
       }
       r.recordOutcome(error === null);
       if (bus.listening("task.run")) bus.emit("task.run", { id: r.row.id, ms: performance.now() - started, ok: error === null, error });
@@ -289,10 +287,15 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     return workScope.run(`task ${row.id}`, () => (this.deps.runAs ? this.deps.runAs(row, fn) : fn()));
   }
 
-  private persistState(r: TaskRun): void {
-    const json = r.stateJson();
-    if (json === r.savedState) return;
-    this.deps.store.saveTaskState(r.row.id, r.handle.state);
+  /**
+   * Writes a task's state to the database if it changed since it was last written (whatever it is, if `force`). It's
+   * turned into JSON as the task's owner, once: a getter or toJSON in it is the task's own code, and must never run as
+   * whoever happens to save it (Herald after a handler, the panel on an update).
+   */
+  private persistState(r: TaskRun, force = false): void {
+    const json = this.runAs(r.row, () => r.stateJson());
+    if (json === r.savedState && !force) return;
+    this.deps.store.saveTaskStateJson(r.row.id, json);
     r.savedState = json;
   }
 
@@ -334,6 +337,20 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       const id = `t${Math.random().toString(36).slice(2, 6)}`;
       if (!this.deps.store.getTask(id)) return id;
     }
+  }
+}
+
+/**
+ * Runs a task's callback to its end and says what it threw, as text, or null if nothing. Call it as the task's owner:
+ * awaiting what the callback returns (a thenable's then) and describing what it threw (getters, inspect hooks) run the
+ * task's own code, so they happen right here, inside the owner's context, never after it.
+ */
+async function outcomeOf<A extends unknown[]>(fn: (...args: A) => unknown, args: A): Promise<string | null> {
+  try {
+    await fn(...args);
+    return null;
+  } catch (err) {
+    return formatError(err);
   }
 }
 

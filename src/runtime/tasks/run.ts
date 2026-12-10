@@ -65,6 +65,8 @@ export class TaskRun {
       description: row.description,
       state: JSON.parse(row.state) as Record<string, any>,
       on(event, handler) {
+        // Only a name: anything else would be kept, and listed (pulses, task lists), with code of its own in it.
+        if (typeof event !== "string") throw new Error(`task.on takes an event's name: got ${typeof event}.`);
         if (onBus(event)) return run.hear(heardName(event), hooks.guard(handler));
         if (run.stopped) return;
         const guarded = hooks.guard(handler);
@@ -158,7 +160,7 @@ export class TaskRun {
     return { hears: events.filter(onBus), emits };
   }
 
-  /** The current state as JSON. */
+  /** The current state as JSON. Call it as the task's owner: turning the state into JSON runs its getters and toJSON. */
   stateJson(): string {
     return JSON.stringify(this.handle.state ?? {});
   }

@@ -155,7 +155,11 @@ export class Store {
     return this.run("DELETE FROM tasks WHERE id = ? AND status = 'error' AND runs = 0", id).changes > 0;
   }
   saveTaskState(id: string, state: unknown): void {
-    this.run("UPDATE tasks SET state = ? WHERE id = ?", JSON.stringify(state ?? {}), id);
+    this.saveTaskStateJson(id, JSON.stringify(state ?? {}));
+  }
+  /** Saves a task's state already turned into JSON (by its owner: see TaskManager's persistState). */
+  saveTaskStateJson(id: string, json: string): void {
+    this.run("UPDATE tasks SET state = ? WHERE id = ?", json, id);
   }
   /** Sets a task's status; ending it (anything but active) records when. */
   setTaskStatus(id: string, status: TaskStatus, lastError: string | null = null, at = Date.now()): void {

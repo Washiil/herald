@@ -15,7 +15,11 @@ const PARAMS = ["ctx", "task", "discord", "console", "process", "Bun", "require"
 
 export interface RunResult {
   ok: boolean;
-  value?: unknown;
+  /**
+   * The return value as text, shown where the code ran (as whoever it ran for): the value itself is never kept, as
+   * showing it later, elsewhere, would run its hooks (an inspect.custom method, a thenable) as someone else.
+   */
+  shown?: string;
   logs: string[];
   error?: ErrorInfo;
   timedOut?: boolean;
@@ -137,7 +141,7 @@ export async function runCode(
       timer = setTimeout(() => reject(new TimeoutError(timeoutMs)), timeoutMs);
     });
     const value = await Promise.race([run, timeout]);
-    return { ok: true, value, logs, ms: elapsed() };
+    return { ok: true, shown: show(value), logs, ms: elapsed() };
   } catch (err) {
     return { ok: false, logs, error: describeError(err), timedOut: err instanceof TimeoutError, ms: elapsed() };
   } finally {
@@ -155,7 +159,7 @@ class TimeoutError extends Error {
 /** Renders a run result as text for the model. */
 export function formatResult(r: RunResult): string {
   const parts: string[] = [];
-  if (r.ok) parts.push(`OK in ${r.ms}ms. Return value:\n${show(r.value)}`);
+  if (r.ok) parts.push(`OK in ${r.ms}ms. Return value:\n${r.shown}`);
   else parts.push(`FAILED in ${r.ms}ms: ${errorLine(r.error!)}${r.error!.stack ? `\n${r.error!.stack}` : ""}`);
   if (r.logs.length) parts.push(`Console output:\n${r.logs.join("\n")}`);
   return truncate(parts.join("\n\n"));
