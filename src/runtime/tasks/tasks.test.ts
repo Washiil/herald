@@ -479,6 +479,55 @@ test("a task's console output reaches Herald's log, scoped to it, at most twenty
   }
 });
 
+/** Runs each of a setup's attempts and notes how it went: "ok", or what it threw. */
+const attempts = () => {
+  const ctx = {
+    results: [] as string[],
+    tries(fn: () => void) {
+      try {
+        fn();
+        ctx.results.push("ok");
+      } catch (err) {
+        ctx.results.push((err as Error).message);
+      }
+    },
+  };
+  return ctx;
+};
+
+test("task.every and task.at take only a finite period, and a valid Date or timestamp", async () => {
+  const { manager } = setup();
+  const ctx = attempts();
+  const { id } = await manager.create({
+    description: "timers",
+    code: `
+      ctx.tries(() => task.every("abc", () => {}));
+      ctx.tries(() => task.every(NaN, () => {}));
+      ctx.tries(() => task.every(Infinity, () => {}));
+      ctx.tries(() => task.at("tomorrow", () => {}));
+      ctx.tries(() => task.at(new Date("not a date"), () => {}));
+      ctx.tries(() => task.at({}, () => {}));
+      ctx.tries(() => task.every(1500, () => {}));
+      ctx.tries(() => task.at(new Date(Date.now() + 60_000), () => {}));
+      ctx.tries(() => task.at(Date.now() + 120_000, () => {}));`,
+    commandId: null,
+    ctx,
+  });
+  expect(ctx.results).toEqual([
+    'task.every takes a period in ms, a finite number: got "abc".',
+    "task.every takes a period in ms, a finite number: got NaN.",
+    "task.every takes a period in ms, a finite number: got Infinity.",
+    'task.at takes a Date or a timestamp in ms: got "tomorrow".',
+    "task.at takes a Date or a timestamp in ms: got an invalid Date.",
+    "task.at takes a Date or a timestamp in ms: got object.",
+    "ok",
+    "ok",
+    "ok",
+  ]);
+  expect(manager.pulse(id)!.every).toEqual([1500]);
+  manager.cancel(id);
+});
+
 test("an update's state keys go onto an empty object when the saved state has no keys of its own (a list, say)", async () => {
   const { store, manager } = setup();
   const { id } = await manager.create({

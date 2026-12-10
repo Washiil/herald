@@ -27,6 +27,18 @@ const RECENT_RUNS = 12;
 /** How many of the event names it has sent a task keeps (the latest), for its pulse and the task lists. */
 const SENT_NAMES = 16;
 
+/** Whether `value` is a number that's neither NaN nor infinite. */
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** A bad argument as an error names it: a number or string as it is, an invalid Date as such, anything else by its type. */
+function argText(value: unknown): string {
+  if (typeof value === "number") return String(value);
+  if (typeof value === "string") return JSON.stringify(value);
+  return value instanceof Date ? "an invalid Date" : typeof value;
+}
+
 /** Whether parsed JSON is an object of keys (not null, a list or a plain value). */
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -72,7 +84,7 @@ export class TaskRun {
       state: JSON.parse(row.state) as Record<string, any>,
       on(event, handler) {
         // Only a name: anything else would be kept, and listed (pulses, task lists), with code of its own in it.
-        if (typeof event !== "string") throw new Error(`task.on takes an event's name: got ${typeof event}.`);
+        if (typeof event !== "string") throw new Error(`task.on takes an event's name: got ${argText(event)}.`);
         if (onBus(event)) return run.hear(heardName(event), hooks.guard(handler));
         if (run.stopped) return;
         const guarded = hooks.guard(handler);
@@ -91,6 +103,7 @@ export class TaskRun {
         if (run.bus.send(event, json) === "dropped") run.output.write("warn", droppedLine(full));
       },
       every(ms, fn) {
+        if (!isFiniteNumber(ms)) throw new Error(`task.every takes a period in ms, a finite number: got ${argText(ms)}.`);
         if (run.stopped) return;
         const period = Math.max(MIN_INTERVAL_MS, ms);
         const guarded = hooks.guard(fn);
@@ -99,10 +112,11 @@ export class TaskRun {
         run.intervals.add(setInterval(() => void guarded(chain), period));
       },
       at(when, fn) {
+        const due = when instanceof Date ? when.getTime() : when;
+        if (!isFiniteNumber(due)) throw new Error(`task.at takes a Date or a timestamp in ms: got ${argText(when)}.`);
         if (run.stopped) return;
         const guarded = hooks.guard(fn);
         const chain = currentChain();
-        const due = +when;
         run.due.add(due);
         scheduleAt(
           due,
