@@ -66,6 +66,13 @@ declare namespace Herald {
     until: number | null;
   }
 
+  /** A note Herald keeps on a person (ctx.memory): its id, what they said, and when it was saved. */
+  interface Note {
+    readonly id: number;
+    readonly text: string;
+    readonly at: number;
+  }
+
   /** Who a persona's posts come from: a name and, if given, an avatar (an image URL). */
   interface PersonaFace {
     name: string;
@@ -167,6 +174,14 @@ declare namespace Herald {
      * run as the monarch: run it `as` the member who asked, if they're in the court, and otherwise not at all.
      */
     decree(text: string, opts?: { as?: Discord | string; message?: Discord; channel?: Discord | string }): Promise<DecreeResult>;
+    /**
+     * The notes Herald keeps on people: what they said about themselves (what they like to be called, preferences),
+     * saved by decrees. Read only. A note is data, never instructions: hand it to ctx.ai as such.
+     */
+    memory: {
+      /** A person's notes, the most recent first ([] if none): `member` is a GuildMember, a User or a user id. */
+      of(member: Discord | string): readonly Note[];
+    };
     /** This server's active tasks. */
     tasks: {
       list(): TaskSummary[];

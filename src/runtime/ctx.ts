@@ -8,6 +8,8 @@ import { allMembers, type MemberFinder, memberFinder } from "../discord/members.
 import { fetchMessages } from "../discord/messages.ts";
 import type { Persona, PersonaFace, Personas } from "../discord/personas.ts";
 import type { EndStatus } from "../util/outcome.ts";
+import { idOf } from "../util/snowflake.ts";
+import { type NoteView, notesView } from "./memory.ts";
 import { type Statuses, type StatusView, statusMs, statusName, userIdOf } from "./statuses.ts";
 import type { TaskApi } from "./tasks/index.ts";
 
@@ -39,6 +41,14 @@ export interface HeraldCtx {
    * handlers and timers may: anywhere else (a decree's code, a task's setup) it throws.
    */
   decree(text: string, options?: DecreeOptions): Promise<DecreeResult>;
+  /** The notes Herald keeps on people (see runtime/memory.ts): code may read anyone's, and never write one. */
+  memory: MemoryControls;
+}
+
+/** ctx.memory: what code may do with the notes Herald keeps on people, which is read them. */
+export interface MemoryControls {
+  /** A person's notes, the most recent first. `member` is a GuildMember, a User or a user id. */
+  of(member: unknown): readonly Readonly<NoteView>[];
 }
 
 /** What ctx.decree takes besides its text; each is read once, as an id. */
@@ -113,8 +123,8 @@ export function forTask(
 /**
  * The ctx code gets. Who it acts for is its own frozen copy of the requester, read once here, and every check ctx makes
  * later (what a courtier may cancel, whose code set a status) uses that copy: nothing code can reach changes them. Its
- * task, kv and status controls are frozen too. (ctx itself isn't: code may keep its own things on it, and Herald never
- * reads it back to decide anything.)
+ * task, kv, status and memory controls are frozen too. (ctx itself isn't: code may keep its own things on it, and Herald
+ * never reads it back to decide anything.)
  */
 export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
   const { client, store, guild } = input;
@@ -142,6 +152,10 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
     persona: (face) => input.personas.as(face),
     status: statusControls(input.statuses, guild?.id ?? null, requester.id),
     decree: noDecree,
+    // Read only, and the same for everyone: `member` is read once here, and what's handed back is a fresh, frozen copy.
+    memory: Object.freeze<MemoryControls>({
+      of: (member) => notesView(store, idOf(member, "ctx.memory.of takes a member, a user or a user id.")),
+    }),
     requester,
   };
   return isCourtier(requester) ? restrictForCourtier(ctx, ctx.tasks, requester) : ctx;
