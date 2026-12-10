@@ -29,11 +29,8 @@
 <script lang="ts">
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { type Snippet, untrack } from "svelte";
-	import { beforeNavigate, goto } from "$app/navigation";
-	import type { Effort, StudioSessionCreate, StudioSessionDetail, StudioSessionHead, StudioSessionPatch } from "$api";
-	import { action } from "#lib/actions.svelte.ts";
-	import { api } from "#lib/api.ts";
-	import { Autosave } from "#lib/autosave.svelte.ts";
+	import { beforeNavigate } from "$app/navigation";
+	import type { Effort, StudioSessionDetail } from "$api";
 	import GitCompare from "@lucide/svelte/icons/git-compare";
 	import Undo2 from "@lucide/svelte/icons/undo-2";
 	import X from "@lucide/svelte/icons/x";
@@ -61,6 +58,7 @@
 	import { Deployer } from "#lib/studio/deployer.svelte.ts";
 	import { ownerNotice } from "#lib/studio/owner.ts";
 	import { TaskFeed } from "#lib/studio/feed.svelte.ts";
+	import { StudioSession } from "#lib/studio/session.svelte.ts";
 	import { sentWith, versionNumbers } from "#lib/studio/versions.ts";
 	import type { PaneView } from "#lib/studio/views.ts";
 	import type { StudioVisit } from "#lib/studio/visit.svelte.ts";
@@ -99,61 +97,19 @@
 	const phone = new IsMobile(640);
 	nameDetail(() => (visit.id === null ? null : phone.current ? "Studio" : title.trim() || "Untitled task"));
 
-	const saver = new Autosave<StudioSessionPatch>({
-		save,
-		saved: {
-			title: opened?.title ?? "",
-			draft: opened?.draft ?? "",
-			base: opened?.base ?? null,
-			model: opened?.model ?? null,
-			effort: opened?.effort ?? null,
-			taskId: opened?.task_id ?? null,
-			guildId: opened?.guild_id ?? null,
-		},
-	});
+	// (A desk is one visit's: the Studio makes a new one for another visit, so the visit is taken once.)
+	const kept = new StudioSession({ visit: untrack(() => visit), opened, client, fresh: () => ({ title, draft: editing.draft }), taskId: () => taskId });
+	const saver = kept.saver;
 	// The draft saves as it's typed, and so does the live code it matches, when it loads or the task changes.
 	$effect(() => {
 		const changes = { draft: editing.draft, base: editing.base };
 		untrack(() => saver.change(changes));
 	});
-	/** Set once this visit is over (leaving, or the session deleted): nothing more may start a session or move the URL. */
-	let over = false;
-
-	/** A new task's session, while it's being started: whoever needs it first (a save, a chat turn) starts it, once. */
-	let starting: Promise<number> | null = null;
-
-	/** The session's id, starting a new task's session (with its title, draft and model as they are now) if it has none. */
-	function sessionId(how: { keepalive?: boolean } = {}): Promise<number> {
-		if (visit.id !== null) return Promise.resolve(visit.id);
-		starting ??= (async () => {
-			const made = await api.send<StudioSessionHead>("POST", "/api/studio/sessions", { title, draft: editing.draft } satisfies StudioSessionCreate, how);
-			visit.id = made.id;
-			void client.invalidateQueries({ queryKey: keys.studio });
-			if (!over) await goto(`/studio/${made.id}`, { replace: true, reset: false });
-			return made.id;
-		})().finally(() => (starting = null));
-		return starting;
-	}
-
-	/** The session's id once what's waiting is saved (a new task's session is started first). */
-	async function savedSession(): Promise<number> {
-		const id = await sessionId();
-		await saver.flush();
-		return id;
-	}
-
-	/** Saves what changed; a new task's first change starts its session, which the URL then names. */
-	async function save(changes: StudioSessionPatch, { unloading }: { unloading: boolean }) {
-		const how = { keepalive: unloading }; // so it outlives a closing page, if it's small enough to (see api.ts)
-		const fresh = visit.id === null && starting === null; // starting it here sends the title and draft as they are now
-		const id = await sessionId(how);
-		if (fresh && changes.model === undefined && changes.effort === undefined) return;
-		await api.send<StudioSessionHead>("PATCH", `/api/studio/sessions/${id}`, changes, how);
-	}
+	beforeNavigate((navigation) => kept.leave(navigation));
 
 	const chat = new StudioChat(opened?.messages ?? [], {
 		// A turn goes out with what's been changed saved first, the model included.
-		session: savedSession,
+		session: () => kept.saved(),
 		code: () => editing.draft,
 		load: (code) => (editing.draft = code),
 		named: (suggested) => {
@@ -170,7 +126,7 @@
 	}
 
 	const deployer = new Deployer({
-		session: savedSession,
+		session: () => kept.saved(),
 		code: () => editing.draft,
 		codeChanged: () => editing.draft !== editing.base,
 		description: () => title.trim() || "Untitled task",
@@ -238,45 +194,49 @@
 		if (narrow.current) tab = "chat";
 	}
 
-	// Leaving saves what's waiting first, as a request that outlives the page if it's closing. Unsaved changes after a
-	// failed save ask first. Moving to this visit's own URL (once its session starts) isn't leaving.
-	beforeNavigate(({ to, cancel, willUnload }) => {
-		if (to?.route.id === "/(app)/studio/[[session]]" && to.params?.session === String(visit.id)) return;
-		if (saver.status === "failed" && (willUnload || !confirm("Your latest changes couldn't be saved. Leave anyway?"))) {
-			cancel();
-			return;
-		}
-		over = true;
-		void saver.flush(willUnload);
-	});
-
-	const remove = action({
-		run: (id: number) => {
-			client.removeQueries({ queryKey: queries.studioSession(id).queryKey }); // going for good: no point refetching it
-			return api.send("DELETE", `/api/studio/sessions/${id}`);
-		},
-		affects: ["studio"],
-		done: () => (linked ? `Session deleted; task ${taskId} is untouched.` : "Session deleted."),
-	});
-	/** Deletes the session; what's waiting to save goes with it, but only once it's gone. */
-	function deleteSession() {
-		if (visit.id === null) return;
-		remove.mutate(visit.id, {
-			onSuccess: () => {
-				saver.cancel();
-				over = true;
-				void goto("/studio");
-			},
-		});
-	}
-
 	const narrow = new IsMobile(PANES_FROM);
 	let tab = $state<PaneId>("chat");
 	const bodies: Record<PaneId, Snippet> = { chat: chatPane, code: codePane, run: runPane };
 
-	/** What each pane shows for a while instead of its own body, if anything (see PaneView), and the bodies of each kind. */
+	/** What each pane shows for a while instead of its own body, if anything (see PaneView). */
 	const views = $state<Partial<Record<PaneId, PaneView>>>({});
-	const PANE_VIEWS: { [K in PaneView["kind"]]: Snippet<[Extract<PaneView, { kind: K }>, PaneId]> } = { changes: changesView, theirs: theirsView };
+	/** A view as the diff it shows: what it compares, and what can be done about it (each of which also closes it). */
+	interface Diff {
+		heading: string;
+		original: string;
+		modified: string;
+		actions: { label: string; icon?: Component; outline?: boolean; run: () => void }[];
+	}
+	/** Each kind of view as its diff, or null once there's nothing to compare (the reply gone, say). */
+	const DIFFS: { [K in PaneView["kind"]]: (view: Extract<PaneView, { kind: K }>) => Diff | null } = {
+		changes: (view) => {
+			const reply = chat.messages.find((m) => m.id === view.reply);
+			const sent = reply ? sentWith(chat.messages, reply.id) : null;
+			if (reply?.code == null || sent === null) return null;
+			const version = versions.get(reply.id);
+			return {
+				heading: `v${version} compared with the code you sent`,
+				original: sent,
+				modified: reply.code,
+				actions: [
+					...(reply.code !== editing.draft ? [{ label: `Load v${version}`, icon: Undo2, run: () => chat.load(reply) }] : []),
+					...(sent !== editing.draft ? [{ label: "Load the code it was sent with", outline: true, run: () => (editing.draft = sent) }] : []),
+				],
+			};
+		},
+		theirs: () =>
+			editing.theirs === null
+				? null
+				: {
+						heading: "The task's code now, compared with your draft",
+						original: editing.theirs,
+						modified: editing.draft,
+						actions: [
+							{ label: "Load theirs", outline: true, run: () => editing.loadTheirs() },
+							{ label: "Keep mine", outline: true, run: () => editing.keepMine() },
+						],
+					},
+	};
 	/** Shows `view` in `pane`, bringing that pane forward on a narrow screen. */
 	function show(pane: PaneId, view: PaneView) {
 		views[pane] = view;
@@ -330,43 +290,32 @@
 		class="min-h-0 flex-1 rounded-none border-0"
 	/>
 	<!-- A slim status line under the editor, as code editors have: what Herald finds wrong with the code. -->
-	<div class="flex h-6 shrink-0 items-center gap-2 border-t px-3 text-[11px] text-muted-foreground">{@render codeStatus()}</div>
+	<div class="flex h-6 shrink-0 items-center gap-2 border-t px-3 text-[11px] text-muted-foreground">
+		{#if editing.problems.length}<ProblemsBadge problems={editing.problems} />{:else}<span class="text-faint">No problems</span>{/if}
+	</div>
 {/snippet}
 
-{#snippet changesView(view: Extract<PaneView, { kind: "changes" }>, pane: PaneId)}
-	{@const reply = chat.messages.find((m) => m.id === view.reply)}
-	{@const sent = reply ? sentWith(chat.messages, reply.id) : null}
-	{#if reply?.code != null && sent !== null}
-		{@const version = versions.get(reply.id)}
+{#snippet diffView(view: PaneView, pane: PaneId)}
+	<!-- (Each kind takes its own kind of view: the cast is what TypeScript can't follow.) -->
+	{@const diff = (DIFFS[view.kind] as (view: PaneView) => Diff | null)(view)}
+	{#if diff}
 		<div class="flex min-h-0 flex-1 flex-col" bind:clientWidth={viewWidth}>
 			<div class="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-3 py-1.5">
-				<span class="text-xs font-medium">v{version} compared with the code you sent</span>
+				<span class="text-xs font-medium">{diff.heading}</span>
 				<span class="ml-auto flex flex-wrap gap-1">
-					{#if reply.code !== editing.draft}<Button size="xs" onclick={() => (chat.load(reply), close(pane))}><Undo2 /> Load v{version}</Button>{/if}
-					{#if sent !== editing.draft}
-						<Button size="xs" variant="outline" onclick={() => ((editing.draft = sent), close(pane))}>Load the code it was sent with</Button>
-					{/if}
+					{#each diff.actions as act (act.label)}
+						<Button size="xs" variant={act.outline ? "outline" : "default"} onclick={() => (act.run(), close(pane))}>{#if act.icon}<act.icon />{/if}{act.label}</Button>
+					{/each}
 					<Button size="xs" variant="ghost" onclick={() => close(pane)}><X /> Back to editor</Button>
 				</span>
 			</div>
-			<CodeDiff original={sent} modified={reply.code} height="auto" layout={viewWidth >= SIDE_BY_SIDE_FROM ? "side-by-side" : "inline"} class="min-h-0 flex-1 rounded-none border-0" />
-		</div>
-	{/if}
-{/snippet}
-
-{#snippet theirsView(_view: Extract<PaneView, { kind: "theirs" }>, pane: PaneId)}
-	{#if editing.theirs !== null}
-		{@const theirs = editing.theirs}
-		<div class="flex min-h-0 flex-1 flex-col" bind:clientWidth={viewWidth}>
-			<div class="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-3 py-1.5">
-				<span class="text-xs font-medium">The task's code now, compared with your draft</span>
-				<span class="ml-auto flex flex-wrap gap-1">
-					<Button size="xs" variant="outline" onclick={() => (editing.loadTheirs(), close(pane))}>Load theirs</Button>
-					<Button size="xs" variant="outline" onclick={() => (editing.keepMine(), close(pane))}>Keep mine</Button>
-					<Button size="xs" variant="ghost" onclick={() => close(pane)}><X /> Back to editor</Button>
-				</span>
-			</div>
-			<CodeDiff original={theirs} modified={editing.draft} height="auto" layout={viewWidth >= SIDE_BY_SIDE_FROM ? "side-by-side" : "inline"} class="min-h-0 flex-1 rounded-none border-0" />
+			<CodeDiff
+				original={diff.original}
+				modified={diff.modified}
+				height="auto"
+				layout={viewWidth >= SIDE_BY_SIDE_FROM ? "side-by-side" : "inline"}
+				class="min-h-0 flex-1 rounded-none border-0"
+			/>
 		</div>
 	{/if}
 {/snippet}
@@ -374,14 +323,10 @@
 <!-- A pane's own body, with what it shows for a while on top (the body stays, hidden: the editor keeps its undo history). -->
 {#snippet paneBody(id: PaneId)}
 	{@const view = views[id]}
-	<!-- (Each kind's body takes its own kind of view: the cast is what TypeScript can't follow.) -->
-	{#if view}{@render (PANE_VIEWS[view.kind] as Snippet<[PaneView, PaneId]>)(view, id)}{/if}
+	{#if view}{@render diffView(view, id)}{/if}
 	<div class={["flex min-h-0 flex-1 flex-col", view && "hidden"]}>{@render bodies[id]()}</div>
 {/snippet}
 
-{#snippet codeStatus()}
-	{#if editing.problems.length}<ProblemsBadge problems={editing.problems} />{:else}<span class="text-faint">No problems</span>{/if}
-{/snippet}
 {#snippet runStatus()}
 	{#if t}
 		<RunStatus task={t} />
@@ -389,7 +334,6 @@
 		<span class={task.isError ? "text-destructive" : "text-faint"}>{!linked ? "Not started" : task.isError ? "Couldn't load" : "Loading…"}</span>
 	{/if}
 {/snippet}
-
 
 {#snippet runPane()}
 	<RunPane {linked} task={t} failed={task.error?.message} {feed} outcome={deployer.outcome} ondismiss={() => deployer.dismiss()} onsend={sendToChat} status={runStatus} />
@@ -413,7 +357,7 @@
 	<!-- On a phone, a row of its own under the name: the pickers on the left, the button that deploys on the right. -->
 	<div class="flex w-full shrink-0 items-center gap-1.5 sm:ml-auto sm:w-auto">
 		{#if choosesModel}<ModelChoice {model} {effort} onchange={chooseModel} />{/if}
-		<SessionPicker current={visit.id} ondelete={deleteSession} />
+		<SessionPicker current={visit.id} ondelete={() => kept.delete()} />
 		<div class="ml-auto flex items-center gap-1.5 sm:ml-0">
 			<DeployButton
 				action={loadingTask ? "update" : button.action}
