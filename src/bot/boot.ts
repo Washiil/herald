@@ -1,7 +1,6 @@
 import { type Client, Events } from "discord.js";
-import { listenAsHerald, releaseListener } from "../court/index.ts";
+import { fromDiscord, listenAsHerald, releaseListener } from "../court/index.ts";
 import type { Store } from "../db/index.ts";
-import { fromDiscord } from "../runtime/tasks/index.ts";
 import { errorMessage } from "../util/errors.ts";
 import { log } from "../util/log.ts";
 import { DAY_MS } from "../util/time.ts";

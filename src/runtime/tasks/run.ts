@@ -1,8 +1,8 @@
+import { type Chain, currentChain } from "../../court/index.ts";
 import { listenAsHerald, releaseListener } from "../../court/listener-guard.ts";
 import type { TaskRow } from "../../db/index.ts";
 import { formatError } from "../../util/errors.ts";
 import { droppedLine, heardName, onBus, payloadJson, sentName, TASK_EVENT, type TaskBus, type TaskEvent } from "./bus.ts";
-import { type Chain, currentChain } from "./chain.ts";
 import { TaskConsole } from "./console.ts";
 import type { TaskPulse } from "./pulse.ts";
 import { scheduleAt } from "./schedule.ts";

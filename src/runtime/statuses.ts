@@ -5,10 +5,9 @@
  * clear anyone's. This class owns their timing: one timer, to the next expiry, set again whenever a status is set or
  * cleared. A status whose time is up counts as gone at once, before its end is announced.
  */
+import { beginChain, currentChain, outsideWork } from "../court/index.ts";
 import type { StatusRow, Store } from "../db/index.ts";
-import { workScope } from "../util/log.ts";
 import { idOf } from "../util/snowflake.ts";
-import { beginChain, currentChain } from "./tasks/chain.ts";
 import { scheduleAt } from "./tasks/schedule.ts";
 
 /**
@@ -33,8 +32,6 @@ export interface StatusDeps {
   store: Store;
   /** Sends Herald's own event "herald:<name>" to a server's tasks (TaskManager.emitHerald). */
   announce(name: string, payload: unknown, guildId: string): void;
-  /** Runs Herald's own code outside whoever is acting (as TaskManagerDeps.outside): an expiry is no one's doing. */
-  outside?: <T>(fn: () => T) => T;
 }
 
 /** A user id from what code gave for a member (a GuildMember, a User or an id), read once: throws if it isn't one. */
@@ -159,13 +156,12 @@ export class Statuses {
   }
 
   /**
-   * Takes off a status whose time is up and announces its end as Herald's own doing: outside whoever is acting and any
-   * task's chain (an expiry starts one afresh), whatever code happens to be running when it's noticed.
+   * Takes off a status whose time is up and announces its end as Herald's own doing: outside anyone's work (an expiry
+   * starts a chain afresh), whatever code happens to be running when it's noticed.
    */
   private expired(row: Pick<StatusRow, "guild_id" | "user_id" | "name">, now: number): void {
     if (!this.deps.store.deleteExpiredStatus(row, now)) return;
-    const outside = this.deps.outside ?? ((fn) => fn());
-    outside(() => workScope.exit(() => beginChain(() => this.ended(row.guild_id, row.user_id, row.name, "expired"))));
+    outsideWork(() => beginChain(() => this.ended(row.guild_id, row.user_id, row.name, "expired")));
   }
 
   /** Sets the one timer for the next expiry, unless it's set for it already; clears it if nothing will expire. */

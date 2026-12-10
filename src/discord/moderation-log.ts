@@ -1,5 +1,6 @@
 import { errorMessage } from "../util/errors.ts";
 import { workLogger } from "../util/log.ts";
+import { patchOnce, wrapMethod } from "../util/patch.ts";
 
 const SNOWFLAKE = String.raw`\d+`;
 const BAN = new RegExp(`^/guilds/${SNOWFLAKE}/bans/(${SNOWFLAKE})$`);
@@ -33,25 +34,21 @@ export function moderationAction({ method, fullRoute, body }: QueuedRequest): st
  * the guard refuses is never logged as an action.
  */
 export function installModerationLog(rest: object): void {
-  const proto = Object.getPrototypeOf(rest) as {
-    queueRequest: (request: QueuedRequest) => Promise<unknown>;
-    __heraldModerationLogged?: boolean;
-  };
-  if (Object.hasOwn(proto, "__heraldModerationLogged")) return;
-  const original = proto.queueRequest;
-  proto.queueRequest = async function (this: unknown, request) {
-    const action = moderationAction(request);
-    if (!action) return original.call(this, request);
-    const log = workLogger();
-    const why = request.reason ? ` (${request.reason})` : "";
-    try {
-      const result = await original.call(this, request);
-      log.info(`${action}${why}`);
-      return result;
-    } catch (err) {
-      log.warn(`${action}${why} failed: ${errorMessage(err)}`);
-      throw err;
-    }
-  };
-  proto.__heraldModerationLogged = true;
+  const proto = Object.getPrototypeOf(rest);
+  patchOnce(proto, "__heraldModerationLogged", () =>
+    wrapMethod(proto, "queueRequest", async function (this: unknown, original: (request: QueuedRequest) => Promise<unknown>, request) {
+      const action = moderationAction(request);
+      if (!action) return original.call(this, request);
+      const log = workLogger();
+      const why = request.reason ? ` (${request.reason})` : "";
+      try {
+        const result = await original.call(this, request);
+        log.info(`${action}${why}`);
+        return result;
+      } catch (err) {
+        log.warn(`${action}${why} failed: ${errorMessage(err)}`);
+        throw err;
+      }
+    }),
+  );
 }

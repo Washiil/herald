@@ -8,3 +8,4 @@ export * from "./listener-guard.ts";
 export * from "./requester.ts";
 export * from "./rest-guard.ts";
 export * from "./sql-guard.ts";
+export * from "./work.ts";

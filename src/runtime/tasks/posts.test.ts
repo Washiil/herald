@@ -1,12 +1,21 @@
 import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { makeURLSearchParams, REST, Routes } from "discord.js";
-import { acting, installListenerGuard, installRestGuard, outsideActing } from "../../court/index.ts";
+import {
+  acting,
+  beginChain,
+  type Chain,
+  currentChain,
+  installListenerGuard,
+  installRestGuard,
+  outsideActing,
+  outsideWork,
+  START,
+} from "../../court/index.ts";
 import { openDb, Store } from "../../db/index.ts";
 import { bus } from "../../util/events.ts";
 import { setLogLevel, workScope } from "../../util/log.ts";
 import { droppedLine } from "./bus.ts";
-import { beginChain, type Chain, currentChain, START } from "./chain.ts";
 import { TaskManager } from "./index.ts";
 import { installPostOrigins, PostOrigins, postOf } from "./posts.ts";
 
@@ -31,8 +40,7 @@ function fakeDiscord(client: EventEmitter) {
   const state = { gateway: "after" as "after" | "before" | "never", hold: false, refuse: false, posted: [] as Gateway[] };
   const answered = new Set<string>();
   const held: (() => void)[] = [];
-  const gateway = (message: Gateway) =>
-    outsideActing(() => workScope.exit(() => beginChain(() => client.emit("messageCreate", { guildId: "g1", ...message }))));
+  const gateway = (message: Gateway) => outsideWork(() => beginChain(() => client.emit("messageCreate", { guildId: "g1", ...message })));
   const makeRequest = async (url: string, init: { body?: unknown }) => {
     const path = new URL(url).pathname.replace(/^\/api\/v\d+/, "");
     const body = typeof init.body === "string" ? (JSON.parse(init.body) as Record<string, any>) : {};

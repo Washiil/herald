@@ -13,7 +13,8 @@
  * wait goes on in the listener's own async context (a continuation runs in the context that awaited it), never the
  * poster's.
  */
-import { type Chain, currentChain } from "./chain.ts";
+import { type Chain, currentChain } from "../../court/index.ts";
+import { patchOnce, wrapMethod } from "../../util/patch.ts";
 
 const CHANNEL_POST = /^\/channels\/\d+\/messages$/;
 /** A forum (or media) post: a thread whose starter message has the thread's id. */
@@ -163,17 +164,13 @@ const ORIGINS = new WeakMap<object, PostOrigins>();
  */
 export function installPostOrigins(rest: object, origins: PostOrigins): void {
   ORIGINS.set(rest, origins);
-  const proto = Object.getPrototypeOf(rest) as {
-    queueRequest: (request: QueuedRequest) => Promise<unknown>;
-    __heraldPostOrigins?: boolean;
-  };
-  if (Object.hasOwn(proto, "__heraldPostOrigins")) return;
-  const original = proto.queueRequest;
-  proto.queueRequest = function (this: object, request) {
-    const noted = ORIGINS.get(this);
-    const post = noted ? postOf(request) : null;
-    if (!noted || !post) return original.call(this, request);
-    return noted.watch(post, currentChain(), original.call(this, request));
-  };
-  proto.__heraldPostOrigins = true;
+  const proto = Object.getPrototypeOf(rest);
+  patchOnce(proto, "__heraldPostOrigins", () =>
+    wrapMethod(proto, "queueRequest", function (this: object, original: (request: QueuedRequest) => Promise<unknown>, request) {
+      const noted = ORIGINS.get(this);
+      const post = noted ? postOf(request) : null;
+      if (!noted || !post) return original.call(this, request);
+      return noted.watch(post, currentChain(), original.call(this, request));
+    }),
+  );
 }

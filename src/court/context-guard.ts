@@ -1,17 +1,17 @@
 /**
  * Keeps the async context of callbacks that code registers where Bun would drop it. Herald knows whose code is running
- * (court/requester.ts, util/log.ts, runtime/tasks/chain.ts) by AsyncLocalStorage, which follows awaits, timers and
- * promises, but which Bun doesn't carry into an EventTarget's listeners: an AbortSignal's "abort" (AbortSignal.timeout,
- * AbortSignal.any, an abort from elsewhere), a MessagePort's, a BroadcastChannel's or a Worker's "message", an event
- * dispatched from outside, nor into a FinalizationRegistry's cleanup or a PerformanceObserver's callback. A callback run
- * there would be no one's: no
- * courtier limits, no decree chain, and a fake message from it would pass for Discord's own. So a callback registered
- * while someone's work runs (inWork) is bound to that work's context, whoever calls it; one registered outside it
- * (Herald's own, discord.js's, Bun's) is left exactly as it is. A regression test (context-guard.test.ts) probes each
- * such API on the running Bun and fails if a new one drops the context.
+ * (work.ts) by AsyncLocalStorage, which follows awaits, timers and promises, but which Bun doesn't carry into an
+ * EventTarget's listeners: an AbortSignal's "abort" (AbortSignal.timeout, AbortSignal.any, an abort from elsewhere), a
+ * MessagePort's, a BroadcastChannel's or a Worker's "message", an event dispatched from outside, nor into a
+ * FinalizationRegistry's cleanup or a PerformanceObserver's callback. A callback run there would be no one's: no courtier
+ * limits, no decree chain, and a fake message from it would pass for Discord's own. So a callback registered while
+ * someone's work runs (inWork) is bound to that work's context, whoever calls it; one registered outside it (Herald's own,
+ * discord.js's, Bun's) is left exactly as it is. A regression test (context-guard.test.ts) probes each such API on the
+ * running Bun and fails if a new one drops the context.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { inWork } from "../runtime/tasks/chain.ts";
+import { patchOnce } from "../util/patch.ts";
+import { inWork } from "./work.ts";
 
 /** `fn`, run in the async context it's bound in (every store, Herald's and others'), whoever calls it and with its `this`. */
 export function bound<F extends (this: any, ...args: any[]) => any>(fn: F): F {
@@ -110,9 +110,9 @@ function guardedListeners(addMethod: unknown, removeMethod: unknown, targetOf: (
 const ORIGINAL_HANDLERS = new WeakMap<object, unknown>();
 
 /** Wraps an `on…` handler accessor (onabort, onmessage...) of `proto` so a handler set during someone's work is bound. */
-function guardHandlerProperty(proto: object, key: string): boolean {
+function guardHandlerProperty(proto: object, key: string): void {
   const descriptor = Object.getOwnPropertyDescriptor(proto, key);
-  if (!descriptor?.get || !descriptor.set || !descriptor.configurable) return false;
+  if (!descriptor?.get || !descriptor.set || !descriptor.configurable) return;
   const { get, set } = descriptor;
   Object.defineProperty(proto, key, {
     ...descriptor,
@@ -127,7 +127,6 @@ function guardHandlerProperty(proto: object, key: string): boolean {
       return set.call(this, wrapper);
     },
   });
-  return true;
 }
 
 /** The global classes that are EventTargets (AbortSignal, MessagePort, BroadcastChannel, Worker, WebSocket...). */
@@ -139,11 +138,8 @@ export function eventTargetClasses(scope: object = globalThis): [string, { proto
   });
 }
 
-/** The `on…` handler properties the guard wraps, as "Class.onx", once installed. */
-export const GUARDED_HANDLERS: string[] = [];
-
 /** Global classes whose first argument is a callback they call later, with no context: bound as they're made. */
-export const CALLBACK_CLASSES = ["FinalizationRegistry", "PerformanceObserver"] as const;
+const CALLBACK_CLASSES = ["FinalizationRegistry", "PerformanceObserver"] as const;
 
 /** Replaces global class `name` with one that binds the callback it's made with during someone's work (see the top). */
 function guardCallbackClass(scope: Record<string, any>, name: string): void {
@@ -164,22 +160,20 @@ function guardCallbackClass(scope: Record<string, any>, name: string): void {
  * global classes that take one (CALLBACK_CLASSES).
  */
 export function installContextGuard(): void {
-  const proto = EventTarget.prototype as EventTarget & { __heraldContextGuarded?: boolean };
-  if (Object.hasOwn(proto, "__heraldContextGuarded")) return;
-  const scope = globalThis as unknown as Record<string, any>;
-  for (const [key, fn] of Object.entries(guardedListeners(proto.addEventListener, proto.removeEventListener, (self) => self)))
-    Object.defineProperty(proto, key, { value: fn, writable: true, configurable: true, enumerable: false });
-  // The global add/removeEventListener aren't EventTarget's: called bare, their target is the global object.
-  if (typeof scope.addEventListener === "function" && typeof scope.removeEventListener === "function") {
-    const globals = guardedListeners(scope.addEventListener, scope.removeEventListener, (self) => self ?? globalThis);
-    scope.addEventListener = globals.addEventListener;
-    scope.removeEventListener = globals.removeEventListener;
-  }
-  for (const [name, cls] of eventTargetClasses()) {
-    for (const key of Object.getOwnPropertyNames(cls.prototype)) {
-      if (/^on[a-z]/.test(key) && guardHandlerProperty(cls.prototype, key)) GUARDED_HANDLERS.push(`${name}.${key}`);
+  const proto = EventTarget.prototype;
+  patchOnce(proto, "__heraldContextGuarded", () => {
+    const scope = globalThis as unknown as Record<string, any>;
+    for (const [key, fn] of Object.entries(guardedListeners(proto.addEventListener, proto.removeEventListener, (self) => self)))
+      Object.defineProperty(proto, key, { value: fn, writable: true, configurable: true, enumerable: false });
+    // The global add/removeEventListener aren't EventTarget's: called bare, their target is the global object.
+    if (typeof scope.addEventListener === "function" && typeof scope.removeEventListener === "function") {
+      const globals = guardedListeners(scope.addEventListener, scope.removeEventListener, (self) => self ?? globalThis);
+      scope.addEventListener = globals.addEventListener;
+      scope.removeEventListener = globals.removeEventListener;
     }
-  }
-  for (const name of CALLBACK_CLASSES) guardCallbackClass(scope, name);
-  Object.defineProperty(proto, "__heraldContextGuarded", { value: true });
+    for (const [, cls] of eventTargetClasses()) {
+      for (const key of Object.getOwnPropertyNames(cls.prototype)) if (/^on[a-z]/.test(key)) guardHandlerProperty(cls.prototype, key);
+    }
+    for (const name of CALLBACK_CLASSES) guardCallbackClass(scope, name);
+  });
 }

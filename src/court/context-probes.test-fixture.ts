@@ -1,8 +1,8 @@
 /**
- * Probes, for context-guard.test.ts, of every API generated code can reach that calls code back later: each registers a
- * callback from inside the running async context and has the API call it later, as it does (`outside` runs something
- * from no context at all, as Discord's gateway or Bun itself would). Run as a script (`bun src/court/context-probes.ts`),
- * in a process with none of Herald's guards, it reports which of them lose the context on this Bun, and the globals there
+ * Test support, not Herald's: probes, for context-guard.test.ts, of every API generated code can reach that calls code
+ * back later. Each registers a callback from inside the running async context and has the API call it later, as it does
+ * (`outside` runs something from no context at all, as Discord's gateway or Bun itself would). Run as a script, in a
+ * process with none of Herald's guards, it reports which of them lose the context on this Bun, and the globals there
  * are, so the test can check every one is accounted for.
  */
 import { AsyncLocalStorage } from "node:async_hooks";

@@ -1,6 +1,6 @@
 import { afterEach, expect, jest, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { acting, outsideActing, type Requester } from "../court/index.ts";
+import { acting, currentChain, outsideActing, type Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { Personas } from "../discord/personas.ts";
 import { bus } from "../util/events.ts";
@@ -8,7 +8,6 @@ import { workScope } from "../util/log.ts";
 import { buildCtx, type HeraldCtx } from "./ctx.ts";
 import { Statuses } from "./statuses.ts";
 import { droppedLine } from "./tasks/bus.ts";
-import { currentChain } from "./tasks/chain.ts";
 import { TaskManager } from "./tasks/index.ts";
 
 const MONARCH = "100000000000000001";
@@ -30,7 +29,6 @@ function setup() {
   const statuses = new Statuses({
     store,
     announce: (name, payload, guildId) => manager.emitHerald(name, payload, guildId),
-    outside: outsideActing,
   });
   const extras: Record<string, unknown> = {};
   const ctxFor = async (requester: Requester, guildId: string | null = "g1") =>
@@ -284,7 +282,6 @@ function noting() {
   const statuses = new Statuses({
     store,
     announce: (name, payload) => void said.push([name, payload, workScope.getStore() ?? null, acting.getStore()?.id ?? null]),
-    outside: outsideActing,
   });
   return { store, statuses, said };
 }

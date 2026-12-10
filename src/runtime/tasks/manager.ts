@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as discord from "discord.js";
+import { type Chain, currentChain, firedByCode, inChain, START } from "../../court/index.ts";
 import type { TaskRow, TaskStatus } from "../../db/index.ts";
 import { describeError, errorLine, formatError } from "../../util/errors.ts";
 import { bus } from "../../util/events.ts";
@@ -7,7 +8,7 @@ import { logger, workLogger, workScope } from "../../util/log.ts";
 import { isDiscordId } from "../../util/snowflake.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
 import { droppedLine, HERALD_EVENT, payloadJson, sentName, TaskBus } from "./bus.ts";
-import { type Chain, currentChain, decreed, firedByCode, inChain, MAX_HOPS, START } from "./chain.ts";
+import { decreed, MAX_HOPS } from "./chain.ts";
 import { fromOtherGuild, guildsInEvent, involvesBot, sharesServer } from "./events.ts";
 import type { TaskPulse } from "./pulse.ts";
 import { isPlainObject, TaskRun } from "./run.ts";

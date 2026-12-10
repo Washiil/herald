@@ -1,9 +1,12 @@
 import { EventEmitter } from "node:events";
-import { inWork, outsideWork } from "../runtime/tasks/chain.ts";
 import { logger, logUncaught, workScope } from "../util/log.ts";
+import { patchOnce, wrapMethod } from "../util/patch.ts";
 import { bound, installContextGuard } from "./context-guard.ts";
+import { inWork, outsideWork } from "./work.ts";
 
 type Listener = ((...args: unknown[]) => unknown) & { listener?: Listener };
+/** An emitter's way to register or remove a listener. */
+type ListenerMethod = (event: string | symbol, listener: Listener) => unknown;
 
 /** Marks a wrapper with the function it was registered for, so removing that function finds the wrapper. */
 const WRAPPED = Symbol("heraldWrapped");
@@ -15,7 +18,7 @@ const REGISTER = ["on", "addListener", "prependListener"] as const;
  * Every way to register, for emitters whose methods don't call each other (process's, discord.js's REST and gateway
  * managers' AsyncEventEmitter): a listener met twice (on calling addListener) is bound once.
  */
-export const EVERY_REGISTER = ["on", "addListener", "once", "prependListener", "prependOnceListener"] as const;
+const EVERY_REGISTER = ["on", "addListener", "once", "prependListener", "prependOnceListener"] as const;
 const REMOVE = ["off", "removeListener"] as const;
 
 /**
@@ -55,7 +58,7 @@ export function releaseListener(emitter: Listenable, event: string | symbol, lis
 }
 
 /** The prototype of `emitter` that holds its `on`: what a listener guard patches for an emitter of its own kind. */
-export function emitterPrototype(emitter: object): object {
+function emitterPrototype(emitter: object): object {
   let proto = Object.getPrototypeOf(emitter);
   while (proto && !Object.hasOwn(proto, "on")) proto = Object.getPrototypeOf(proto);
   if (!proto) throw new Error("Not an event emitter.");
@@ -74,10 +77,10 @@ function eventName(event: unknown): string {
  * `listener` bound to the context it's registered in, if that's someone's work (inWork): every store, so a courtier's runs
  * as them, and a decree's or task's in its scope and chain, whoever fires the event. If it throws, that's caught and
  * logged (inertly, under that work's scope, its first LOGGED_THROWS throws), so one bad listener of the code's can't stop
- * the event's other listeners: an emitter calls them in turn and stops at the first throw. (One that returns a promise which rejects goes, as before,
- * to the process's unhandled rejections, which Herald logs inertly; it stops nothing.) `.listener` lets `off(original)`
- * and `listeners()` see the original. Anything registered outside someone's work (Herald's own, discord.js's), and a
- * wrapper already made, is left as it is.
+ * the event's other listeners: an emitter calls them in turn and stops at the first throw. A promise it returns that
+ * rejects stops nothing: it goes to the process's unhandled rejections, which Herald logs inertly. `.listener` lets
+ * `off(original)` and `listeners()` see the original. Anything registered outside someone's work (Herald's own,
+ * discord.js's), and a wrapper already made, is left as it is.
  */
 function bindToWork(listener: Listener, event: unknown): Listener {
   if (typeof listener !== "function" || !inWork() || (listener as Partial<Wrapper>)[WRAPPED]) return listener;
@@ -108,28 +111,23 @@ function bindToWork(listener: Listener, event: unknown): Listener {
  * are EventEmitters, so this covers both; `register` names the methods to patch for emitters of another kind.
  */
 export function installListenerGuard(proto: object = EventEmitter.prototype, register: readonly string[] = REGISTER): void {
-  const target = proto as Record<string, (...args: any[]) => unknown> & { __heraldListenersGuarded?: boolean };
-  if (Object.hasOwn(target, "__heraldListenersGuarded")) return;
-  for (const name of register) {
-    const original = target[name];
-    if (typeof original !== "function") continue;
-    target[name] = function (this: unknown, event: string | symbol, listener: Listener) {
-      return original.call(this, event, bindToWork(listener, event));
-    };
-  }
-  for (const name of REMOVE) {
-    const original = target[name];
-    if (typeof original !== "function") continue;
-    target[name] = function (this: EventEmitter, event: string | symbol, listener: Listener) {
-      if (KEPT.has(listener)) throw new KeptListenerError(event);
-      // A wrapper, or a once-wrapper of the emitter's own around one: whichever holds the original.
-      const candidates = this.rawListeners(event).flatMap((l) => [l, (l as Listener).listener]);
-      const wrapper = candidates.find((l) => (l as Partial<Wrapper> | undefined)?.[WRAPPED] === listener);
-      return original.call(this, event, wrapper ?? listener);
-    };
-  }
-  keepOnRemoveAll(target);
-  Object.defineProperty(target, "__heraldListenersGuarded", { value: true });
+  patchOnce(proto, "__heraldListenersGuarded", () => {
+    for (const name of register) {
+      wrapMethod(proto, name, function (this: EventEmitter, original: ListenerMethod, event: string | symbol, listener: Listener) {
+        return original.call(this, event, bindToWork(listener, event));
+      });
+    }
+    for (const name of REMOVE) {
+      wrapMethod(proto, name, function (this: EventEmitter, original: ListenerMethod, event: string | symbol, listener: Listener) {
+        if (KEPT.has(listener)) throw new KeptListenerError(event);
+        // A wrapper, or a once-wrapper of the emitter's own around one: whichever holds the original.
+        const candidates = this.rawListeners(event).flatMap((l) => [l, (l as Listener).listener]);
+        const wrapper = candidates.find((l) => (l as Partial<Wrapper> | undefined)?.[WRAPPED] === listener);
+        return original.call(this, event, wrapper ?? listener);
+      });
+    }
+    keepOnRemoveAll(proto);
+  });
 }
 
 /**
@@ -137,17 +135,20 @@ export function installListenerGuard(proto: object = EventEmitter.prototype, reg
  * client.removeAllListeners("messageCreate"), or with no event at all, removes its own and leaves Herald's router, logs and
  * tasks hearing. An emitter with none of Herald's is left to the original.
  */
-function keepOnRemoveAll(proto: Record<string, (...args: any[]) => unknown>): void {
-  const original = proto.removeAllListeners;
-  if (!Object.hasOwn(proto, "removeAllListeners") || typeof original !== "function") return; // (an inherited one is patched where it's own)
-  proto.removeAllListeners = function (this: EventEmitter, ...args: [event?: string | symbol]) {
-    if (typeof this.eventNames !== "function") return original.apply(this, args);
-    const events = args.length ? [args[0]!] : this.eventNames();
-    const kept = events.some((event) => this.rawListeners(event).some((l) => KEPT.has(l)));
-    if (!kept) return original.apply(this, args);
-    for (const event of events) for (const l of this.rawListeners(event)) if (!KEPT.has(l)) this.removeListener(event, l as Listener);
-    return this;
-  };
+function keepOnRemoveAll(proto: object): void {
+  if (!Object.hasOwn(proto, "removeAllListeners")) return; // (an inherited one is patched where it's own)
+  wrapMethod(
+    proto,
+    "removeAllListeners",
+    function (this: EventEmitter, original: (...args: [event?: string | symbol]) => unknown, ...args: [event?: string | symbol]) {
+      if (typeof this.eventNames !== "function") return original.apply(this, args);
+      const events = args.length ? [args[0]!] : this.eventNames();
+      const kept = events.some((event) => this.rawListeners(event).some((l) => KEPT.has(l)));
+      if (!kept) return original.apply(this, args);
+      for (const event of events) for (const l of this.rawListeners(event)) if (!KEPT.has(l)) this.removeListener(event, l as Listener);
+      return this;
+    },
+  );
 }
 
 /**

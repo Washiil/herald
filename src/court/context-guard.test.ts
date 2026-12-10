@@ -1,16 +1,18 @@
 import { expect, test } from "bun:test";
 import { REST } from "discord.js";
-import { fromDiscord, inChain, outsideWork, START } from "../runtime/tasks/chain.ts";
 import { workScope } from "../util/log.ts";
-import { PROBES, runProbes, type Seen } from "./context-probes.ts";
+import { PROBES, runProbes, type Seen } from "./context-probes.test-fixture.ts";
 import {
   acting,
   CourtierForbiddenError,
   eventTargetClasses,
-  GUARDED_HANDLERS,
+  fromDiscord,
+  inChain,
   installCallbackGuards,
   installRestGuard,
+  outsideWork,
   type Requester,
+  START,
 } from "./index.ts";
 
 const COURTIER: Requester = { id: "200000000000000002", role: "courtier", name: "Colden" };
@@ -20,7 +22,7 @@ const installGuards = () => installCallbackGuards(new REST());
 
 /** What each probe saw in a plain Bun process with none of Herald's guards, and the globals there. */
 function nativeReport(): { seen: Record<string, Seen>; globals: string[] } {
-  const run = Bun.spawnSync([process.execPath, `${import.meta.dir}/context-probes.ts`]);
+  const run = Bun.spawnSync([process.execPath, `${import.meta.dir}/context-probes.test-fixture.ts`]);
   return JSON.parse(run.stdout.toString());
 }
 const native = nativeReport();
@@ -161,15 +163,18 @@ test("every global code can reach is accounted for: probed if it can call code b
   expect([...known].filter((name) => !native.globals.includes(name)).sort()).toEqual([]); // nothing listed that's gone
 });
 
+/** Whether `fn` is the runtime's own (a guard's replacement is plain JavaScript). */
+const isNative = (fn: unknown) => typeof fn === "function" && Function.prototype.toString.call(fn).includes("[native code]");
+
 test("every global EventTarget's on… handler is guarded, and gives back what code set", () => {
   installGuards();
   const handlers = eventTargetClasses().flatMap(([name, cls]) =>
     Object.getOwnPropertyNames(cls.prototype)
       .filter((key) => /^on[a-z]/.test(key))
-      .map((key) => `${name}.${key}`),
+      .map((key) => ({ name: `${name}.${key}`, set: Object.getOwnPropertyDescriptor(cls.prototype, key)?.set })),
   );
   expect(handlers.length).toBeGreaterThan(10);
-  expect(handlers.filter((h) => !GUARDED_HANDLERS.includes(h))).toEqual([]);
+  expect(handlers.filter(({ set }) => !set || isNative(set)).map(({ name }) => name)).toEqual([]);
   const signal = new AbortController().signal;
   const handler = () => {};
   acting.run(COURTIER, () => {

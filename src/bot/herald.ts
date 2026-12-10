@@ -74,7 +74,6 @@ export class Herald {
     this.statuses = new Statuses({
       store,
       announce: (name, payload, guildId) => this.tasks.emitHerald(name, payload, guildId),
-      outside: outsideActing,
     });
   }
 

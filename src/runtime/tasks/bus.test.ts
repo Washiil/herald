@@ -1,11 +1,21 @@
 import { expect, jest, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { acting, outsideActing, type Requester } from "../../court/index.ts";
+import {
+  acting,
+  beginChain,
+  currentChain,
+  firedByCode,
+  fromDiscord,
+  inChain,
+  outsideActing,
+  type Requester,
+  START,
+} from "../../court/index.ts";
 import { openDb, Store } from "../../db/index.ts";
 import { bus } from "../../util/events.ts";
 import { workScope } from "../../util/log.ts";
 import { droppedLine } from "./bus.ts";
-import { beginChain, currentChain, firedByCode, fromDiscord, inChain, MAX_HOPS, START } from "./chain.ts";
+import { MAX_HOPS } from "./chain.ts";
 import { TaskManager, type TaskManagerDeps } from "./index.ts";
 import type { TaskRun } from "./run.ts";
 

@@ -7,8 +7,9 @@
  * comes round misses that delivery, as it misses Discord's events during a swap. Each delivery runs outside its
  * sender's async context, so whoever acts for the listener is its own owner (TaskManager's runAs), never the sender.
  */
+import type { Chain } from "../../court/index.ts";
 import { errorMessage } from "../../util/errors.ts";
-import { type Chain, MAX_HOPS, nextHop } from "./chain.ts";
+import { MAX_HOPS, nextHop } from "./chain.ts";
 import { sharesServer } from "./events.ts";
 
 /** The prefixes of the names that go on the bus: tasks' events, and Herald's. A new kind of sender is a prefix here. */

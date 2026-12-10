@@ -1,8 +1,7 @@
 import { AttachmentBuilder, type Message } from "discord.js";
 import { type BuiltinReply, handleBuiltin } from "../builtins/index.ts";
-import type { Requester } from "../court/index.ts";
+import { fromDiscord, type Requester } from "../court/index.ts";
 import type { HandledAs, InboundInput } from "../db/index.ts";
-import { fromDiscord } from "../runtime/tasks/index.ts";
 import { bus } from "../util/events.ts";
 import { handleDecree } from "./decrees.ts";
 import { repliedDecree } from "./follow-up.ts";

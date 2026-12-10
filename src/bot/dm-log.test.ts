@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { Collection } from "discord.js";
-import { acting } from "../court/index.ts";
+import { acting, inChain, START } from "../court/index.ts";
 import { type OutboundDmRow, openDb, Store } from "../db/index.ts";
-import { inChain, START } from "../runtime/tasks/chain.ts";
 import { bus } from "../util/events.ts";
 import { workScope } from "../util/log.ts";
 import { recordOutboundDm } from "./dm-log.ts";

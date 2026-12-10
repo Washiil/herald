@@ -10,10 +10,9 @@ import { installHooks } from "./bot/hooks.ts";
 import { onMessage } from "./bot/router.ts";
 import { exitOnSignals, type Stopper, shutdown } from "./bot/shutdown.ts";
 import { ConfigError, loadConfig, ROOT } from "./config/index.ts";
-import { connect, listenAsHerald } from "./court/index.ts";
+import { connect, fromDiscord, listenAsHerald } from "./court/index.ts";
 import { openDb, Store } from "./db/index.ts";
 import { createClient, disallowedIntentsHelp } from "./discord/client.ts";
-import { fromDiscord } from "./runtime/tasks/index.ts";
 import { errorMessage } from "./util/errors.ts";
 import { log, logUncaught, setLogLevel } from "./util/log.ts";
 

@@ -1,6 +1,6 @@
 import type { Message } from "discord.js";
+import { fromDiscord } from "../court/index.ts";
 import type { OutboundDmInput } from "../db/index.ts";
-import { fromDiscord } from "../runtime/tasks/index.ts";
 import { errorMessage } from "../util/errors.ts";
 import { bus } from "../util/events.ts";
 import { log } from "../util/log.ts";

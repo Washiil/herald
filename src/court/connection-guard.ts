@@ -9,7 +9,8 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Client, REST, WebSocketManager } from "discord.js";
-import { inWork, outsideWork } from "../runtime/tasks/chain.ts";
+import { patchOnce, wrapMethod } from "../util/patch.ts";
+import { inWork, outsideWork } from "./work.ts";
 
 export class ConnectionGuardedError extends Error {
   constructor(what: string) {
@@ -21,25 +22,15 @@ export class ConnectionGuardedError extends Error {
 /** Set only while Herald's own connect or disconnect runs, and in what they await. */
 const own = new AsyncLocalStorage<true>();
 
-/** What a connection method of a client does, for the refusal. */
-const WHAT: Record<string, string> = {
-  login: "log Herald in again",
-  destroy: "log Herald out",
-  connect: "connect Herald's gateway again",
-};
-
 /**
  * Patches method `name` of `proto` so only Herald's connect and disconnect may call it (and what they call in turn); `run`
- * runs the original. Anything else gets a rejected promise, as the methods are async.
+ * runs the original. Anything else gets a rejected promise, as the methods are async, saying it may not do `what`.
  */
-function ownOnly(proto: object, name: string, run: <T>(fn: () => T) => T = (fn) => fn()): void {
-  const target = proto as Record<string, (...args: unknown[]) => unknown>;
-  const original = target[name];
-  if (typeof original !== "function") return;
-  target[name] = function (this: unknown, ...args: unknown[]) {
-    if (own.getStore() !== true) return Promise.reject(new ConnectionGuardedError(WHAT[name] ?? "take Herald's gateway down"));
+function ownOnly(proto: object, name: string, what: string, run: <T>(fn: () => T) => T = (fn) => fn()): void {
+  wrapMethod(proto, name, function (this: unknown, original: (...args: unknown[]) => unknown, ...args: unknown[]) {
+    if (own.getStore() !== true) return Promise.reject(new ConnectionGuardedError(what));
     return run(() => original.apply(this, args));
-  };
+  });
 }
 
 /**
@@ -48,15 +39,12 @@ function ownOnly(proto: object, name: string, run: <T>(fn: () => T) => T = (fn) 
  * disconnect, whose login and logout set the token, run outside all work, and tests set their fakes' tokens.
  */
 function guardToken(rest: { prototype: object }): void {
-  const target = rest.prototype as Record<string, (...args: unknown[]) => unknown> & { __heraldTokenGuarded?: boolean };
-  if (Object.hasOwn(target, "__heraldTokenGuarded")) return;
-  const original = target.setToken;
-  if (typeof original !== "function") return;
-  target.setToken = function (this: unknown, ...args: unknown[]) {
-    if (inWork()) throw new ConnectionGuardedError("change Herald's REST token");
-    return original.apply(this, args);
-  };
-  Object.defineProperty(target, "__heraldTokenGuarded", { value: true });
+  patchOnce(rest.prototype, "__heraldTokenGuarded", () =>
+    wrapMethod(rest.prototype, "setToken", function (this: unknown, original: (...args: unknown[]) => unknown, ...args: unknown[]) {
+      if (inWork()) throw new ConnectionGuardedError("change Herald's REST token");
+      return original.apply(this, args);
+    }),
+  );
 }
 
 /**
@@ -69,13 +57,12 @@ export function installConnectionGuard(
   rest: { prototype: object } = REST,
 ): void {
   guardToken(rest);
-  const marked = client.prototype as { __heraldConnectionGuarded?: boolean };
-  if (Object.hasOwn(marked, "__heraldConnectionGuarded")) return;
-  ownOnly(client.prototype, "login");
-  ownOnly(client.prototype, "destroy");
-  ownOnly(gateway.prototype, "connect", (fn) => own.exit(() => outsideWork(fn)));
-  ownOnly(gateway.prototype, "destroy");
-  Object.defineProperty(marked, "__heraldConnectionGuarded", { value: true });
+  patchOnce(client.prototype, "__heraldConnectionGuarded", () => {
+    ownOnly(client.prototype, "login", "log Herald in again");
+    ownOnly(client.prototype, "destroy", "log Herald out");
+    ownOnly(gateway.prototype, "connect", "connect Herald's gateway again", (fn) => own.exit(() => outsideWork(fn)));
+    ownOnly(gateway.prototype, "destroy", "take Herald's gateway down");
+  });
 }
 
 /** Herald's startup: logs `client` in, outside every context, so its gateway inherits none. */

@@ -1,15 +1,18 @@
 import { expect, test } from "bun:test";
 import * as discord from "discord.js";
-import { currentChain, fromDiscord, inChain, START } from "../runtime/tasks/chain.ts";
 import { workScope } from "../util/log.ts";
 import {
   acting,
   ConnectionGuardedError,
   connect,
+  currentChain,
   disconnect,
+  fromDiscord,
+  inChain,
   installCallbackGuards,
   installConnectionGuard,
   type Requester,
+  START,
 } from "./index.ts";
 
 const COURTIER: Requester = { id: "200000000000000002", role: "courtier", name: "Colden" };
