@@ -1,14 +1,14 @@
 import { afterAll, expect, test } from "bun:test";
 import { ChannelType, Collection } from "discord.js";
 import type { StudioTurnEvent } from "./api.ts";
-import { type FakeReply, fakeClaude, startFixture, text, toolUse } from "./test-fixture.ts";
+import { COURTIER, type FakeReply, fakeClaude, startFixture, text, toolUse } from "./test-fixture.ts";
 
 /** What the fake Claude says next: tests set it before each turn (`n` counts its requests in the turn). */
 let script: (body: any, n: number) => FakeReply = () => ({ content: [text("")] });
 let first = 0;
 const { claude, bodies } = fakeClaude((body, n) => script(body, n - first));
 const fixture = await startFixture({ claude });
-const { store, client, admin, cookie } = fixture;
+const { store, client, herald, admin, cookie } = fixture;
 afterAll(() => fixture.stop());
 
 // The home server, with channels (one blocked), roles and members to look up.
@@ -45,6 +45,11 @@ guild.members.cache = new Collection([
 store.kvSet("bell_count", { colden: 3, una: 1 });
 store.kvSet("quotes", ["a", "b", "c"]);
 store.db.exec("CREATE TABLE x_rings (user_id TEXT, at INTEGER)");
+// Running tasks: a courtier's pet in the home server, and one in another server, which isn't listed.
+const runTask = async (code: string, guildId: string, ownerId?: string) =>
+  (await herald.tasks.create({ description: `pet in ${guildId}`, code, commandId: null, ctx: {} as any, guildId, ownerId })).id;
+const pet = await runTask(`task.on("task:pet.fed", () => {}); task.on("messageCreate", () => {}); task.emit("pet.born");`, "g1", COURTIER);
+await runTask(`task.on("task:pet.fed", () => {});`, "g2");
 
 const CODE = "task.on('messageCreate', () => {});";
 
@@ -102,7 +107,7 @@ function results(body: any, calls: Record<string, string>): Record<string, unkno
 
 const usageRows = () => (store.db.query("SELECT COUNT(*) AS n FROM usage WHERE source = 'admin'").get() as { n: number }).n;
 
-test("Claude looks up channels, roles, members, kv keys and tables before it writes, and the reply says what it looked up", async () => {
+test("Claude looks up channels, roles, members, kv keys, tables and tasks before it writes, and the reply says what it looked up", async () => {
   const session = store.createStudioSession({ taskId: null, title: "Bells", guildId: "g1", draft: CODE, base: null });
   script = (_body, n) =>
     n === 0
@@ -114,6 +119,7 @@ test("Claude looks up channels, roles, members, kv keys and tables before it wri
             toolUse("c3", "find_members", { name: "colden" }),
             toolUse("c4", "list_kv_keys", {}),
             toolUse("c5", "list_tables", {}),
+            toolUse("c6", "list_tasks", {}),
           ],
           stop_reason: "tool_use",
         }
@@ -127,6 +133,7 @@ test("Claude looks up channels, roles, members, kv keys and tables before it wri
     c3: "find_members",
     c4: "list_kv_keys",
     c5: "list_tables",
+    c6: "list_tasks",
   });
   expect(found.list_channels).toEqual([
     { id: "500000000000000001", name: "Kingdom", kind: "category", category: null },
@@ -145,6 +152,9 @@ test("Claude looks up channels, roles, members, kv keys and tables before it wri
     { key: "quotes", kind: "list", size: 3 },
   ]);
   expect(found.list_tables).toEqual([{ table: "x_rings", columns: ["user_id TEXT", "at INTEGER"] }]);
+  expect(found.list_tasks).toEqual([
+    { id: pet, description: "pet in g1", owner: `courtier Colden (${COURTIER})`, hears: ["task:pet.fed"], emits: ["task:pet.born"] },
+  ]);
 
   // Every round streamed, apart; every call metered; the reply keeps what it looked up.
   const said = events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join("");
@@ -155,13 +165,14 @@ test("Claude looks up channels, roles, members, kv keys and tables before it wri
     "members 'colden'",
     "kv keys",
     "tables",
+    "tasks",
   ]);
   expect(usageRows()).toBe(before + 2);
   const reply = events.at(-1) as Extract<StudioTurnEvent, { type: "reply" }>;
   expect(reply.message).toMatchObject({
     status: "done",
     code: CODE,
-    lookups: ["channels", "roles", "members 'colden'", "kv keys", "tables"],
+    lookups: ["channels", "roles", "members 'colden'", "kv keys", "tables", "tasks"],
   });
   expect(reply.message.text).toStartWith("Let me check the server.");
   expect(store.studioMessages(session.id).at(-1)!.lookups).toBe(JSON.stringify(reply.message.lookups));
@@ -174,6 +185,7 @@ test("Claude looks up channels, roles, members, kv keys and tables before it wri
     "find_members",
     "list_kv_keys",
     "list_tables",
+    "list_tasks",
   ]);
   expect(opening.system[0].cache_control).toEqual({ type: "ephemeral" });
   expect(opening.cache_control).toEqual({ type: "ephemeral" }); // this round's exchange, cached for the next
