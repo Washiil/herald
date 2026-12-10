@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { Collection } from "discord.js";
+import { Collection, REST, Routes } from "discord.js";
 import { type FakeReply, fakeClaude, toolUse } from "../ai/fake-claude.ts";
 import { openDb, Store } from "../db/index.ts";
 import { bus } from "../util/events.ts";
@@ -8,6 +8,7 @@ import { DAY_MS } from "../util/time.ts";
 import { keepInboxPruned, onReady } from "./boot.ts";
 import { repliedDecree } from "./follow-up.ts";
 import { Herald } from "./herald.ts";
+import { installHooks } from "./hooks.ts";
 import { tellPrivately } from "./notify.ts";
 import { privateReport, reportedCommandId } from "./reports.ts";
 import { extractCommand, onMessage } from "./router.ts";
@@ -397,4 +398,21 @@ test("at boot, statuses whose time ran out while Herald was down end once tasks 
   await onReady(safe.herald, safe.client, { safeMode: true });
   expect(safe.store.dueStatuses()).toEqual([]);
   safe.herald.statuses.stop();
+});
+
+test("Herald's hooks note every post it makes, inside the REST guard: a request the guard refuses is never noted", async () => {
+  class HookedRest extends REST {}
+  let next = 900000000000000000n;
+  const makeRequest = async () => new Response(JSON.stringify({ id: String(next++) }), { headers: { "content-type": "application/json" } });
+  const { store, client, herald } = setup();
+  client.rest = new HookedRest({ makeRequest: makeRequest as never, retries: 0 }).setToken("x");
+  store.blockChannel("500000000000000000", "staff");
+  installHooks(herald);
+  const watched = spyOn(herald.posts, "watch");
+  await client.rest.post(Routes.channelMessages("100000000000000000"), { body: { content: "hear ye" } });
+  await expect(client.rest.post(Routes.channelMessages("500000000000000000"), { body: { content: "no" } })).rejects.toThrow();
+  await new Promise((r) => setTimeout(r, 10));
+  expect([herald.posts.size, watched.mock.calls.length]).toEqual([1, 1]); // the refused one never reached it
+  watched.mockRestore();
+  expect(herald.posts.originOf({ id: "900000000000000000" })).toEqual({ task: null, origin: null, depth: 0 });
 });
