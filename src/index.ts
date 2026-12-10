@@ -3,7 +3,7 @@ import { Events } from "discord.js";
 import { startAdmin } from "./admin/server.ts";
 import { readMonarchPrompt, systemPrompt } from "./agent/index.ts";
 import { Claude } from "./ai/index.ts";
-import { keepInboxPruned, onReady } from "./bot/boot.ts";
+import { keepInboxPruned, onFirstReady, onReady } from "./bot/boot.ts";
 import { recordOutboundDm } from "./bot/dm-log.ts";
 import { Herald } from "./bot/herald.ts";
 import { installHooks } from "./bot/hooks.ts";
@@ -53,9 +53,10 @@ const herald = new Herald({
 // The moderation log, post origins and guards on discord.js (in the order that keeps a refused request out of the logs).
 installHooks(herald);
 
+// Each of these takes only what Discord itself sends, never an event running code fired (fromDiscord).
 client.on(Events.MessageCreate, (message) => onMessage(herald, message));
 client.on(Events.MessageCreate, (message) => recordOutboundDm(herald, message));
-client.once(Events.ClientReady, (c) => onReady(herald, c, { safeMode: config.safeMode }));
+onFirstReady(client, (c) => onReady(herald, c, { safeMode: config.safeMode }));
 
 // Generated code can leave stray promises or throw from callbacks; log it instead of dying.
 process.on("unhandledRejection", (reason) => logUncaught("Unhandled rejection", reason));

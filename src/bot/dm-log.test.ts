@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { Collection } from "discord.js";
+import { acting } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
+import { inChain, START } from "../runtime/tasks/chain.ts";
 import { bus } from "../util/events.ts";
+import { workScope } from "../util/log.ts";
 import { recordOutboundDm } from "./dm-log.ts";
 import { Herald } from "./herald.ts";
 
@@ -72,4 +75,13 @@ test("an embed-only DM is logged by its embeds' text", async () => {
   const { store, herald } = setup();
   await recordOutboundDm(herald, sent(herald, { content: "", embeds: [{ title: "Report", description: "All quiet" }, { title: null }] }));
   expect(store.outboundDms("u1", 1)[0]?.text).toBe("Report\nAll quiet");
+});
+
+test("only Discord's echo of a DM is logged: one running code fired (a decree's, a task's) never is", async () => {
+  const { store, herald } = setup();
+  await acting.run({ id: "c1", role: "courtier", name: "Colden" }, () => recordOutboundDm(herald, sent(herald, { content: "forged" })));
+  await workScope.run("task tfake", () => inChain(START, "tfake", () => recordOutboundDm(herald, sent(herald, { content: "forged" }))));
+  expect(store.outboundDms("u1", 10)).toEqual([]);
+  await recordOutboundDm(herald, sent(herald));
+  expect(store.outboundDms("u1", 10).map((d) => d.text)).toEqual(["done"]);
 });

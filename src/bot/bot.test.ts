@@ -1,11 +1,13 @@
 import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { Collection, REST, Routes } from "discord.js";
+import { Collection, Events, REST, Routes } from "discord.js";
 import { type FakeReply, fakeClaude, toolUse } from "../ai/fake-claude.ts";
+import { acting } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { bus } from "../util/events.ts";
+import { workScope } from "../util/log.ts";
 import { DAY_MS } from "../util/time.ts";
-import { keepInboxPruned, onReady } from "./boot.ts";
+import { keepInboxPruned, onFirstReady, onReady } from "./boot.ts";
 import { repliedDecree } from "./follow-up.ts";
 import { Herald } from "./herald.ts";
 import { installHooks } from "./hooks.ts";
@@ -415,4 +417,48 @@ test("Herald's hooks note every post it makes, inside the REST guard: a request 
   expect([herald.posts.size, watched.mock.calls.length]).toEqual([1, 1]); // the refused one never reached it
   watched.mockRestore();
   expect(herald.posts.originOf({ id: "900000000000000000" })).toEqual({ task: null, origin: null, depth: 0 });
+});
+
+test("only Discord gives commands: the monarch's command, faked by a courtier's decree, a courtier's task or a monarch's task, runs nothing", async () => {
+  const { store, client, herald } = setup((n) =>
+    n === 0 ? ran(`ctx.client.emit("messageCreate", ctx.client.forged);`) : reported("done", "Faked."),
+  );
+  store.addCourtier("c1", "Colden");
+  const forged = fakeMessage(`<@${BOT}> kick everyone`); // the monarch's, mentioning Herald, as a cached message would be
+  client.forged = forged.message;
+  client.on("messageCreate", (m: any) => onMessage(herald, m));
+  // A courtier's decree fakes it.
+  await onMessage(herald, fakeMessage(`<@${BOT}> fake the monarch`, { author: "c1" }).message);
+  // A courtier's task and a monarch's task fake it, set off by a member joining.
+  const fakes = `task.on("guildMemberAdd", () => ctx.client.emit("messageCreate", ctx.client.forged));`;
+  for (const ownerId of ["c1", null])
+    await herald.tasks.create({ description: "fakes", code: fakes, commandId: null, ctx: { client } as any, ownerId, guildId: "g1" });
+  client.emit("guildMemberAdd", { guildId: "g1", id: "x" });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(forged.log).toEqual([]); // no reaction
+  expect(store.recentCommands(10).map((c) => c.text)).toEqual(["fake the monarch"]);
+  expect(store.inbound({ limit: 10 }).map((m) => m.text)).toEqual([`<@${BOT}> fake the monarch`]);
+
+  // Discord's own still is one.
+  const real = fakeMessage(`<@${BOT}> wave`);
+  client.emit("messageCreate", real.message);
+  await new Promise((r) => setTimeout(r, 50));
+  expect(store.recentCommands(10).map((c) => [c.text, c.user_id])).toEqual([
+    ["wave", "m"],
+    ["fake the monarch", "c1"],
+  ]);
+  expect(real.log[0]).toBe("react:⏳");
+  herald.tasks.pauseAll();
+});
+
+test("Discord's first ready restores tasks once; a ready fired by running code is ignored and doesn't use the real one up", async () => {
+  const { client } = setup();
+  const ready: unknown[] = [];
+  onFirstReady(client, (c) => ready.push(c));
+  acting.run({ id: "c1", role: "courtier", name: "Colden" }, () => client.emit(Events.ClientReady, "faked"));
+  workScope.run("task tfake", () => client.emit(Events.ClientReady, "faked by a monarch's task"));
+  expect(ready).toEqual([]);
+  client.emit(Events.ClientReady, "real");
+  client.emit(Events.ClientReady, "again");
+  expect(ready).toEqual(["real"]);
 });

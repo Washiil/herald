@@ -1,5 +1,6 @@
 import type { Message } from "discord.js";
 import type { OutboundDmInput } from "../db/index.ts";
+import { fromDiscord } from "../runtime/tasks/index.ts";
 import { errorMessage } from "../util/errors.ts";
 import { bus } from "../util/events.ts";
 import { log } from "../util/log.ts";
@@ -7,9 +8,11 @@ import type { Herald } from "./herald.ts";
 
 /**
  * Logs a DM Herald itself sent, and announces it. Discord echoes every message the bot sends back as
- * messageCreate, so this one listener catches replies, notices and DMs from generated code alike.
+ * messageCreate, so this one listener catches replies, notices and DMs from generated code alike. Only Discord's echo
+ * counts: an event running code fired (ctx.client.emit) would write a DM Herald never sent into the log.
  */
 export async function recordOutboundDm(herald: Herald, message: Message): Promise<void> {
+  if (!fromDiscord()) return;
   const me = herald.client.user?.id;
   if (!me || message.author.id !== me) return;
   if (message.inGuild() || !message.channel.isDMBased()) return;

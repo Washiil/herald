@@ -5,7 +5,7 @@ import { openDb, Store } from "../../db/index.ts";
 import { bus } from "../../util/events.ts";
 import { workScope } from "../../util/log.ts";
 import { droppedLine } from "./bus.ts";
-import { currentChain } from "./chain.ts";
+import { beginChain, currentChain, firedByCode, fromDiscord, inChain, START } from "./chain.ts";
 import { TaskManager, type TaskManagerDeps } from "./index.ts";
 import type { TaskRun } from "./run.ts";
 
@@ -512,4 +512,13 @@ test("a task's pulse and listing name the task events it hears and the ones it h
   await message({ names: [...Array.from({ length: 20 }, (_, i) => `n${i}`), "pet.died"] });
   const { emits } = manager.pulse(id)!;
   expect(emits).toEqual([...Array.from({ length: 15 }, (_, i) => `task:n${i + 5}`), "task:pet.died"]);
+});
+
+test("an event is Discord's own only with no one acting, no work scope and no chain under way; running code's needs no one acting to show", () => {
+  const both = () => [fromDiscord(), firedByCode()];
+  expect(both()).toEqual([true, false]); // the gateway, or Herald by itself
+  expect(acting.run(courtier("c1"), both)).toEqual([false, false]); // a courtier's own listener, run as them by the listener guard
+  expect(workScope.run("cmd 9", both)).toEqual([false, true]); // a decree's code
+  expect(inChain(START, "tabcd", both)).toEqual([false, true]); // a task's code
+  expect(beginChain(() => workScope.exit(both))).toEqual([true, false]);
 });

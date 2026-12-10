@@ -2,6 +2,7 @@ import { AttachmentBuilder, type Message } from "discord.js";
 import { type BuiltinReply, handleBuiltin } from "../builtins/index.ts";
 import type { Requester } from "../court/index.ts";
 import type { HandledAs, InboundInput } from "../db/index.ts";
+import { fromDiscord } from "../runtime/tasks/index.ts";
 import { bus } from "../util/events.ts";
 import { handleDecree } from "./decrees.ts";
 import { repliedDecree } from "./follow-up.ts";
@@ -46,8 +47,11 @@ type Recorder = (as: HandledAs, commandId?: number) => void;
  * (an empty one gets the help text), and otherwise is a decree for Claude.
  * Every message addressed to Herald (a DM or @mention) is logged once, as soon as it's known what
  * it will be handled as (ignored ones included); other server chatter never is.
+ * Only Discord gives commands: an event that running code fired (ctx.client.emit, from a decree or a task) is never
+ * one, nor even looked at, whose message it claims to be, as it would borrow that person's powers.
  */
 export async function onMessage(herald: Herald, message: Message): Promise<void> {
+  if (!fromDiscord()) return;
   // Bots and webhooks (Herald's own personas among them) never give commands.
   if (message.author.bot || message.webhookId) return;
   if (!message.inGuild() && !message.channel.isDMBased()) return;

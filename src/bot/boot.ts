@@ -1,5 +1,6 @@
-import type { Client } from "discord.js";
+import { type Client, Events } from "discord.js";
 import type { Store } from "../db/index.ts";
+import { fromDiscord } from "../runtime/tasks/index.ts";
 import { errorMessage } from "../util/errors.ts";
 import { log } from "../util/log.ts";
 import { DAY_MS } from "../util/time.ts";
@@ -26,6 +27,20 @@ export async function onReady(herald: Herald, client: Client<true>, { safeMode }
     herald.monarchId,
     `On waking, ${failed.length} task(s) failed to restore:\n${failed.map((f) => `- ${f.row.id} ("${f.row.description}"): ${f.error}`).join("\n")}`,
   );
+}
+
+/**
+ * Runs `fn` when Discord says the client is ready, the first time only. A ready that running code fires
+ * (ctx.client.emit, say from a task the panel started before Discord was ready) is ignored, and doesn't use up the real
+ * one: restoring tasks again would start each a second time.
+ */
+export function onFirstReady(client: Client, fn: (ready: Client<true>) => unknown): void {
+  const listener = (ready: Client<true>) => {
+    if (!fromDiscord()) return;
+    client.off(Events.ClientReady, listener);
+    void fn(ready);
+  };
+  client.on(Events.ClientReady, listener);
 }
 
 /**
