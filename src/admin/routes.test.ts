@@ -490,6 +490,8 @@ test("a user's page lists their notes, readable by the court; only the monarch a
     for (const [path, method, body] of [
       ["/api/users/not-an-id/notes", "POST", { text: "x" }],
       [`/api/users/<@${COURTIER}>/notes`, "POST", { text: "x" }],
+      [`/api/users/${"1".repeat(26)}/notes`, "POST", { text: "x" }],
+      [`/api/users/${"1".repeat(26)}/notes/1`, "PUT", { text: "x" }],
       [notes, "POST", { text: " \n " }],
       [notes, "POST", { text: "x".repeat(201) }],
       [notes, "POST", { text: 5 }],

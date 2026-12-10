@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { describeError, errorMessage, formatError } from "./errors.ts";
 import { EventBus } from "./events.ts";
 import { RingBuffer } from "./ring-buffer.ts";
-import { channelIdFrom, userIdFrom } from "./snowflake.ts";
+import { channelIdFrom, isSnowflake, userIdFrom } from "./snowflake.ts";
 import { chunk, clip, inertText, listOr, show, truncate } from "./text.ts";
 import { startOfDay } from "./time.ts";
 
@@ -159,4 +159,17 @@ test("show and describeError say so when the value throws as it's described", ()
   expect(errorMessage(throwing)).toBe("(a value that threw while being described)");
   expect(errorMessage(Object.assign(new Error("x"), { message: 5 }))).toBe("5");
   expect(errorMessage({ toString: () => ({}) })).toBe("(a value that threw while being described)");
+});
+
+test("an id is 15 to 25 digits, bare or in a mention: a longer run of digits is no one's", () => {
+  const [short, long] = ["1".repeat(14), "1".repeat(26)];
+  expect([isSnowflake("1".repeat(15)), isSnowflake("1".repeat(25)), isSnowflake(short), isSnowflake(long)]).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ]);
+  for (const query of [long, `<@${long}>`, `<@!${long}>`, short]) expect(userIdFrom(query)).toBeNull();
+  expect([channelIdFrom(long), channelIdFrom(`<#${long}>`)]).toEqual([null, null]);
+  expect(userIdFrom(`<@${"9".repeat(25)}>`)).toBe("9".repeat(25));
 });

@@ -1,5 +1,9 @@
+/** A Discord id's digits: 15 to 25 (a snowflake has at most 20, so a longer run of digits is no one's id). */
+const ID = String.raw`\d{15,25}`;
 /** A bare Discord id. */
-const SNOWFLAKE = /^\d{15,}$/;
+const SNOWFLAKE = new RegExp(`^${ID}$`);
+const USER_MENTION = new RegExp(`^<@!?(${ID})>$`);
+const CHANNEL_MENTION = new RegExp(`^<#(${ID})>$`);
 
 /** Whether `text` is a bare Discord id. */
 export const isSnowflake = (text: string) => SNOWFLAKE.test(text);
@@ -10,17 +14,14 @@ function idFrom(query: string, mention: RegExp): string | null {
 }
 
 /** A user id from a mention (`<@123>`, `<@!123>`) or a bare snowflake, else null. */
-export const userIdFrom = (query: string) => idFrom(query, /^<@!?(\d+)>$/);
+export const userIdFrom = (query: string) => idFrom(query, USER_MENTION);
 
 /** A channel id from a mention (`<#123>`) or a bare snowflake, else null. */
-export const channelIdFrom = (query: string) => idFrom(query, /^<#(\d+)>$/);
-
-/** A Discord id as code gives one, bounded: 15 to 25 digits. */
-const GIVEN_ID = /^\d{15,25}$/;
+export const channelIdFrom = (query: string) => idFrom(query, CHANNEL_MENTION);
 
 /** Whether `value` is a Discord id given as a string (15 to 25 digits). */
 export function isDiscordId(value: unknown): value is string {
-  return typeof value === "string" && GIVEN_ID.test(value);
+  return typeof value === "string" && SNOWFLAKE.test(value);
 }
 
 /**
