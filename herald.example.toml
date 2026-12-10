@@ -28,7 +28,7 @@ log_level = "info"
 blocked_by_default = []
 
 [admin]
-# The admin panel: a web page for usage, users, messages to Herald, and task and order code.
+# The admin panel: a web page for usage, users, messages to Herald, and task code.
 # Turning it on needs HERALD_ADMIN_TOKEN in .env (its login password, at least 24 characters).
 enabled = false
 # Where it listens. `0.0.0.0` listens on every interface (Tailscale, LAN, and the internet if the
