@@ -75,6 +75,7 @@ export function handleDecree(
     const attachments = await collectAttachments(message);
     const repliedTo = await repliedDecree(message, herald.store);
     let context = describeContext({
+      channel: message.channel,
       message,
       guild: ctx.guild,
       store: herald.store,

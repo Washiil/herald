@@ -1,4 +1,4 @@
-import type { Guild, Message } from "discord.js";
+import type { Guild, Message, TextBasedChannel } from "discord.js";
 import { isMonarch, type Requester } from "../court/index.ts";
 import type { CommandRow, Store } from "../db/index.ts";
 import { commandCode, formatCode } from "../db/index.ts";
@@ -17,7 +17,10 @@ const MAX_RECENT_TEXT = 200;
 
 /** What the context block is built from. */
 export interface ContextInput {
-  message: Message;
+  /** Where the decree acts: a typed decree's message's channel. */
+  channel: TextBasedChannel | null;
+  /** The message that gave the decree, if any. */
+  message: Message | null;
   guild: Guild | null;
   store: Store;
   /** Whether Herald must stay out of a channel (it, its parent or its category is blocked). */
@@ -41,13 +44,23 @@ export function requesterLines(requester: Requester, monarch: ContextInput["mona
   ];
 }
 
+/** Where the decree acts: its channel, or the DM it was given in. */
+function channelLines({ channel }: ContextInput): string[] {
+  if (!channel)
+    return ["Channel: none. ctx.channel and ctx.message are null: post anything this decree should say in a channel, by its id."];
+  if (channel.isDMBased())
+    return [
+      `This command was sent by DM. ctx.channel and ctx.message are the DM with the requester (id ${channel.id}); ctx.guild is the server above.`,
+    ];
+  return [`Channel: #${channel.name} (id ${channel.id})`];
+}
+
 /** Where the decree was given and by whom. */
-function whereLines({ message, guild, requester, monarch, store, isBlocked }: ContextInput): string[] {
+function whereLines(input: ContextInput): string[] {
+  const { guild, requester, monarch, store, isBlocked } = input;
   const lines = [
     guild ? `Server: ${guild.name} (id ${guild.id})` : "Server: none (Herald isn't in a server it can act on)",
-    message.inGuild()
-      ? `Channel: #${message.channel.name} (id ${message.channel.id})`
-      : `This command was sent by DM. ctx.channel and ctx.message are the DM with the requester (id ${message.channel.id}); ctx.guild is the server above.`,
+    ...channelLines(input),
     ...requesterLines(requester, monarch),
     `Now: ${new Date().toISOString()}`,
   ];
@@ -174,7 +187,7 @@ export function describeContext(input: ContextInput): string {
   const { message, store, activeTasks, statusesInUse, requester, repliedTo } = input;
   return [
     ...whereLines(input),
-    ...mentionLines(message),
+    ...(message ? mentionLines(message) : []),
     ...stateLines(store, activeTasks, statusesInUse),
     ...recentLines(store, input.guild),
     ...followUpLines(repliedTo, store, requester),

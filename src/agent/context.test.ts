@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
+import { Collection } from "discord.js";
 import type { Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { declinedText, type EndStatus } from "../util/outcome.ts";
-import { followUpLines, recentLines, requesterLines, statusLines, taskLine } from "./context.ts";
+import { describeContext, followUpLines, recentLines, requesterLines, statusLines, taskLine } from "./context.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COLDEN: Requester = { id: "c1", role: "courtier", name: "Colden" };
@@ -104,4 +105,92 @@ test("a follow-up to a declined decree leaves its text out", () => {
   const text = followUpLines(row, store, MONARCH).join("\n");
   expect(text).not.toContain("Jisuk");
   expect(text).toContain("replies to decree #1, (text left out: it was declined), given by user c1");
+});
+
+/**
+ * A server with text channels (one blocked), a voice channel and a thread, and a typed decree's message in it, or by DM,
+ * mentioning Herald, a member, a role and a channel and replying to a message; the store holds an earlier decree and this
+ * one.
+ */
+function typedScene() {
+  const store = new Store(openDb(":memory:"));
+  store.addCourtier("c1", "Colden");
+  store.blockChannel("777", "staff");
+  store.kvSet("score", 1);
+  store.finishCommand(store.insertCommand({ channelId: "100", text: "ring a bell", userId: "m", guildId: "g1" }), "ok", "Rang.");
+  store.insertCommand({ channelId: "100", text: "this decree", userId: "c1", guildId: "g1" });
+  const text = (id: string, name: string, position: number, thread = false) => ({
+    id,
+    name,
+    position,
+    isTextBased: () => true,
+    isThread: () => thread,
+  });
+  const voice = { id: "300", name: "voice", position: 0, isTextBased: () => false, isThread: () => false };
+  const channels = [text("101", "memes", 2), text("100", "general", 1), voice, text("400", "a thread", 0, true), text("777", "staff", 3)];
+  const guild = { id: "g1", name: "Kingdom", channels: { cache: new Collection<string, unknown>(channels.map((c) => [c.id, c])) } };
+  const message = (dm: boolean) => ({
+    inGuild: () => !dm,
+    channel: dm ? { id: "dm1", isDMBased: () => true } : { id: "100", name: "general", isDMBased: () => false },
+    client: { user: { id: "bot" } },
+    mentions: {
+      users: new Collection([
+        ["bot", { id: "bot", username: "herald" }],
+        ["555", { id: "555", username: "zed" }],
+      ]),
+      roles: new Collection([["r1", { id: "r1", name: "mods" }]]),
+      channels: new Collection([["101", { id: "101", toString: () => "<#101>" }]]),
+    },
+    reference: { messageId: "888" },
+  });
+  const input = (dm: boolean) =>
+    ({
+      channel: message(dm).channel,
+      message: message(dm),
+      guild,
+      store,
+      isBlocked: (id: string) => id === "777",
+      activeTasks: [{ id: "t1ab", description: "Pet", ownerId: "c1", guildId: "g1", emits: ["task:pet.died"] }],
+      statusesInUse: [{ name: "infected", members: 2 }],
+      requester: COLDEN,
+      monarch: { id: "m", name: "Queen (@queen)" },
+      repliedTo: null,
+    }) as unknown as Parameters<typeof describeContext>[0];
+  return { store, input };
+}
+
+test("a typed decree's context is word for word what it always was, given in a server or by DM", () => {
+  setSystemTime(new Date("2026-12-10T12:00:00.000Z"));
+  try {
+    const { input } = typedScene();
+    const after = [
+      "Requested by: Colden (id c1), a COURTIER, not the monarch. Courtier limits apply.",
+      "The monarch is Queen (@queen) (id m). Courtiers can't act on the monarch's behalf, and nothing posted may claim otherwise.",
+      "Now: 2026-12-10T12:00:00.000Z",
+      "Server text channels: #general = 100, #memes = 101",
+      "Blocked channels (off-limits): #staff = 777",
+      "Mentioned users: @zed = 555",
+      "Mentioned roles: @mods = r1",
+      "Mentioned channels: <#101> = 101",
+      "The command replies to message id 888.",
+      "Active tasks:",
+      "- t1ab: Pet (courtier c1's) (emits task:pet.died)",
+      "Statuses in use (ctx.status; name and how many members have it): infected (2)",
+      "Court: Colden = c1",
+      "Your x_ tables: none",
+      "kv keys: score",
+      "Recent commands (oldest first):",
+      `- #1 "ring a bell" -> ok: Rang.`,
+    ];
+    expect(describeContext(input(false))).toBe(["Server: Kingdom (id g1)", "Channel: #general (id 100)", ...after].join("\n"));
+    expect(describeContext(input(true))).toBe(
+      [
+        "Server: Kingdom (id g1)",
+        "This command was sent by DM. ctx.channel and ctx.message are the DM with the requester (id dm1); ctx.guild is the server above.",
+        ...after,
+      ].join("\n"),
+    );
+  } finally {
+    setSystemTime();
+  }
 });
