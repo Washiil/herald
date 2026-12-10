@@ -1,10 +1,9 @@
 /**
- * Code no decree or task may run, whoever gave it: a blocklist checked before any generated
- * code is compiled. It catches the obvious routes to Herald's secrets and to the host (the bot
- * token, `process`, `globalThis`, `eval`...) and to callbacks that would run outside Herald's guards (workers, message
- * channels, finalizers), whether Claude writes them by mistake or because a
- * command or a message it read talked it into it. Like the other guards it isn't a sandbox:
- * deliberately obfuscated code can get past a pattern. To block something new, add a rule.
+ * Code no decree or task may run, whoever gave it: a blocklist checked before any generated code is compiled. It catches
+ * the obvious routes to Herald's secrets and to the host (the bot token, `process`, `globalThis`, `eval`...) and to
+ * callbacks that would run outside Herald's guards (workers, message channels, finalizers), whether Claude writes them by
+ * mistake or is talked into it. Like the other guards it isn't a sandbox: deliberately obfuscated code can get past a
+ * pattern. To block something new, add a rule.
  */
 
 interface CodeRule {
@@ -39,12 +38,15 @@ const BLOCKED_CODE: CodeRule[] = [
   },
 ];
 
+/** Why code containing `found` (which would reach `what`) won't run, for whoever wrote it: Claude, or a person in the panel. */
+export function blockedMessage(found: string, what: string): string {
+  return `Herald refuses to run code containing \`${found}\` (${what}). This holds for every decree and task.`;
+}
+
+/** Thrown at Claude's code: the refusal, and what to do instead. */
 export class CodeBlockedError extends Error {
   constructor(found: string, what: string) {
-    super(
-      `Herald refuses to run code containing \`${found}\` (${what}). This holds for every decree and task. ` +
-        "Don't try to get around it: do the job without it, or report that it can't be done.",
-    );
+    super(`${blockedMessage(found, what)} Don't try to get around it: do the job without it, or report that it can't be done.`);
     this.name = "CodeBlockedError";
   }
 }

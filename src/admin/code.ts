@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { blockedCode, CodeBlockedError } from "../court/index.ts";
+import { blockedCode, blockedMessage } from "../court/index.ts";
 import { syntaxProblem } from "../runtime/sandbox.ts";
 import type { CodeProblem } from "./api.ts";
 import { apiError } from "./registry.ts";
@@ -20,10 +20,7 @@ function positionOf(text: string, index: number): { line: number; column: number
 export function validateCode(code: string): CodeProblem[] {
   const problems: CodeProblem[] = [];
   const blocked = blockedCode(code);
-  if (blocked) {
-    const { message } = new CodeBlockedError(blocked.found, blocked.what);
-    problems.push({ kind: "blocked", message, ...positionOf(code, blocked.index) });
-  }
+  if (blocked) problems.push({ kind: "blocked", message: blockedMessage(blocked.found, blocked.what), ...positionOf(code, blocked.index) });
   const syntax = syntaxProblem(code);
   if (syntax) problems.push({ kind: "syntax", ...syntax });
   return problems;

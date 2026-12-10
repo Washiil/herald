@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: the strings here are code under test, "${…}" and all.
 import { expect, test } from "bun:test";
 import { blankStrings, blockedCode, CodeBlockedError, checkCode } from "./code-guard.ts";
 
