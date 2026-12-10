@@ -1,6 +1,6 @@
 import type { Guild, Message, TextBasedChannel } from "discord.js";
 import { isMonarch, type Requester } from "../court/index.ts";
-import type { CommandRow, NoteRow, Store } from "../db/index.ts";
+import type { CodeEntry, CommandRow, NoteRow, Store } from "../db/index.ts";
 import { commandCode, formatCode } from "../db/index.ts";
 import { NOTE_MAX_LENGTH, NOTES_IN_CONTEXT } from "../runtime/memory.ts";
 import type { TaskSummary } from "../runtime/tasks/index.ts";
@@ -238,6 +238,17 @@ function quoted(row: Pick<CommandRow, "text" | "outcome">, max?: number): string
 }
 
 /**
+ * The code an earlier decree ran, fenced as data, line breaks and all so it stays readable: the code and what each
+ * snippet was said to do were written by Claude for whoever gave that decree, so none of it can pass for one of
+ * Herald's own lines or fences. Each snippet's description goes on one line (inert), as its header is Herald's. Cut to
+ * MAX_FOLLOW_UP_CODE before fencing, so a cut tag is escaped as any other.
+ */
+function quotedCode(commandId: number, snippets: CodeEntry[]): string {
+  const listing = formatCode(snippets.map((s) => ({ ...s, description: inert(s.description) })));
+  return fence("data", truncate(listing, MAX_FOLLOW_UP_CODE), attr("about", `the code decree #${commandId} ran`));
+}
+
+/**
  * The earlier decree this command replies to: what it asked, how it ended, the tasks it left running
  * and, for the monarch or whoever gave it, the code it ran, so the command can refine, redo, extend
  * or undo it.
@@ -255,8 +266,7 @@ export function followUpLines(row: CommandRow | null | undefined, store: Store, 
     lines.push(`Tasks #${row.id} started that are still active: ${tasks.map((t) => `${t.id} (${inert(t.description)})`).join(", ")}`);
   const snippets = commandCode(row);
   if (!snippets.length) lines.push(`#${row.id} ran no code.`);
-  else if (isMonarch(requester) || row.user_id === requester.id)
-    lines.push(`Code #${row.id} ran:\n${truncate(formatCode(snippets), MAX_FOLLOW_UP_CODE)}`);
+  else if (isMonarch(requester) || row.user_id === requester.id) lines.push(`Code #${row.id} ran:\n${quotedCode(row.id, snippets)}`);
   else lines.push(`#${row.id}'s code is only shown to the monarch and whoever gave it.`);
   return lines;
 }
