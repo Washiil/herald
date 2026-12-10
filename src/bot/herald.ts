@@ -11,7 +11,7 @@ import { TaskManager } from "../runtime/tasks/index.ts";
 import { tellUser } from "./notify.ts";
 
 /** What a ctx needs beyond Herald's own state. */
-export type CtxRequest = Omit<CtxInput, "client" | "claude" | "store" | "monarchId" | "tasks" | "personas">;
+export type CtxRequest = Omit<CtxInput, "client" | "claude" | "store" | "monarchId" | "tasks" | "personas" | "statuses">;
 
 export interface HeraldOptions {
   client: Client;
@@ -147,6 +147,7 @@ export class Herald {
       monarchId: this.monarchId,
       tasks: this.tasks,
       personas: this.personas,
+      statuses: this.statuses,
       ...input,
     });
   }

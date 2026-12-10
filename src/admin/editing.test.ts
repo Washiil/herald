@@ -232,6 +232,7 @@ test("the editor's types need a session and declare every key of the real ctx an
     monarchId: MONARCH,
     tasks: herald.tasks,
     personas: herald.personas,
+    statuses: herald.statuses,
     requester: herald.monarch(),
     guild: null,
     channel: null,

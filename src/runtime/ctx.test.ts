@@ -4,6 +4,7 @@ import { CourtierForbiddenError, type Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { Personas } from "../discord/personas.ts";
 import { buildCtx } from "./ctx.ts";
+import { Statuses } from "./statuses.ts";
 import { TaskManager } from "./tasks/index.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
@@ -26,6 +27,7 @@ function setup(requester: Requester) {
     monarchId: "m",
     tasks,
     personas: new Personas({ channels: { cache: new Map() } } as never),
+    statuses: new Statuses({ store, announce: () => {} }),
     requester,
     guild: null,
     channel: null,
@@ -103,6 +105,7 @@ test("code peeks only at tasks of its own server, the monarch's and a courtier's
       monarchId: "m",
       tasks,
       personas: new Personas({ channels: { cache: new Map() } } as never),
+      statuses: new Statuses({ store, announce: () => {} }),
       requester,
       guild,
       channel: null,
@@ -112,7 +115,7 @@ test("code peeks only at tasks of its own server, the monarch's and a courtier's
   expect(tasks.peek(there)).toEqual({ n: 1 }); // the manager's own, unscoped, is Herald's alone
 });
 
-test("code can't change who it acts for: not who is acting, what it may cancel, or what Herald's guards apply", async () => {
+test("code can't change who it acts for: not who is acting, what it may cancel, what Herald's guards apply or whose a status is", async () => {
   const { acting, isCourtier } = await import("../court/index.ts");
   const { runCode } = await import("./sandbox.ts");
   const store = new Store(openDb(":memory:"));
@@ -131,6 +134,7 @@ test("code can't change who it acts for: not who is acting, what it may cancel, 
     monarchId: "m",
     tasks,
     personas: new Personas({ channels: { cache: new Map() } } as never),
+    statuses: new Statuses({ store, announce: () => {} }),
     requester: colden,
     guild: { id: "g1", members: { fetch: async () => null } } as never,
     channel: null,
@@ -148,6 +152,7 @@ test("code can't change who it acts for: not who is acting, what it may cancel, 
       ctx.requester = { id: "m", role: "monarch", name: "Queen" }; // ctx itself is code's own, but Herald never reads it back
       let refused = "";
       try { ctx.tasks.cancel("tm"); } catch (e) { refused = e.name; }
+      ctx.status.set("300000000000000003", "jester");
       ctx.kv.set("k", 1);
       return [ctx.acting().role, refused];`,
       { ctx: seen },
@@ -158,5 +163,6 @@ test("code can't change who it acts for: not who is acting, what it may cancel, 
   expect(colden).toEqual({ id: "c1", role: "courtier", name: "Colden" });
   expect(isCourtier(colden)).toBe(true); // so the REST guard, which asks the acting store, still holds them
   expect([given === colden, Object.isFrozen(given), given]).toEqual([false, true, colden]); // ctx got its own copy, frozen
+  expect(store.statusesOf("g1", "300000000000000003")[0]!.by_user).toBe("c1");
   expect(store.kvKeys()).toEqual(["c1:k"]); // their kv is still theirs, under their own id
 });

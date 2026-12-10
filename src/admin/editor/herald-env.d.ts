@@ -52,6 +52,13 @@ declare namespace Herald {
     at: number;
   }
 
+  /** A status on a member (ctx.status): its name, when it began, and when it ends (null: when it's cleared). */
+  interface StatusView {
+    name: string;
+    since: number;
+    until: number | null;
+  }
+
   /** Who a persona's posts come from: a name and, if given, an avatar (an image URL). */
   interface PersonaFace {
     name: string;
@@ -124,6 +131,21 @@ declare namespace Herald {
      * so tasks don't see them.
      */
     persona(face: PersonaFace): Persona;
+    /**
+     * Named statuses on this server's members ("infected", "muted-by-the-jester", a cooldown): they do nothing themselves,
+     * tasks give them meaning. `member` is a GuildMember, a User or a user id; a name is 1 to 32 lowercase letters,
+     * digits, "-" or "_". Anyone's code may set or clear anyone's. Tasks hear each one begin and end (Task.on).
+     */
+    status: {
+      /** Puts it on them, for `for` ms (at least 1000) or until cleared; setting it again changes only when it ends. */
+      set(member: Discord | string, name: string, opts?: { for?: number }): void;
+      /** Takes it off them; whether they had it. */
+      clear(member: Discord | string, name: string): boolean;
+      has(member: Discord | string, name: string): boolean;
+      list(member: Discord | string): StatusView[];
+      /** The user ids that have it. */
+      who(name: string): string[];
+    };
     /** This server's active tasks. */
     tasks: {
       list(): TaskSummary[];
@@ -145,7 +167,9 @@ declare namespace Herald {
     /** A JSON object kept in the database. Keep counters and progress here, never in local variables. Saved after each handler runs. */
     state: Record<string, any>;
     /**
-     * Hears another task's event, sent with task.emit: "task:" and its name. ("herald:" names are Herald's own events.)
+     * Hears another task's event, sent with task.emit: "task:" and its name, or one of Herald's own: "herald:status.start"
+     * ({ userId, status, until }) and "herald:status.end" ({ userId, status, reason: "cleared" | "expired" }) as a status
+     * begins and ends on a member (ctx.status). The task whose code set or cleared it doesn't hear that one.
      * The handler gets its own copy of the payload and runs as this task's owner. Only this server's tasks are heard,
      * never this one's own, and only while both run: events aren't stored. After 3 in a row of tasks setting each other
      * off (timers set by a handler count as part of its chain), a further event is dropped.

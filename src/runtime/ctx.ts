@@ -7,6 +7,7 @@ import type { Store } from "../db/index.ts";
 import { allMembers, type MemberFinder, memberFinder } from "../discord/members.ts";
 import { fetchMessages } from "../discord/messages.ts";
 import type { Persona, PersonaFace, Personas } from "../discord/personas.ts";
+import { type Statuses, type StatusView, statusMs, statusName, userIdOf } from "./statuses.ts";
 import type { TaskApi } from "./tasks/index.ts";
 
 /** Everything generated code can reach, passed in as `ctx`. */
@@ -30,6 +31,20 @@ export interface HeraldCtx {
   tasks: TaskApi;
   /** A character Herald posts as, under its own name and avatar (see discord/personas.ts). Courtiers may use it too. */
   persona(face: PersonaFace): Persona;
+  /** Statuses on ctx.guild's members (see runtime/statuses.ts). Anyone's code may set or clear anyone's. */
+  status: StatusControls;
+}
+
+/** ctx.status: what code may do with statuses, in its own server. `member` is a GuildMember, a User or a user id. */
+export interface StatusControls {
+  /** Puts a status on a member, for `for` ms (at least 1000) or until cleared; setting it again changes only when it ends. */
+  set(member: unknown, name: string, opts?: { for?: number }): void;
+  /** Takes a status off a member; whether they had it. */
+  clear(member: unknown, name: string): boolean;
+  has(member: unknown, name: string): boolean;
+  list(member: unknown): StatusView[];
+  /** The user ids that have a status. */
+  who(name: string): string[];
 }
 
 export interface CtxInput {
@@ -40,6 +55,7 @@ export interface CtxInput {
   tasks: TaskApi;
   /** Herald's personas, shared by every ctx so each channel's webhook is found once. */
   personas: Personas;
+  statuses: Statuses;
   requester: Requester;
   guild: Guild | null;
   channel: TextBasedChannel | null;
@@ -61,8 +77,8 @@ export function forTask(ctx: HeraldCtx, taskId: string, { claude, store }: Pick<
 
 /**
  * The ctx code gets. Who it acts for is its own frozen copy of the requester, read once here, and every check ctx makes
- * later (what a courtier may cancel) uses that copy: nothing code can reach changes them. Its task and kv controls are
- * frozen too. (ctx itself isn't: code may keep its own things on it, and Herald never
+ * later (what a courtier may cancel, whose code set a status) uses that copy: nothing code can reach changes them. Its
+ * task, kv and status controls are frozen too. (ctx itself isn't: code may keep its own things on it, and Herald never
  * reads it back to decide anything.)
  */
 export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
@@ -89,9 +105,28 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
     }),
     tasks: inServer(input.tasks, guild?.id),
     persona: (face) => input.personas.as(face),
+    status: statusControls(input.statuses, guild?.id ?? null, requester.id),
     requester,
   };
   return isCourtier(requester) ? restrictForCourtier(ctx, ctx.tasks, requester) : ctx;
+}
+
+/**
+ * ctx.status for code acting for `requester` in server `guildId`. Every argument is read and checked here, as the caller,
+ * and only plain strings and numbers go on to be stored or announced. Without a server, each call throws.
+ */
+function statusControls(statuses: Statuses, guildId: string | null, byUser: string): StatusControls {
+  const server = () => {
+    if (guildId) return guildId;
+    throw new Error("ctx.status works on a server's members, and this code has no server (ctx.guild is null).");
+  };
+  return Object.freeze<StatusControls>({
+    set: (member, name, opts) => statuses.set(server(), userIdOf(member), statusName(name), statusMs(opts), byUser),
+    clear: (member, name) => statuses.clear(server(), userIdOf(member), statusName(name)),
+    has: (member, name) => statuses.has(server(), userIdOf(member), statusName(name)),
+    list: (member) => statuses.list(server(), userIdOf(member)),
+    who: (name) => statuses.who(server(), statusName(name)),
+  });
 }
 
 /** Task controls whose list, and what they can peek at, are only the tasks of server `guildId`. */
