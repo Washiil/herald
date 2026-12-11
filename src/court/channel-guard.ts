@@ -94,7 +94,8 @@ function bodyChannel(value: unknown): string | null {
 
 /**
  * The channels a Discord API request touches, as written: the one in its route (or, for one of Herald's webhooks, the
- * channel it posts in), the thread its query names (a webhook post in a thread), and any its body points at.
+ * channel it posts in), the thread its query names (a webhook post in a thread), and any its body points at, the channel
+ * of a message it forwards included.
  */
 function channelsInRequest(request: GuardedRequest, webhooks?: HeraldWebhooks): string[] {
   const ids: string[] = [];
@@ -107,7 +108,8 @@ function channelsInRequest(request: GuardedRequest, webhooks?: HeraldWebhooks): 
   if (thread) ids.push(thread);
   const body = request.body;
   if (!isRecord(body)) return ids;
-  const named = CHANNEL_FIELDS.map((field) => body[field]);
+  const reference = body.message_reference; // a forward names the message's channel; a reply, none
+  const named = [...CHANNEL_FIELDS.map((field) => body[field]), isRecord(reference) ? reference.channel_id : undefined];
   return [...ids, ...named.map(bodyChannel).filter((id): id is string => id !== null)];
 }
 

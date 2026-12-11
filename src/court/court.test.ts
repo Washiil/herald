@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { ChannelType, Client, Collection, MessageCollector, REST, Routes, Webhook } from "discord.js";
+import { ChannelType, Client, Collection, DMChannel, MessageCollector, REST, Routes, Webhook } from "discord.js";
 import { openDb } from "../db/index.ts";
 import { Personas } from "../discord/personas.ts";
 import { bus } from "../util/events.ts";
@@ -513,6 +513,40 @@ test("requests touching a blocked channel are found by route or by body", () => 
     "Channel 10 is blocked: Herald stays out of it.",
     `Channel id "012" isn't written as Discord writes ids, so Herald can't tell it isn't a blocked channel: give it plainly.`,
   ]);
+});
+
+test("a message forwarded from a blocked channel is refused, as discord.js sends it, for everyone; a reply names no channel", async () => {
+  class ForwardRest extends REST {}
+  const sent: unknown[] = [];
+  const makeRequest = async (_url: string, init: { body?: string }) => {
+    sent.push(JSON.parse(init.body ?? "{}").message_reference);
+    const message = { id: "40", channel_id: "30", type: 0, content: "", author: { id: "9", username: "h", discriminator: "0" } };
+    return new Response(JSON.stringify({ ...message, timestamp: "2026-01-01T00:00:00Z", attachments: [], embeds: [], mentions: [] }), {
+      headers: { "content-type": "application/json" },
+    });
+  };
+  const client = new Client({ intents: [] });
+  client.rest = new ForwardRest({ makeRequest: makeRequest as never, retries: 0 }).setToken("x");
+  installRestGuard(client.rest, { isBlockedChannel: isBlocked });
+  const dm = new (DMChannel as unknown as new (client: Client, data: object) => DMChannel)(client, {
+    id: "30",
+    type: ChannelType.DM,
+    recipients: [{ id: "2", username: "z", discriminator: "0" }],
+  });
+  await dm.send({ content: "hear ye", reply: { messageReference: "20" } });
+  await expect(acting.run(MONARCH, () => dm.send({ forward: { message: "20", channel: "10" } }))).rejects.toBeInstanceOf(
+    ChannelBlockedError,
+  );
+  await expect(dm.send({ forward: { message: "21", channel: "21" } })).rejects.toBeInstanceOf(ChannelBlockedError); // a blocked category's thread
+  await dm.send({ forward: { message: "20", channel: "31" } });
+  expect(sent).toEqual([
+    { message_id: "20", fail_if_not_exists: true },
+    { type: 1, message_id: "20", channel_id: "31" },
+  ]);
+  expect(blockedChannelIn({ fullRoute: "/channels/30/messages", body: { message_reference: { channel_id: 10n } } }, isBlocked)).toBe(
+    "(bigint)",
+  );
+  await disconnect(client);
 });
 
 test("a post through one of Herald's webhooks touches the channel it posts in, and the thread its query names", () => {
