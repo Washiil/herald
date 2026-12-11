@@ -8,7 +8,7 @@ import { bus } from "../util/events.ts";
 import { handleDecree } from "./decrees.ts";
 import { repliedDecree } from "./follow-up.ts";
 import type { Herald } from "./herald.ts";
-import { tellPrivately } from "./notify.ts";
+import { tellPrivately, UNDELIVERED } from "./notify.ts";
 
 /**
  * Returns the command text if `message` is addressed to the bot, else null.
@@ -33,11 +33,11 @@ async function addressedCommand(herald: Herald, message: Message, botId: string)
   return (await repliedDecree(message, herald.store)) ? message.content.trim() : null;
 }
 
-/** Sends a built-in's reply privately; in a server, the command gets 📬 (or ❌ if the DM failed). */
+/** Sends a built-in's reply privately; in a server, the command gets 📬 (or 📭 if the DM couldn't be delivered). */
 async function answerBuiltin(message: Message, requester: Requester, reply: BuiltinReply): Promise<void> {
   const files = reply.file ? [new AttachmentBuilder(Buffer.from(reply.file.content), { name: reply.file.name })] : [];
   const sent = await tellPrivately(message, requester, reply.text, files);
-  if (message.inGuild()) await message.react(sent ? "📬" : "❌").catch(() => {});
+  if (message.inGuild()) await message.react(sent ? "📬" : UNDELIVERED).catch(() => {});
 }
 
 /** Logs what Herald made of the message being routed (with the decree's command, if any). */

@@ -3,6 +3,9 @@ import type { Requester } from "../court/index.ts";
 import { sendInChunks } from "../discord/messages.ts";
 import { log } from "../util/log.ts";
 
+/** Added in a server when a private reply (a built-in's answer, why a decree failed) couldn't be delivered (DMs closed, say). */
+export const UNDELIVERED = "📭";
+
 /** DMs a user. Returns false if the DM couldn't be delivered (e.g. DMs closed). */
 export async function tellUser(client: Client, userId: string, text: string, files: AttachmentBuilder[] = []): Promise<boolean> {
   try {

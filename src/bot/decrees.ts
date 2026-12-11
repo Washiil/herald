@@ -10,13 +10,11 @@ import { workScope } from "../util/log.ts";
 import { END_ICON, type EndStatus, type Outcome } from "../util/outcome.ts";
 import { repliedDecree } from "./follow-up.ts";
 import type { Herald } from "./herald.ts";
-import { tellPrivately } from "./notify.ts";
+import { tellPrivately, UNDELIVERED } from "./notify.ts";
 import { privateReport } from "./reports.ts";
 
 /** The reaction a decree's message gets while it runs, then for how it ended. */
 const REACT: Record<"pending" | EndStatus, string> = { pending: "⏳", ...END_ICON };
-/** Added in a server when the DM saying why a decree failed or was declined couldn't be delivered (DMs closed, say). */
-const UNDELIVERED = "📭";
 
 /** Told the id of a decree's command row as soon as it exists, before any slow work. */
 export type OnCommand = (commandId: number) => void;

@@ -1,6 +1,13 @@
 import { shownRoute } from "../util/errors.ts";
 import { patchOnce, wrapMethod } from "../util/patch.ts";
-import { blockedChannelIn, ChannelBlockedError, type GuardedRequest, type HeraldWebhooks, type IsBlocked } from "./channel-guard.ts";
+import {
+  blockedChannelIn,
+  ChannelBlockedError,
+  type GuardedRequest,
+  type HeraldWebhooks,
+  type IsBlocked,
+  WEBHOOK_ROUTE,
+} from "./channel-guard.ts";
 import { acting, CourtierForbiddenError, isCourtier } from "./requester.ts";
 
 const SNOWFLAKE = String.raw`\d+`;
@@ -32,8 +39,6 @@ const COURTIER_ALLOWED: [string, RegExp][] = [
  * through it with a plain fetch, past every check. Herald looks up its own webhooks for personas as itself.
  */
 const WEBHOOK_LISTS = new RegExp(`^/(channels|guilds)/${SNOWFLAKE}/webhooks$`);
-/** Any route on one webhook: its id, and what follows (`/<token>` to post, `/<token>/messages/<id>` for a message). */
-const WEBHOOK_ROUTE = new RegExp(`^/webhooks/(${SNOWFLAKE})(/.*)?$`);
 /** Posting through a webhook (in a thread too: that's in the query). */
 const POST_THROUGH = /^\/[^/]+$/;
 /** An interaction's reply, or one of its follow-ups, on Herald's application webhook. discord.js encodes @original. */
@@ -151,7 +156,9 @@ export function routeAsWritten(route: string): boolean {
 /** A route the guards can't check, refused for everyone (see routeAsWritten). */
 export class RouteRefusedError extends Error {
   constructor(route: string) {
-    super(`Herald refuses the Discord route ${JSON.stringify(route)}: it wouldn't reach Discord as written. Use the plain route.`);
+    super(
+      `Herald refuses the Discord route ${JSON.stringify(shownRoute(route))}: it wouldn't reach Discord as written. Use the plain route.`,
+    );
     this.name = "RouteRefusedError";
   }
 }

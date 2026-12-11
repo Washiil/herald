@@ -131,6 +131,18 @@ test("built-ins are answered privately: in a DM as a reply", async () => {
   expect(log).toEqual(["reply:No tasks are active."]);
 });
 
+test("in a server, a built-in gets 📬 when its DM arrives and 📭 when it can't be delivered", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const { herald } = setup();
+  const delivered = fakeMessage(`<@${BOT}> tasks`);
+  await onMessage(herald, delivered.message);
+  const closed = fakeMessage(`<@${BOT}> tasks`);
+  closed.message.client.users.fetch = async () => Promise.reject(new Error("Cannot send messages to this user"));
+  await onMessage(herald, closed.message);
+  expect([delivered.log, closed.log]).toEqual([["react:📬"], ["react:📭"]]);
+  warn.mockRestore();
+});
+
 test("messages from strangers, bots and webhooks (Herald's personas among them) are ignored", async () => {
   const { store, herald } = setup();
   const stranger = fakeMessage(`<@${BOT}> tasks`, { author: "x" });

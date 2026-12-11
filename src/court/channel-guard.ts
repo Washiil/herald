@@ -51,7 +51,8 @@ export interface HeraldWebhooks {
 }
 
 const CHANNEL_ROUTE = /^\/channels\/(\d+)/;
-const WEBHOOK_ROUTE = /^\/webhooks\/(\d+)/;
+/** Any route on one webhook: its id, and what follows (`/<token>` to post, `/<token>/messages/<id>` for a message). */
+export const WEBHOOK_ROUTE = /^\/webhooks\/(\d+)(\/.*)?$/;
 /** Body fields that point at a channel: moving a member to voice, creating a channel in a category. */
 const CHANNEL_FIELDS = ["channel_id", "parent_id"] as const;
 
