@@ -51,8 +51,6 @@ export interface DiscordOAuth {
   begin(next: string | undefined): { url: string; state: string };
   /** The login begun with `state`, once: taking it forgets it, whatever else turns out wrong. Null if there's none or it ran out. */
   take(state: string): { verifier: string; next: string } | null;
-  /** Discord's authorize URL: the configured client, scopes and redirect URI, this PKCE challenge, and no consent for a returning user. */
-  authorizeUrl(state: string, challenge: string): string;
   /** Trades the code Discord sent back for an access token. */
   exchange(code: string, verifier: string): Promise<string>;
   /** Who the access token belongs to. */
@@ -104,6 +102,7 @@ export function createDiscordOAuth(
 
   const form = (fields: Record<string, string>): RequestInit => ({ method: "POST", body: new URLSearchParams(fields) });
 
+  /** Discord's authorize URL: the configured client, scopes and redirect URI, this PKCE challenge, and no consent for a returning user. */
   function authorizeUrl(state: string, challenge: string): string {
     const url = new URL(AUTHORIZE_URL);
     url.search = new URLSearchParams({
@@ -138,7 +137,6 @@ export function createDiscordOAuth(
       pending.delete(state);
       return login.expires > Date.now() ? { verifier: login.verifier, next: login.next } : null;
     },
-    authorizeUrl,
     async exchange(code, verifier) {
       const fields = {
         grant_type: "authorization_code",

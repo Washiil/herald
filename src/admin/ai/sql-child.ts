@@ -56,6 +56,7 @@ function run({ id, sql, dbPath, maxRows }: SqlRequest): SqlReply {
     }
     return { id, ok: true, result: { columns, rows, truncated } };
   } catch (err) {
+    // Not util/errors.ts's errorMessage: this process loads nothing of Herald's, to stay small and start fast.
     return { id, ok: false, error: err instanceof Error ? err.message : String(err) };
   } finally {
     statement?.finalize(); // a statement left mid-way would keep its read open
