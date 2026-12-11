@@ -8,41 +8,43 @@ import {
   type IsBlocked,
   WEBHOOK_ROUTE,
 } from "./channel-guard.ts";
+import { grantedPowers, type Named, POWERS, type Power, powerFor } from "./powers.ts";
 import { acting, CourtierForbiddenError, isCourtier } from "./requester.ts";
+import { ID, MEMBER, SELF } from "./routes.ts";
 
-const SNOWFLAKE = String.raw`\d+`;
-const MESSAGE = `/channels/${SNOWFLAKE}/messages/${SNOWFLAKE}`;
+const MESSAGE = `/channels/${ID}/messages/${ID}`;
 
 /**
  * Discord API calls a courtier's code may make: read anything (but webhooks), post, reply, react, edit or thread
  * its own messages, open DMs, answer clicks on Herald's buttons and select menus, and end Herald's polls early.
  * Member edits are handled separately (nicknames, timeouts, voice), and so are webhooks (an interaction's replies,
  * personas). Everything else (kicks, bans, deletes, roles, channel and server edits, permissions, making or using
- * other webhooks...) is refused. To give courtiers a new power, add its route here.
+ * other webhooks...) is refused, unless a power the monarch granted the courtier opens it (powers.ts). To give every
+ * courtier more, add its route here; to let the monarch grant it to some, add a power.
  */
 const COURTIER_ALLOWED: [string, RegExp][] = [
   ["GET", /^\/.*/],
-  ["POST", new RegExp(`^/channels/${SNOWFLAKE}/messages$`)],
-  ["POST", new RegExp(`^/channels/${SNOWFLAKE}/typing$`)],
+  ["POST", new RegExp(`^/channels/${ID}/messages$`)],
+  ["POST", new RegExp(`^/channels/${ID}/typing$`)],
   ["PATCH", new RegExp(`^${MESSAGE}$`)], // the bot can only edit its own messages
   ["PUT", new RegExp(`^${MESSAGE}/reactions/[^/]+/@me$`)],
   ["DELETE", new RegExp(`^${MESSAGE}/reactions/[^/]+/@me$`)],
-  ["POST", new RegExp(`^(${MESSAGE})?/threads$|^/channels/${SNOWFLAKE}/threads$`)],
+  ["POST", new RegExp(`^(${MESSAGE})?/threads$|^/channels/${ID}/threads$`)],
   ["POST", /^\/users\/@me\/channels$/],
   // Answering an interaction (reply, update, defer, show a modal): only whoever got the interaction has its token.
-  ["POST", new RegExp(`^/interactions/${SNOWFLAKE}/[^/]+/callback$`)],
-  ["POST", new RegExp(`^/channels/${SNOWFLAKE}/polls/${SNOWFLAKE}/expire$`)], // poll.end(): Herald's own polls only
+  ["POST", new RegExp(`^/interactions/${ID}/[^/]+/callback$`)],
+  ["POST", new RegExp(`^/channels/${ID}/polls/${ID}/expire$`)], // poll.end(): Herald's own polls only
 ];
 
 /**
  * Webhook lists a courtier may not read, for all they may read: a webhook's address carries the token that posts
  * through it with a plain fetch, past every check. Herald looks up its own webhooks for personas as itself.
  */
-const WEBHOOK_LISTS = new RegExp(`^/(channels|guilds)/${SNOWFLAKE}/webhooks$`);
+const WEBHOOK_LISTS = new RegExp(`^/(channels|guilds)/${ID}/webhooks$`);
 /** Posting through a webhook (in a thread too: that's in the query). */
 const POST_THROUGH = /^\/[^/]+$/;
 /** An interaction's reply, or one of its follow-ups, on Herald's application webhook. discord.js encodes @original. */
-const REPLY = new RegExp(`^/[^/]+/messages/(@original|%40original|${SNOWFLAKE})$`);
+const REPLY = new RegExp(`^/[^/]+/messages/(@original|%40original|${ID})$`);
 /**
  * What courtiers may do on Herald's own application webhook, through which an interaction's replies go: follow up,
  * edit a reply or fetch one. Deleting a reply stays closed, as deletes do.
@@ -54,12 +56,11 @@ const INTERACTION_REPLIES: [string, RegExp][] = [
 ];
 
 /** PATCH on a guild member: nicknames, timeouts, voice (mute, deafen, move), but also roles and flags. */
-const MEMBER_EDIT = new RegExp(`^/guilds/${SNOWFLAKE}/members/(${SNOWFLAKE}|@me|%40me)$`); // discord.js encodes @me
-const SELF = new Set(["@me", "%40me"]);
+const MEMBER_EDIT = new RegExp(`^/guilds/${ID}/members/(${MEMBER})$`);
 /**
  * The member fields a courtier may change: nickname, timeout, and voice (server mute, deafen, move or
- * disconnect). Roles and flags stay with the monarch. discord.js's timeout() sends the camelCase key
- * alongside the API one (Discord ignores it), so both are accepted.
+ * disconnect). Roles open with the roles power (powers.ts); flags stay with the monarch. discord.js's timeout() sends
+ * the camelCase key alongside the API one (Discord ignores it), so both are accepted.
  */
 const COURTIER_MEMBER_FIELDS = new Set([
   "nick",
@@ -82,7 +83,18 @@ interface CourtierScope {
   webhooks?: Pick<HeraldWebhooks, "owns">;
   /** Herald's application id: its webhook carries the replies to interactions, which courtiers may make. */
   applicationId?: string;
+  /** The powers the monarch has granted the courtier (powers.ts), which open calls past the allowlist: asked only then. */
+  powers?: () => readonly Power[];
+  /** The monarch's user id: no power kicks or bans them. */
+  monarchId?: string;
+  /** Whether Herald has a role in a server, or may have (when that can't be told): no power changes or deletes one. */
+  heraldMayHaveRole?: (guildId: string, roleId: string) => boolean;
+  /** Whether a channel is known to be a server's (a thread's too): no power that names a channel acts in a DM, nor elsewhere. */
+  isGuildChannel?: (channelId: string) => boolean;
 }
+
+/** Whether a route's member is Herald: `@me` (as written, or as discord.js encodes it) or Herald's own id. */
+const isHerald = (member: string, heraldId: string | undefined) => SELF.has(member) || member === heraldId;
 
 /** The keys a JSON body will actually send. Keys set to undefined are dropped by JSON.stringify. */
 function sentFields(body: unknown): string[] | null {
@@ -92,12 +104,37 @@ function sentFields(body: unknown): string[] | null {
     .map(([k]) => k);
 }
 
-/** Why a courtier may not make this member edit, or null if they may. */
-function memberEditDenial(target: string, body: unknown, heraldId: string | undefined): string | null {
-  if (SELF.has(target) || target === heraldId) return "changing Herald";
+/**
+ * Why a courtier may not make this member edit, or null if they may: it changes only the fields every courtier may, and
+ * any their `powers` open, of anyone but Herald.
+ */
+function memberEditDenial(target: string, body: unknown, heraldId: string | undefined, powers: readonly Power[]): string | null {
+  if (isHerald(target, heraldId)) return "changing Herald";
+  const opened = new Set(powers.flatMap((power) => power.memberFields ?? []));
   const fields = sentFields(body);
-  if (fields?.length && fields.every((f) => COURTIER_MEMBER_FIELDS.has(f))) return null;
+  const refused = fields?.filter((f) => !COURTIER_MEMBER_FIELDS.has(f) && !opened.has(f)) ?? [];
+  if (fields?.length && !refused.length) return null;
+  // A courtier whose powers open fields is told which of the fields sent stay closed, rather than that roles do.
+  if (opened.size && refused.length) return `changing a member's ${refused.join(", ")}`;
   return "changing a member's roles or anything but their nickname, timeout or voice state";
+}
+
+/**
+ * Why a power may not make a call it opens, given what the call names, whatever else is granted; null if it may. No power
+ * acts on Herald, as the member a call acts on or a role Herald may have (but @everyone, which Herald's Administrator
+ * doesn't come from), one that spares the monarch never acts on them, and none acts in a channel not known to be a
+ * server's. What can't be told is refused: who the monarch is, Herald's roles, the channel's kind.
+ */
+function targetDenial({ key, sparesMonarch }: Power, { member, guild, role, channel }: Named, scope: CourtierScope): string | null {
+  const using = (how: string) => `using the ${key} power ${how}`;
+  if (member !== undefined && isHerald(member, scope.heraldId)) return using("on Herald");
+  const mayBeMonarch = scope.monarchId === undefined || member === scope.monarchId;
+  if (member !== undefined && sparesMonarch && mayBeMonarch) return using("on the monarch");
+  const mayBeHeralds = guild !== undefined && role !== undefined && role !== guild && (scope.heraldMayHaveRole?.(guild, role) ?? true);
+  if (mayBeHeralds) return using("on a role that may be Herald's");
+  if (channel !== undefined && !scope.isGuildChannel?.(channel))
+    return using("in a channel not known to be a server's (if it is, fetch it first)");
+  return null;
 }
 
 /**
@@ -115,7 +152,8 @@ function webhookDenial(method: string, id: string, rest: string, { webhooks, app
 /**
  * Returns why a courtier may not make this request, or null if they may.
  * Members may be edited, the monarch included, but never Herald itself (`@me`, or `heraldId`),
- * and webhooks are only open as far as `webhookDenial` says.
+ * and webhooks are only open as far as `webhookDenial` says. Past the allowlist, the powers granted them open more,
+ * never on Herald (`targetDenial`); what no power opens is refused as it always was.
  */
 export function courtierDenial(request: CourtierRequest, scope: CourtierScope = {}): string | null {
   const method = request.method.toUpperCase();
@@ -125,9 +163,24 @@ export function courtierDenial(request: CourtierRequest, scope: CourtierScope = 
   if (method === "GET" && WEBHOOK_LISTS.test(route)) return "reading webhooks";
   if (COURTIER_ALLOWED.some(([allowed, pattern]) => allowed === method && pattern.test(route))) return null;
 
+  const powers = scope.powers?.() ?? [];
   const member = method === "PATCH" ? route.match(MEMBER_EDIT) : null;
-  if (member) return memberEditDenial(member[1]!, request.body, scope.heraldId);
+  if (member) return memberEditDenial(member[1]!, request.body, scope.heraldId, powers);
+  const opened = powerFor(method, route, powers);
+  if (opened) return targetDenial(opened.power, opened.named, scope);
   return `${method} ${shownRoute(route)}`;
+}
+
+/**
+ * The power that would let a refused call through, were the courtier granted it as well, if one would: its refusal names
+ * it, as the monarch may grant it. Asked of the whole call, so a power is named only where it would really let it through
+ * (never for kicking the monarch, say, nor for a member edit that changes more than it opens).
+ */
+function powerWanted(request: CourtierRequest, scope: CourtierScope): Power | undefined {
+  const granted = scope.powers?.() ?? [];
+  return POWERS.find(
+    (power) => !granted.includes(power) && courtierDenial(request, { ...scope, powers: () => [...granted, power] }) === null,
+  );
 }
 
 /** A percent-encoded character in a route, and the characters URLs never need encoded (RFC 3986's unreserved). */
@@ -145,7 +198,7 @@ const CODES_FOLLOW = new Set(["invites", "templates"]);
  * no letter, digit or other character discord.js never encodes may be percent-encoded ("/channels/%31%30" is channel
  * 10 to Discord, but not to a pattern looking for digits). Nor may an id be led by a zero (an invite's or a template's
  * code may: it's no id): Discord may read "/channels/010" as channel 10, while the guards compare ids as written, for
- * everyone (whether a channel is blocked, whether a webhook is Herald's) as for a courtier (whether they edit Herald).
+ * everyone (whether a channel is blocked, whether a webhook is Herald's) as for a courtier (whom their powers act on).
  */
 export function routeAsWritten(route: string): boolean {
   if ([...route.matchAll(ESCAPE)].some(([, hex]) => UNRESERVED.test(String.fromCharCode(Number.parseInt(hex!, 16))))) return false;
@@ -177,10 +230,12 @@ const UNREAD_BODY = "its body would be sent as given (passThroughBody), which He
 
 /**
  * Patches discord.js's REST layer so every API request made while a courtier is acting is checked
- * against the allowlist, and no request from anyone may touch a blocked channel (a post through one
- * of Herald's `webhooks` counts as a post in its channel), use a route that wouldn't reach Discord as
+ * against the allowlist and the powers granted them, and no request from anyone may touch a blocked channel (a post
+ * through one of Herald's `webhooks` counts as a post in its channel), use a route that wouldn't reach Discord as
  * written, or send a body unread. All discord.js calls go through `queueRequest`. `heraldId` and `applicationId` are
- * Herald's user and application ids, once it's logged in.
+ * Herald's user and application ids, once it's logged in. `powersOf` gives the keys of the powers granted a courtier, as
+ * stored, and is asked on each of their calls the allowlist doesn't open, so a grant or revoke holds from their next
+ * call, in a decree or task already running too. A refusal a power would have let through names that power.
  */
 export function installRestGuard(
   rest: object,
@@ -189,6 +244,10 @@ export function installRestGuard(
     isBlockedChannel?: IsBlocked;
     webhooks?: HeraldWebhooks;
     applicationId?: () => string | undefined;
+    monarchId?: string;
+    powersOf?: (courtierId: string) => readonly string[];
+    heraldMayHaveRole?: (guildId: string, roleId: string) => boolean;
+    isGuildChannel?: (channelId: string) => boolean;
   } = {},
 ): void {
   const proto = Object.getPrototypeOf(rest);
@@ -198,13 +257,20 @@ export function installRestGuard(
       if (request.passThroughBody) return Promise.reject(new RouteRefusedError(request.fullRoute, UNREAD_BODY));
       const blocked = opts.isBlockedChannel ? blockedChannelIn(request, opts.isBlockedChannel, opts.webhooks) : null;
       if (blocked) return Promise.reject(new ChannelBlockedError(blocked));
-      if (!isCourtier(acting.getStore())) return original.call(this, request);
-      const denial = courtierDenial(request, {
+      const courtier = acting.getStore();
+      if (!isCourtier(courtier)) return original.call(this, request);
+      let granted: readonly Power[] | undefined;
+      const scope: CourtierScope = {
         heraldId: opts.heraldId?.(),
         webhooks: opts.webhooks,
         applicationId: opts.applicationId?.(),
-      });
-      if (denial) return Promise.reject(new CourtierForbiddenError(denial));
+        powers: () => (granted ??= grantedPowers(opts.powersOf?.(courtier.id) ?? [])),
+        monarchId: opts.monarchId,
+        heraldMayHaveRole: opts.heraldMayHaveRole,
+        isGuildChannel: opts.isGuildChannel,
+      };
+      const denial = courtierDenial(request, scope);
+      if (denial) return Promise.reject(new CourtierForbiddenError(denial, powerWanted(request, scope)?.key));
       return original.call(this, request);
     }),
   );

@@ -30,8 +30,13 @@ export function outsideActing<T>(fn: () => T): T {
 }
 
 export class CourtierForbiddenError extends Error {
-  constructor(what: string) {
-    super(`Courtiers may not do that (${what}). Only the monarch may.`);
+  /** `power` names one the monarch could grant the courtier that would let them (court/powers.ts), if one would. */
+  constructor(what: string, power?: string) {
+    super(
+      power
+        ? `Courtiers may not do that (${what}) without the ${power} power, which the monarch grants in the admin panel.`
+        : `Courtiers may not do that (${what}). Only the monarch may.`,
+    );
     this.name = "CourtierForbiddenError";
   }
 }
@@ -40,7 +45,7 @@ export function isMonarch(requester: Requester): boolean {
   return requester.role === "monarch";
 }
 
-export function isCourtier(requester: Requester | undefined): boolean {
+export function isCourtier(requester: Requester | undefined): requester is Requester & { role: "courtier" } {
   return requester?.role === "courtier";
 }
 
