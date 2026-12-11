@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
+import type { z } from "zod";
 import { bus } from "../util/events.ts";
 import { DAY_MS } from "../util/time.ts";
 import type { AdminEvent, SessionResponse } from "./api.ts";
@@ -203,9 +204,14 @@ test("the token logs in as the monarch", async () => {
  * The changes open to the court: signing out, and their own tasks, Studio sessions and AI requests (each route checks
  * what's theirs, see court.test.ts). Every other change is the monarch's alone.
  */
+/**
+ * Placeholders for path params, tried in turn: anything, a row id, a Discord id. Each is well formed but names nothing, so
+ * neither the courtier's request nor the monarch's changes what the other's finds.
+ */
+const PLACEHOLDERS = ["x", "999999999", "300000000000000009"];
+
 const COURT_CHANGES = [
   "POST /api/logout",
-  "POST /api/tasks",
   "PUT /api/tasks/:id",
   "POST /api/tasks/:id/restart",
   "POST /api/tasks/:id/cancel",
@@ -224,11 +230,14 @@ const COURT_CHANGES = [
 test("a courtier may read everything not kept for the monarch, and change only what's open to the court, on every route there is", async () => {
   const f = await startFixture();
   running.push(f);
-  /** The status a route answers `userId`'s session with: path parameters filled in with a placeholder, and an empty JSON body. */
+  /**
+   * The status a route answers `userId`'s session with: path parameters filled in with a placeholder its params schema
+   * takes (so the request gets past validation to `run`), and an empty JSON body.
+   */
   async function statusOf(r: ApiRoute<any, any>, userId: string): Promise<number> {
     const hangUp = new AbortController(); // the event stream never ends: hang up once its headers are in
     try {
-      const res = await fetch(f.admin.url + r.path.replace(/:\w+/g, "x"), {
+      const res = await fetch(f.admin.url + r.path.replace(/:(\w+)/g, (_, name: string) => placeholder(r, name)), {
         method: r.method,
         headers: { cookie: f.cookieFor(userId), ...JSON_HEADERS },
         body: r.method === "GET" ? undefined : "{}",
@@ -238,6 +247,14 @@ test("a courtier may read everything not kept for the monarch, and change only w
     } finally {
       hangUp.abort();
     }
+  }
+
+  /** The first of a few well-formed ids that `r`'s schema takes for path param `name` ("x" where nothing checks it). */
+  function placeholder(r: ApiRoute<any, any>, name: string): string {
+    const schema = (r.params as z.ZodObject | undefined)?.shape[name];
+    const taken = PLACEHOLDERS.find((p) => !schema || schema.safeParse(p).success);
+    expect([r.path, name, taken]).not.toEqual([r.path, name, undefined]);
+    return taken!;
   }
 
   const routes = ROUTES.filter((r) => r.access !== "public"); // login needs no session

@@ -6,9 +6,9 @@ import type { Herald } from "../../bot/herald.ts";
 import { isCourtier, type Requester } from "../../court/index.ts";
 import { errorMessage } from "../../util/errors.ts";
 import type { AskResponse, AskTurn, Chart } from "../api.ts";
-import { schemaOf, userFacts } from "../queries.ts";
+import { knownPeople, schemaOf } from "../queries.ts";
 import type { AdminServices } from "../registry.ts";
-import { userSummary } from "../views.ts";
+import { knownPerson } from "../views.ts";
 import { meter, quotedName } from "./shared.ts";
 import { COURTIER_HIDDEN_TABLES, describeResult, type QueryResult, SCHEMA_READERS } from "./sql.ts";
 
@@ -31,8 +31,8 @@ const MAX_PEOPLE = 200;
  * its line (people chose them). The database holds ids, not the names people go by, so Claude needs this to name them.
  */
 function peopleOf(herald: Herald): string {
-  return userFacts(herald.store.db, herald.monarchId, { limit: MAX_PEOPLE })
-    .map((f) => userSummary(herald, f))
+  return knownPeople(herald.store.db, herald.monarchId, MAX_PEOPLE)
+    .map((k) => knownPerson(herald, k))
     .map((u) => `- ${u.id}: ${u.name === null ? "(no name known)" : quotedName(u.name)} (${u.role})`)
     .join("\n");
 }

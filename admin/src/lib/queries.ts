@@ -23,9 +23,12 @@ import type {
 	TasksResponse,
 	UsageResponse,
 	UserDetail,
-	UserSummary,
+	UsersResponse,
 } from "$api";
 import { api, withQuery } from "./api.ts";
+
+/** Everyone Herald knows (the latest seen, at most a thousand), and whether there were more. */
+const fetchUsers = ({ signal }: { signal: AbortSignal }) => api.get<UsersResponse>("/api/users", { signal });
 
 /** Query keys, by what they cover. A key prefixes every query about that topic. */
 export const keys = {
@@ -91,7 +94,10 @@ export const queries = {
 			queryKey: [...keys.usage, range],
 			queryFn: ({ signal }) => api.get<UsageResponse>(withQuery("/api/usage", range), { signal }),
 		}),
-	users: () => queryOptions({ queryKey: keys.users, queryFn: ({ signal }) => api.get<UserSummary[]>("/api/users", { signal }) }),
+	/** The users list, with whether it was cut short (the Users page says so). */
+	userList: () => queryOptions({ queryKey: keys.users, queryFn: fetchUsers }),
+	/** Just its people, for the pages that look names up in it. */
+	users: () => queryOptions({ queryKey: keys.users, queryFn: fetchUsers, select: (r) => r.users }),
 	user: (id: string) =>
 		queryOptions({ queryKey: [...keys.users, id], queryFn: ({ signal }) => api.get<UserDetail>(`/api/users/${id}`, { signal }) }),
 	inbox: (filter: InboxFilter) => paged<InboxResponse[number]>([...keys.inbox, filter], "/api/inbox", { ...filter }, (m) => m.id),

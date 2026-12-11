@@ -185,7 +185,7 @@ test("restart reruns the same code keeping progress; cancel stops it, once", asy
   expect(statuses).toEqual(["cancelled"]);
   expect(store.getTask(id)!.status).toBe("cancelled");
   const again = await call<{ error: string }>(`/api/tasks/${id}/cancel`, { method: "POST", body: {} });
-  expect(again).toEqual({ status: 409, data: { error: `No active task with id ${id}.` } });
+  expect(again).toEqual({ status: 409, data: { error: `Task ${id} has ended (cancelled), so it can't be changed.` } });
   expect((await call("/api/tasks/tnone/cancel", { method: "POST", body: {} })).status).toBe(404);
 });
 

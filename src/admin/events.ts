@@ -6,7 +6,10 @@ import type { AdminEvent } from "./api.ts";
 const STREAMED: EventType[] = ["message", "dm", "command.start", "command.end", "usage", "task.run", "task.status", "log"];
 const EVENT_HISTORY = 500;
 const LOG_HISTORY = 1000;
-/** A comment line this often keeps proxies and browsers from dropping a quiet stream, and is when a stream checks it may stay open. */
+/**
+ * A comment line this often keeps proxies and browsers from dropping a quiet stream, and is when a stream checks it may stay
+ * open. Streamed answers (registry's ndjson) ping as often.
+ */
 export const HEARTBEAT_MS = 15_000;
 /** A stream whose client has fallen this far behind (bytes queued) is closed rather than buffered without end. */
 const MAX_QUEUED_BYTES = 1_000_000;

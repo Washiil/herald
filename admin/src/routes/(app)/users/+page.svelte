@@ -12,10 +12,11 @@
 	import { count, usd } from "#lib/format.ts";
 	import { queries } from "#lib/queries.ts";
 
-	const users = createQuery(() => queries.users());
+	const list = createQuery(() => queries.userList());
+	const users = $derived(list.data?.users);
 	let role = $state<Role | "all">("all");
-	const shown = $derived(users.data?.filter((u) => role === "all" || u.role === role || (role === "courtier" && u.role === "monarch")));
-	const tally = (r: Role) => users.data?.filter((u) => u.role === r).length;
+	const shown = $derived(users?.filter((u) => role === "all" || u.role === role || (role === "courtier" && u.role === "monarch")));
+	const tally = (r: Role) => users?.filter((u) => u.role === r).length;
 
 	const columns: AnyColumn<UserSummary>[] = [
 		{
@@ -32,10 +33,10 @@
 </script>
 
 <PageHeader>
-	{#snippet meta()}{#if users.data}<span class="text-muted-foreground tabular-nums">{users.data.length}</span>{/if}{/snippet}
+	{#snippet meta()}{#if users}<span class="text-muted-foreground tabular-nums">{users.length}</span>{/if}{/snippet}
 </PageHeader>
 
-<DataTable label="users" data={shown} error={users.error} retry={users.refetch} {columns} filterable href={(u) => `/users/${u.id}`} sorting={[{ id: "lastSeen", desc: true }]} empty="Nobody has written to Herald yet.">
+<DataTable label="users" data={shown} error={list.error} retry={list.refetch} {columns} filterable href={(u) => `/users/${u.id}`} sorting={[{ id: "lastSeen", desc: true }]} empty="Nobody has written to Herald yet.">
 	{#snippet card(u)}
 		<div class="flex items-center justify-between gap-3">
 			<UserCell id={u.id} name={u.name} avatar={u.avatar} role={u.role} size="md" />
@@ -50,10 +51,13 @@
 			label="Who"
 			bind:value={role}
 			options={[
-				{ value: "all", label: "Everyone", count: users.data?.length },
+				{ value: "all", label: "Everyone", count: users?.length },
 				{ value: "courtier", label: "The court", count: (tally("courtier") ?? 0) + (tally("monarch") ?? 0) },
 				{ value: "stranger", label: "Strangers", count: tally("stranger") },
 			]}
 		/>
 	{/snippet}
 </DataTable>
+{#if list.data?.truncated}
+	<p class="mt-2 text-xs text-muted-foreground">Only the {count(users?.length ?? 0)} seen most recently are listed.</p>
+{/if}

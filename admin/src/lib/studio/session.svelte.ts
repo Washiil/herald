@@ -5,7 +5,7 @@
  * beforeNavigate, and flushes `saver` itself when the page is hidden.
  */
 import type { QueryClient } from "@tanstack/svelte-query";
-import type { StudioSessionCreate, StudioSessionDetail, StudioSessionHead, StudioSessionPatch } from "$api";
+import type { StudioSessionCreate, StudioSessionDeleted, StudioSessionDetail, StudioSessionHead, StudioSessionPatch } from "$api";
 import { type BeforeNavigate, goto } from "$app/navigation";
 import { action } from "../actions.svelte.ts";
 import { api } from "../api.ts";
@@ -50,7 +50,7 @@ export class StudioSession {
 		this.remove = action({
 			run: (id: number) => {
 				options.client.removeQueries({ queryKey: queries.studioSession(id).queryKey }); // going for good: no point refetching it
-				return api.send("DELETE", `/api/studio/sessions/${id}`);
+				return api.send<StudioSessionDeleted>("DELETE", `/api/studio/sessions/${id}`);
 			},
 			affects: ["studio"],
 			done: () => {

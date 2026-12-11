@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { UsageResponse } from "../api.ts";
 import { daysBetween, lastDays, spendByDay, spendByModel, spendByUser } from "../queries.ts";
 import { apiError, param, route } from "../registry.ts";
-import { avatarOf, nameOf } from "../views.ts";
+import { people } from "../views.ts";
 
 const DEFAULT_DAYS = 30;
 const TOP_ITEMS = 10;
@@ -22,15 +22,15 @@ export const usageRoutes = [
       if (!from !== !to) return apiError("Give both from and to (YYYY-MM-DD).", 400);
       if (from && to && from > to) return apiError("from must not be after to.", 400);
       const range = from && to ? daysBetween(from, to) : lastDays(days ?? DEFAULT_DAYS);
+      const person = people(herald);
       return {
         ...range,
         byDay: spendByDay(store.db, monarchId, range),
         byModel: spendByModel(store.db, range),
-        byUser: spendByUser(store.db, monarchId, range).map((u) => ({
-          ...u,
-          name: nameOf(herald, u.userId),
-          avatar: avatarOf(herald, u.userId),
-        })),
+        byUser: spendByUser(store.db, monarchId, range).map((u) => {
+          const { name, avatar } = person(u.userId);
+          return { ...u, name, avatar };
+        }),
         topCommands: store.topCommands(TOP_ITEMS),
         topTasks: store.topTasks(TOP_ITEMS),
       };

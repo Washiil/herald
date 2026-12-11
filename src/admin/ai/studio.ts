@@ -13,7 +13,7 @@ import type { AdminEvent, StudioMessage, StudioTurnEvent, StudioTurnRequest } fr
 import { validateCode } from "../code.ts";
 import { sessionOwner } from "../court.ts";
 import { codeDocs, courtierNote, readReply, TASK_SCOPE } from "./coding.ts";
-import { meter, quotedName } from "./shared.ts";
+import { failedRuns, failuresOf, meter, quotedName } from "./shared.ts";
 import { LOOKUP_NOTE, lookupTools } from "./studio-tools.ts";
 
 /** Room for a long reply: a summary and a whole task's code. */
@@ -41,16 +41,31 @@ const TITLE_MAX_CHARS = 200;
 
 type Message = Anthropic.Beta.BetaMessageParam;
 
-/**
- * What the Studio tells Claude about each kind of thing it builds: what its code is and the decree prompt's docs for it,
- * what each turn says about how it's doing (and what that <data> is about), what's particular to building it here, and
- * what its first reply names it with. A new kind is an entry here.
- */
-const BUILDS: Record<StudioKind, { what: string; docs: string; status: string; about: string; here: string; untitled: string }> = {
+/** What the Studio knows of each kind of thing it builds. */
+interface Build {
+  /** What its code is. */
+  what: string;
+  /** The decree prompt's docs for its code. */
+  docs: string;
+  /** How it's doing, for a turn (null for nothing to say): `draft` is the code the turn is sent with, `events` the event stream's recent past. */
+  status(herald: Herald, session: StudioSessionRow, draft: string, events: AdminEvent[]): string | null;
+  /** What the instructions say each turn tells of how it's doing. */
+  statusNote: string;
+  /** What that status's <data> is about. */
+  about: string;
+  /** What's particular to building it here. */
+  here: string;
+  /** What asks the first reply to name it. */
+  untitled: string;
+}
+
+/** Each kind of thing the Studio builds. A new kind is an entry here. */
+const BUILDS: Record<StudioKind, Build> = {
   task: {
     what: `A task's code is ${TASK_SCOPE}: its setup, which runs when the task starts and again on every boot.`,
     docs: TASK_DOCS,
-    status:
+    status: (herald, session, draft, events) => (session.task_id ? taskStatus(herald, events, session.task_id, draft) : null),
+    statusNote:
       "Once the task has been started, the turn also says how it's doing, in a <data> tag of its own: its status, its last error and its latest failed runs; use them to fix what fails.",
     about: "the task as it runs now",
     here: "A task started from the Studio has no channel of its own (ctx.channel is null): to post, find the channel by name or id.",
@@ -70,13 +85,13 @@ function builder(owner: Requester): { who: string; whose: string; stopped: strin
  * own words (as the copilot has them), then the monarch's standing instructions (prompt.md). A courtier is named, and given
  * the limits their task runs under. The same for every turn of a session, so the conversation before each new turn can be cached.
  */
-export function studioSystemPrompt(herald: Herald, kind: StudioKind, owner: Requester): string {
+function studioSystemPrompt(herald: Herald, kind: StudioKind, owner: Requester): string {
   const build = BUILDS[kind];
   const { who, whose } = builder(owner);
   const limits = isCourtier(owner) ? `\n\n${courtierNote(owner.name)}` : "";
   const base = `You are the Studio in the admin panel of Herald, a Discord bot: ${who} builds one ${kind} with you, turn by turn. ${build.what}
 
-Each turn you get ${whose} request and the ${kind}'s code as it is now (they may have changed it by hand since your last reply). ${build.status} When the code should change, reply with a short markdown summary of what you changed, then the complete new code in one \`\`\`js block, and nothing after it. When they only ask a question, answer it in markdown without a code block.
+Each turn you get ${whose} request and the ${kind}'s code as it is now (they may have changed it by hand since your last reply). ${build.statusNote} When the code should change, reply with a short markdown summary of what you changed, then the complete new code in one \`\`\`js block, and nothing after it. When they only ask a question, answer it in markdown without a code block.
 
 ${build.here}${limits}
 
@@ -141,16 +156,19 @@ export function conversation(
 const STATUS_ERROR_CHARS = 600;
 const RECENT_FAILURES = 3;
 
+/** How a session's build is doing, for its next turn (see Build.status). */
+export const turnStatus = (herald: Herald, session: StudioSessionRow, draft: string, events: AdminEvent[]) =>
+  BUILDS[session.kind].status(herald, session, draft, events);
+
 /**
  * How the task a session started is doing, for Claude's next turn: running, failing, dormant or ended, its runs, whether
  * it runs `draft` or an earlier version, whether it may issue decrees (not if a task's decree wrote it), its last error and
- * its latest failed runs (from `events`, the event stream's
- * recent past). Short: it goes with every turn. Null if there's no such task.
+ * its latest failed runs (from `events`). Short: it goes with every turn. Null if there's no such task.
  */
-export function taskStatus(herald: Herald, events: AdminEvent[], taskId: string, draft: string): string | null {
+function taskStatus(herald: Herald, events: AdminEvent[], taskId: string, draft: string): string | null {
   const row = herald.store.getTask(taskId);
   if (!row) return null;
-  const failures = herald.tasks.list().find((t) => t.id === taskId)?.failures ?? 0;
+  const failures = failuresOf(herald, taskId);
   const doing =
     row.status !== "active"
       ? `ended (${row.status})`
@@ -159,11 +177,9 @@ export function taskStatus(herald: Herald, events: AdminEvent[], taskId: string,
         : failures
           ? `running, but its last ${failures} run${failures === 1 ? "" : "s"} failed`
           : "running";
-  const failed = events
-    .flatMap((e) =>
-      e.type === "task.run" && e.data.id === taskId && !e.data.ok ? [`- ${new Date(e.at).toISOString()}: ${e.data.error}`] : [],
-    )
+  const failed = failedRuns(events, taskId)
     .slice(-RECENT_FAILURES)
+    .map((r) => `- ${r.at}: ${r.error}`)
     .map((line) => truncate(line, STATUS_ERROR_CHARS));
   return [
     `Task ${row.id} ("${row.description}") is ${doing}.`,
@@ -232,14 +248,10 @@ export function shown(m: StudioMessageRow): StudioMessage {
 }
 
 /**
- * One turn of a session's chat (with its task's `status`, once it has one): stores the message (with the code it was sent
- * with), streams Claude's reply (which may look things up first, see studio-tools.ts, each lookup emitted and kept)
- * through `emit`, then stores the reply with its code and cost and emits it. A reply stopped part way (`signal`, when
- * Stop is pressed or the page left) is kept as far as it got, marked stopped and with no code, since its cost was spent and
- * its words were seen; a failed one is kept saying why. Its spend is recorded as source "admin" either way, under whoever
- * asked (`askedBy`). A turn whose session is deleted meanwhile (which aborts `signal` too) keeps nothing. The session's owner
- * decides how Claude is asked: as a courtier, with Herald's own model and effort, if it's a courtier's (whatever it stores),
- * else with the session's own choice.
+ * One turn of a session's chat: stores the message, streams Claude's reply through `emit`, then stores and emits the reply.
+ * A reply stopped part way (`signal`) is kept as far as it got, as its words were seen and its cost spent (charged to
+ * `askedBy`); nothing is kept once the session is deleted. Claude is asked as the session's owner: a courtier's, with
+ * Herald's own model and effort, whatever the session stores.
  */
 export async function studioTurn(
   herald: Herald,

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import RotateCw from "@lucide/svelte/icons/rotate-cw";
 	import Square from "@lucide/svelte/icons/square";
-	import type { TaskEditResponse, TaskSummary } from "$api";
+	import type { TaskCancelled, TaskEditResponse, TaskSummary } from "$api";
 	import ConfirmDialog from "#lib/components/confirm-dialog.svelte";
 	import CanChange from "#lib/components/can-change.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -18,7 +18,7 @@
 		done: (r) => (r.rolledBack ? `Task ${task.id}'s setup failed; its previous run goes on.` : `Task ${task.id} restarted.`),
 	});
 	const cancel = action({
-		run: () => api.send("POST", `/api/tasks/${task.id}/cancel`),
+		run: () => api.send<TaskCancelled>("POST", `/api/tasks/${task.id}/cancel`),
 		affects: ["tasks", "users"],
 		done: () => `Task ${task.id} cancelled.`,
 	});

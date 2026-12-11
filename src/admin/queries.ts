@@ -13,7 +13,7 @@ export interface Range {
   to: number;
 }
 
-const ALL_TIME: Range = { from: 0, to: Number.MAX_SAFE_INTEGER };
+export const ALL_TIME: Range = { from: 0, to: Number.MAX_SAFE_INTEGER };
 
 /**
  * Who a usage row is charged to: whoever asked the panel's AI, else whoever gave the decree, else the task's owner, else
@@ -91,15 +91,19 @@ export function spendByUser(db: Database, monarchId: string, r: Range): UserSpen
     .all({ $monarch: monarchId, $user: null, ...range(r) }) as UserSpend[];
 }
 
-/** A user as the database knows them; the role and the name to show are worked out from this. */
-export interface UserFacts {
+/** Someone Herald knows, as the database names them; the role and the name to show are worked out from this. */
+export interface KnownPerson {
   id: string;
   /** Their name in the court list, if they're a courtier. */
   courtier_name: string | null;
-  /** When they joined the court, if they're a courtier. */
-  court_since: number | null;
   /** The display name on their latest message to Herald. */
   seen_name: string | null;
+}
+
+/** A user as the database knows them, with what they've done. */
+export interface UserFacts extends KnownPerson {
+  /** When they joined the court, if they're a courtier. */
+  court_since: number | null;
   decrees: number;
   /** How many of their decrees failed. */
   failed: number;
@@ -108,20 +112,36 @@ export interface UserFacts {
   last_seen: number | null;
 }
 
-/**
- * Everyone Herald has heard from or about (in its messages, decrees, court or notes) and the monarch, most
- * recently seen first; just `userId` if given.
- */
+/** Everyone Herald has heard from or about (in its messages, decrees, court or notes), and the monarch: `ids`, for a WITH. */
+const KNOWN_IDS = `ids(id) AS (
+  SELECT user_id FROM inbound_messages UNION SELECT COALESCE(user_id, $monarch) FROM commands
+  UNION SELECT user_id FROM courtiers UNION SELECT $monarch
+  UNION SELECT user_id FROM herald_notes
+)`;
+/** The display name on the latest message from `ids.id`. */
+const SEEN_NAME = "(SELECT user_name FROM inbound_messages WHERE user_id = ids.id ORDER BY id DESC LIMIT 1)";
+
+/** Everyone Herald knows (see KNOWN_IDS) as userFacts lists them, with only what names them: for looking people up by name. */
+export function knownPeople(db: Database, monarchId: string, limit: number): KnownPerson[] {
+  return db
+    .query(
+      `WITH ${KNOWN_IDS}
+       SELECT ids.id, c.name AS courtier_name, ${SEEN_NAME} AS seen_name
+       FROM ids
+       LEFT JOIN courtiers c ON c.user_id = ids.id
+       LEFT JOIN (SELECT COALESCE(user_id, $monarch) AS id, MAX(at) AS at FROM commands GROUP BY 1) d ON d.id = ids.id
+       LEFT JOIN (SELECT user_id AS id, MAX(at) AS at FROM inbound_messages GROUP BY user_id) m ON m.id = ids.id
+       ORDER BY MAX(COALESCE(d.at, 0), COALESCE(m.at, 0)) DESC, ids.id LIMIT $limit`,
+    )
+    .all({ $monarch: monarchId, $limit: limit }) as KnownPerson[];
+}
+
+/** Everyone Herald knows (see KNOWN_IDS), most recently seen first; just `userId` if given. */
 export function userFacts(db: Database, monarchId: string, opts: { userId?: string; limit: number }): UserFacts[] {
   return db
     .query(
-      `WITH ids(id) AS (
-         SELECT user_id FROM inbound_messages UNION SELECT COALESCE(user_id, $monarch) FROM commands
-         UNION SELECT user_id FROM courtiers UNION SELECT $monarch
-         UNION SELECT user_id FROM herald_notes
-       )
-       SELECT ids.id, c.name AS courtier_name, c.added_at AS court_since,
-              (SELECT user_name FROM inbound_messages WHERE user_id = ids.id ORDER BY id DESC LIMIT 1) AS seen_name,
+      `WITH ${KNOWN_IDS}
+       SELECT ids.id, c.name AS courtier_name, c.added_at AS court_since, ${SEEN_NAME} AS seen_name,
               COALESCE(d.decrees, 0) AS decrees, COALESCE(d.failed, 0) AS failed, COALESCE(t.active_tasks, 0) AS active_tasks, COALESCE(s.spend, 0) AS spend,
               NULLIF(MAX(COALESCE(d.last_decree, 0), COALESCE(m.last_message, 0)), 0) AS last_seen
        FROM ids
@@ -133,7 +153,7 @@ export function userFacts(db: Database, monarchId: string, opts: { userId?: stri
          ON t.id = ids.id
        LEFT JOIN (SELECT user_id AS id, SUM(cost_usd) AS spend FROM (${CHARGED}) GROUP BY user_id) s ON s.id = ids.id
        WHERE $user IS NULL OR ids.id = $user
-       ORDER BY last_seen DESC NULLS LAST LIMIT $limit`,
+       ORDER BY last_seen DESC NULLS LAST, ids.id LIMIT $limit`,
     )
     .all({ $monarch: monarchId, $user: opts.userId ?? null, $limit: opts.limit, ...range(ALL_TIME) }) as UserFacts[];
 }
@@ -251,17 +271,18 @@ export function messageOf(db: Database, commandId: number): InboundRow | null {
   return db.query("SELECT * FROM inbound_messages WHERE command_id = ?").get(commandId) as InboundRow | null;
 }
 
+/** A table's columns, in order, each with its declared type if it has one ("id TEXT"). */
+export function columnsOf(db: Database, table: string): string[] {
+  const columns = db.query("SELECT name, type FROM pragma_table_info(?) ORDER BY cid").all(table) as { name: string; type: string }[];
+  return columns.map((c) => `${c.name} ${c.type}`.trim());
+}
+
 /** Every table and its columns, one line each ("tasks: id TEXT, description TEXT, ..."). */
 export function schemaOf(db: Database): string {
-  const columns = db
-    .query(
-      `SELECT m.name AS tbl, p.name AS col, p.type AS type FROM sqlite_master m JOIN pragma_table_info(m.name) p
-       WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' ORDER BY m.name, p.cid`,
-    )
-    .all() as { tbl: string; col: string; type: string }[];
-  const tables = new Map<string, string[]>();
-  for (const c of columns) tables.set(c.tbl, [...(tables.get(c.tbl) ?? []), `${c.col} ${c.type}`.trim()]);
-  return [...tables].map(([table, cols]) => `${table}: ${cols.join(", ")}`).join("\n");
+  const tables = db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as {
+    name: string;
+  }[];
+  return tables.map(({ name }) => `${name}: ${columnsOf(db, name).join(", ")}`).join("\n");
 }
 
 /**

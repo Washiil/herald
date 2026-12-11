@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/svelte-query";
-import type { SessionUser } from "$api";
+import type { LoggedOut, SessionUser } from "$api";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { api } from "./api.ts";
@@ -30,7 +30,7 @@ export const session = {
 
 /** Ends the session: forgets everything cached, closes the live stream and goes to the login page. */
 export async function logout(client: QueryClient): Promise<void> {
-	await api.send("POST", "/api/logout").catch(() => {});
+	await api.send<LoggedOut>("POST", "/api/logout").catch(() => {});
 	live.close();
 	client.clear();
 	await goto("/login");

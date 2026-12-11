@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { Client, Collection, Events, REST, Routes } from "discord.js";
-import { createTask } from "../admin/routes/tasks.ts";
+import { createTask } from "../admin/tasks.ts";
 import { type FakeReply, fakeClaude, toolUse } from "../ai/fake-claude.ts";
 import { acting, ConnectionGuardedError, disconnect, fromDiscord, listenAsHerald } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";

@@ -3,10 +3,10 @@ import type { Herald } from "../../bot/herald.ts";
 import { DISCORD_CALLBACK_PATH } from "../../config/index.ts";
 import { errorMessage } from "../../util/errors.ts";
 import { logger } from "../../util/log.ts";
-import type { BotResponse, LoginError, ProvidersResponse, SessionResponse, SessionUser } from "../api.ts";
+import type { BotResponse, LoggedOut, LoginError, LoginRequest, ProvidersResponse, SessionResponse, SessionUser } from "../api.ts";
 import { clientAddress, cookieOf, type Identity, setCookie } from "../auth.ts";
 import { type DiscordOAuth, LOGIN_TTL_MS } from "../oauth.ts";
-import { apiError, json, redirect, route } from "../registry.ts";
+import { apiError, json, redirect, route, takes } from "../registry.ts";
 import { nameOf } from "../views.ts";
 
 const log = logger("admin");
@@ -64,7 +64,7 @@ export const sessionRoutes = [
     method: "POST",
     path: "/api/login",
     access: "public",
-    body: z.object({ token: z.string() }),
+    body: takes<LoginRequest>()(z.object({ token: z.string() })),
     run: ({ auth, herald, req, server, body }) => {
       const result = auth.login(body.token, clientAddress(req, server));
       if (result.ok && result.as === "monarch") {
@@ -88,14 +88,14 @@ export const sessionRoutes = [
     method: "POST",
     path: "/api/logout",
     access: "court", // anyone signed in may sign out, though it's a POST
-    run: ({ auth, req }) => json({ ok: true }, 200, { "set-cookie": auth.logout(req) }),
+    run: ({ auth, req }) => json({ ok: true } satisfies LoggedOut, 200, { "set-cookie": auth.logout(req) }),
   }),
   /** Lets the panel ask who it's signed in as (without a session, it's a 401 like every route). */
   // Named as the rest of the panel names them (a courtier by their court name), whatever Discord called them at sign-in.
   route({
     method: "GET",
     path: "/api/session",
-    run: ({ herald, user }) => signedIn({ ...user!, name: nameOf(herald, user!.id, undefined, user!.name) ?? user!.name }),
+    run: ({ herald, user }) => signedIn({ ...user, name: nameOf(herald, user.id, undefined, user.name) }),
   }),
   /** Which other ways to sign in there are, so the login page knows what to offer. */
   route({

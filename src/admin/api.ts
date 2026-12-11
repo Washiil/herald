@@ -71,6 +71,11 @@ export interface SessionResponse {
   user: SessionUser;
 }
 
+/** POST /api/logout (which also clears the session cookie) */
+export interface LoggedOut {
+  ok: true;
+}
+
 /** GET /api/auth/providers (needs no session): the ways to sign in besides the token. */
 export interface ProvidersResponse {
   discord: boolean;
@@ -189,6 +194,15 @@ export interface UsageResponse {
 }
 
 export type Role = "monarch" | "courtier" | "stranger";
+
+/**
+ * GET /api/users?limit: everyone Herald has heard from, the latest seen first, up to `limit` (at most and by default 1000);
+ * `truncated` says there were more.
+ */
+export interface UsersResponse {
+  users: UserSummary[];
+  truncated: boolean;
+}
 
 /** GET /api/users lists these. */
 export interface UserSummary {
@@ -448,39 +462,34 @@ export interface TaskEditResponse {
   running: boolean;
 }
 
+/** POST /api/tasks/:id/cancel */
+export interface TaskCancelled {
+  cancelled: true;
+}
+
 /**
- * POST /api/tasks: a new task, from code, in a server Herald is in (the one DM decrees act on, if left out). It's the
- * signed-in person's: a courtier's runs as theirs, held to courtier limits.
+ * POST /api/studio/sessions/:id/start: a task from the session's code, made as a decree makes one, in a server Herald is in
+ * (the one DM decrees act on, if left out), for whoever's code it is: the courtier owning the task it's linked to, else the
+ * session's courtier, else the monarch. A courtier's runs as theirs, held to courtier limits.
  */
-export interface TaskCreateRequest {
+export interface StudioStartRequest {
   code: string;
   description: string;
   guildId?: string;
 }
 
 /**
- * POST /api/tasks: the new task's id and how its setup went: it's running; it ran and finished (task.done()); or it
- * failed, and the task is kept as errored (as a decree's would be), not running. `result` is the setup's outcome and
- * console output, as text.
+ * POST /api/studio/sessions/:id/start: how its setup went: it's running; it ran and finished (task.done()); or it failed
+ * (`result` is the setup's outcome and console output, as text). Started, the session is linked to it (`session`: its task,
+ * the code it runs as the draft's base, and its server); failed, it's gone (`id` null) and the session stays as it was. A
+ * session whose task is still running is refused (409): update it instead.
  */
-export interface TaskCreateResponse {
-  id: string;
+export type StudioStartResponse = {
   outcome: "running" | "finished" | "failed";
+  id: string | null;
   result: string;
-}
-
-/**
- * POST /api/studio/sessions/:id/start: a task from the session's code, as POST /api/tasks makes one, for whoever's code it is:
- * the courtier owning the task it's linked to, else the session's courtier, else the monarch.
- */
-export type StudioStartRequest = TaskCreateRequest;
-
-/**
- * POST /api/studio/sessions/:id/start: how its setup went. Started (running or finished), the session is linked to it
- * (`session`: its task, the code it runs as the draft's base, and its server); failed, it's gone (`id` null) and the
- * session stays as it was. A session whose task is still running is refused (409): update it instead.
- */
-export type StudioStartResponse = { outcome: TaskCreateResponse["outcome"]; id: string | null; result: string; session: StudioSessionHead };
+  session: StudioSessionHead;
+};
 
 /** GET /api/guilds: the servers Herald is in; `home` is the one DM decrees (and new Studio tasks) act on. */
 export type GuildsResponse = { id: string; name: string; home: boolean }[];
@@ -523,6 +532,11 @@ export type StudioTurnEvent =
   | { type: "lookup"; label: string }
   | { type: "text"; text: string }
   | { type: "reply"; message: StudioMessage };
+
+/** DELETE /api/studio/sessions/:id (its task stays as it is) */
+export interface StudioSessionDeleted {
+  deleted: true;
+}
 
 /** POST /api/studio/sessions: a session for a new task, made once something is typed (answers with its head). */
 export interface StudioSessionCreate {

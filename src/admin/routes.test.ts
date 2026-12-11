@@ -15,7 +15,7 @@ import type {
   UserDetail,
   UserHistory,
   UserNote,
-  UserSummary,
+  UsersResponse,
 } from "./api.ts";
 import { lastDays } from "./queries.ts";
 import { COURTIER, type Fixture, GENERAL as general, MONARCH, nextEvent, startFixture } from "./test-fixture.ts";
@@ -119,7 +119,10 @@ test("spend is bucketed by local day and split by source; models are totalled", 
 });
 
 test("users come from messages, decrees and the court, with the monarch always listed", async () => {
-  const users = await get<UserSummary[]>("/api/users");
+  const { users, truncated } = await get<UsersResponse>("/api/users");
+  expect(truncated).toBe(false);
+  const cut = await get<UsersResponse>("/api/users?limit=2");
+  expect([cut.users.length, cut.truncated]).toEqual([2, true]);
   const byId = Object.fromEntries(users.map((u) => [u.id, u]));
   expect(Object.keys(byId).sort()).toEqual([MONARCH, COURTIER, STRANGER]);
   expect(byId[MONARCH]).toMatchObject({ name: "queen", role: "monarch", decrees: 2, activeTasks: 1, spend: 0.4 });
@@ -153,7 +156,10 @@ test("the inbox names senders as the rest of the panel does: a courtier by their
   const [courtier, stranger] = await get<InboxResponse>("/api/inbox");
   expect([courtier!.user_name, courtier!.from]).toEqual(["colden_", { id: COURTIER, name: "Colden", avatar: null }]);
   expect(stranger!.from.name).toBe("Zed");
-  const users = await get<UserSummary[]>("/api/users");
+  const { users, truncated } = await get<UsersResponse>("/api/users");
+  expect(truncated).toBe(false);
+  const cut = await get<UsersResponse>("/api/users?limit=2");
+  expect([cut.users.length, cut.truncated]).toEqual([2, true]);
   expect(users.find((u) => u.id === COURTIER)!.name).toBe(courtier!.from.name);
 });
 
@@ -542,7 +548,7 @@ test("someone Herald knows only from its notes on them has a page", async () => 
     saveNote(f.store, { about: STRANGER, text: "Likes coffee.", by: MONARCH, commandId: null });
     const page = await f.call<UserDetail>(`/api/users/${STRANGER}`);
     expect([page.status, page.data.role, page.data.notes.map((n) => n.text)]).toEqual([200, "stranger", ["Likes coffee."]]);
-    expect((await f.get<UserSummary[]>("/api/users")).map((u) => u.id)).toContain(STRANGER);
+    expect((await f.get<UsersResponse>("/api/users")).users.map((u) => u.id)).toContain(STRANGER);
   } finally {
     await f.stop();
   }

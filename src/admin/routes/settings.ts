@@ -3,8 +3,9 @@ import { MODELS, priceFor } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
 import { EFFORTS } from "../../config/index.ts";
 import { logger } from "../../util/log.ts";
-import type { ModelSettings } from "../api.ts";
-import { apiError, route } from "../registry.ts";
+import { choosable } from "../ai/shared.ts";
+import type { ModelRequest, ModelSettings } from "../api.ts";
+import { apiError, route, takes } from "../registry.ts";
 
 const log = logger("admin");
 
@@ -18,10 +19,6 @@ function modelSettings({ agent: { claude } }: Herald): ModelSettings {
   };
 }
 
-/** Whether `model` may be chosen: one the panel offers, or herald.toml's own. */
-export const choosable = (herald: Herald, model: string) =>
-  MODELS.some((m) => m.id === model) || model === herald.agent.claude.defaults.model;
-
 /** Herald's settings that the monarch may change while it runs: the model and effort every Claude call uses. */
 export const settingsRoutes = [
   route({
@@ -32,7 +29,7 @@ export const settingsRoutes = [
   route({
     method: "PUT",
     path: "/api/settings/model",
-    body: z.object({ model: z.string().trim().min(1), effort: z.enum(EFFORTS) }),
+    body: takes<ModelRequest>()(z.object({ model: z.string().trim().min(1), effort: z.enum(EFFORTS) })),
     run: ({ herald, body }): ModelSettings | Response => {
       if (!choosable(herald, body.model)) return apiError(`${body.model} isn't one of the models Herald offers.`, 400);
       // Choosing exactly herald.toml's is going back to it: nothing to remember.

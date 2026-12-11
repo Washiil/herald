@@ -22,7 +22,6 @@ import type {
   StudioSessionsResponse,
   StudioStartResponse,
   StudioTurnEvent,
-  TaskCreateResponse,
   UsageResponse,
   UserDetail,
 } from "./api.ts";
@@ -75,6 +74,16 @@ async function callAs<T = any>(who: Who, path: string, method = "GET", body?: un
   });
   const json = res.headers.get("content-type")?.startsWith("application/json");
   return { status: res.status, data: (json ? await res.json() : await res.text()) as T }; // (a turn streams lines of JSON)
+}
+
+/**
+ * A new task as `who` makes one in the panel: a fresh Studio session of theirs, started. The status, and the start's answer
+ * (a StudioStartResponse, or an error).
+ */
+async function newTaskAs(who: Who, body: { code: string; description: string; guildId?: string }, f: Fixture = fixture) {
+  const session = await callAs<StudioSessionHead>(who, "/api/studio/sessions", "POST", {}, f);
+  if (session.status !== 200) return session;
+  return callAs(who, `/api/studio/sessions/${session.data.id}/start`, "POST", body, f);
 }
 
 /** The text of a request's last user turn. */
@@ -288,14 +297,14 @@ test("a dormant task's code and state, saved for its next start, are its owner's
 
 test("anyone in the court may start a task, which is theirs; nobody signed in may not", async () => {
   const code = "task.on('messageCreate', () => {});";
-  expect((await callAs("nobody", "/api/tasks", "POST", { code, description: "Nobody's" })).status).toBe(401);
-  const mine = await callAs<TaskCreateResponse>("owner", "/api/tasks", "POST", { code, description: "Colden's" });
+  expect((await newTaskAs("nobody", { code, description: "Nobody's" })).status).toBe(401);
+  const mine = await newTaskAs("owner", { code, description: "Colden's" });
   expect([mine.status, mine.data.outcome]).toEqual([200, "running"]);
   expect(store.getTask(mine.data.id)).toMatchObject({ owner_id: COURTIER, guild_id: "g1", status: "active" });
-  const theirs = await callAs<TaskCreateResponse>("monarch", "/api/tasks", "POST", { code, description: "The monarch's" });
+  const theirs = await newTaskAs("monarch", { code, description: "The monarch's" });
   expect(store.getTask(theirs.data.id)!.owner_id).toBeNull();
   // Any server Herald is in (the court isn't per server), and only those.
-  expect((await callAs("owner", "/api/tasks", "POST", { code, description: "Elsewhere", guildId: "g9" })).status).toBe(400);
+  expect((await newTaskAs("owner", { code, description: "Elsewhere", guildId: "g9" })).status).toBe(400);
 });
 
 test("a courtier's task made in the panel is held to courtier limits: a forbidden call throws at setup and in a handler", async () => {
@@ -306,15 +315,15 @@ test("a courtier's task made in the panel is held to courtier limits: a forbidde
   herald.buildCtx = async (input) => Object.assign(await build(input), { seen: () => seen.push(guarded()) });
   try {
     const reading = { code: "ctx.seen(); ctx.db.query('SELECT * FROM kv').all();", description: "Reads Herald's kv" };
-    const forbidden = await callAs<TaskCreateResponse>("owner", "/api/tasks", "POST", reading);
+    const forbidden = await newTaskAs("owner", reading);
     expect(forbidden.data).toMatchObject({ outcome: "failed", result: expect.stringContaining("Courtiers may not do that") });
-    const allowed = await callAs<TaskCreateResponse>("monarch", "/api/tasks", "POST", reading); // the same code, the monarch's
+    const allowed = await newTaskAs("monarch", reading); // the same code, the monarch's
     expect(allowed.data.outcome).toBe("running");
     herald.tasks.cancel(allowed.data.id);
     expect(seen).toEqual(["courtier", "unguarded"]);
 
     const handler = "task.on('messageCreate', () => { ctx.seen(); ctx.db.query('SELECT * FROM tasks').all(); });";
-    const { data } = await callAs<TaskCreateResponse>("owner", "/api/tasks", "POST", { code: handler, description: "Reads tasks later" });
+    const { data } = await newTaskAs("owner", { code: handler, description: "Reads tasks later" });
     expect(data.outcome).toBe("running");
     const ran = nextEvent("task.run", (e) => e.id === data.id);
     client.emit("messageCreate", { id: "m1", author: { id: "someone" } });
@@ -338,7 +347,7 @@ task.on("messageCreate", () => {});`;
     h.buildCtx = async (input) => Object.assign(await build(input), { who: () => acting.getStore()?.role ?? "no one" });
   };
   withWho(f.herald);
-  const { data } = await callAs<TaskCreateResponse>("owner", "/api/tasks", "POST", { code, description: "Survives" }, f);
+  const { data } = await newTaskAs("owner", { code, description: "Survives" }, f);
   expect(data.outcome).toBe("running");
   await f.stop(); // as Herald shuts down
 
@@ -581,7 +590,7 @@ async function startAs(who: Who, session: number, f: Fixture = fixture) {
 
 test("the monarch's session on a courtier's task starts it again as the courtier, never as the monarch, and stays on their tasks", async () => {
   // Colden makes a task; the monarch opens it in the Studio (a session of the monarch's own, holding Colden's code); it ends.
-  const made = await callAs<TaskCreateResponse>("owner", "/api/tasks", "POST", {
+  const made = await newTaskAs("owner", {
     code: "task.on('messageCreate', () => {});",
     description: "Colden's",
   });
@@ -653,13 +662,7 @@ test("a session linked to a task that's gone starts nothing, as whose code it ho
 test("the monarch's session on a dismissed courtier's task can't start it at all", async () => {
   const f = await startFixture({ claude });
   try {
-    const made = await callAs<TaskCreateResponse>(
-      "owner",
-      "/api/tasks",
-      "POST",
-      { code: "task.on('messageCreate', () => {});", description: "Colden's" },
-      f,
-    );
+    const made = await newTaskAs("owner", { code: "task.on('messageCreate', () => {});", description: "Colden's" }, f);
     const queen = (await callAs<StudioSessionHead>("monarch", "/api/studio/open", "POST", { taskId: made.data.id }, f)).data;
     expect((await callAs("monarch", `/api/users/${COURTIER}/court`, "DELETE", undefined, f)).status).toBe(200); // cancels the task
     const { status, data } = await startAs("monarch", queen.id, f);
@@ -912,7 +915,7 @@ test("a dismissed courtier is refused at once; their sessions stay, the monarch'
   const f = await startFixture({ claude });
   try {
     const code = "task.on('messageCreate', () => {});";
-    const task = await callAs<TaskCreateResponse>("owner", "/api/tasks", "POST", { code, description: "Colden's" }, f);
+    const task = await newTaskAs("owner", { code, description: "Colden's" }, f);
     const session = (await callAs<StudioSessionHead>("owner", "/api/studio/sessions", "POST", { draft: code }, f)).data;
     const cookie = cookiesOf(f).owner;
     expect((await callAs("monarch", `/api/users/${COURTIER}/court`, "DELETE", undefined, f)).status).toBe(200);
@@ -929,7 +932,7 @@ test("a dismissed courtier is refused at once; their sessions stay, the monarch'
       await asDismissed("/api/studio/sessions"),
       await asDismissed(`/api/studio/sessions/${session.id}`),
       await asDismissed(`/api/studio/sessions/${session.id}`, "PATCH", { draft: "still mine?" }),
-      await asDismissed("/api/tasks", "POST", { code, description: "Again" }),
+      await asDismissed(`/api/studio/sessions/${session.id}/start`, "POST", { code, description: "Again" }),
       await asDismissed(`/api/tasks/${task.data.id}/restart`, "POST", {}),
     ]).toEqual([401, 401, 401, 401, 401]);
     expect(f.store.getTask(task.data.id)!.status).toBe("cancelled");
@@ -954,19 +957,13 @@ test("a courtier dismissed while their task is being made or changed gets none o
       dismissCourtier(f.herald, COURTIER); // meanwhile, from Discord
       return build(input);
     };
-    const before = await callAs("owner", "/api/tasks", "POST", { code: "task.on('messageCreate', () => {});", description: "Raced" }, f);
+    const before = await newTaskAs("owner", { code: "task.on('messageCreate', () => {});", description: "Raced" }, f);
     expect(before).toEqual({ status: 409, data: { error: "The task's owner is no longer in the court, so it wasn't started." } });
     expect(count("Raced")).toBe(0);
 
     f.store.addCourtier(COURTIER, "Colden");
     f.herald.buildCtx = async (input) => Object.assign(await build(input), { dismiss: () => dismissCourtier(f.herald, COURTIER) });
-    const during = await callAs<TaskCreateResponse>(
-      "owner",
-      "/api/tasks",
-      "POST",
-      { code: "ctx.dismiss(); task.on('messageCreate', () => {});", description: "Raced again" },
-      f,
-    );
+    const during = await newTaskAs("owner", { code: "ctx.dismiss(); task.on('messageCreate', () => {});", description: "Raced again" }, f);
     expect(during.status).toBe(409);
     const row = f.store.db.query("SELECT id, status FROM tasks WHERE description = 'Raced again'").get() as { id: string; status: string };
     expect(row.status).toBe("cancelled");
@@ -976,7 +973,7 @@ test("a courtier dismissed while their task is being made or changed gets none o
     f.store.addCourtier(COURTIER, "Colden");
     f.herald.buildCtx = build;
     const code = "task.on('messageCreate', () => {});";
-    const mine = await callAs<TaskCreateResponse>("owner", "/api/tasks", "POST", { code, description: "Swapped" }, f);
+    const mine = await newTaskAs("owner", { code, description: "Swapped" }, f);
     f.herald.buildCtx = async (input) => {
       dismissCourtier(f.herald, COURTIER); // as the swap builds the task's ctx
       return build(input);

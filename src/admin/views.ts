@@ -2,7 +2,7 @@
 import type { Herald } from "../bot/herald.ts";
 import type { CommandRow, InboundRow, TaskRow } from "../db/index.ts";
 import type { DecreeSummary, InboxMessage, Person, Role, TaskSummary, UserSummary } from "./api.ts";
-import type { UserFacts } from "./queries.ts";
+import type { KnownPerson, UserFacts } from "./queries.ts";
 
 /** Decrees without their code, with what each cost and who gave it. */
 export function decreeSummaries(herald: Herald, rows: CommandRow[]): DecreeSummary[] {
@@ -24,14 +24,16 @@ export function taskSummaries(herald: Herald, rows: TaskRow[]): TaskSummary[] {
   }));
 }
 
-/** The name to show for a user: their court name, else the one they last wrote to Herald with, else Discord's cached username. */
-export function nameOf(
-  herald: Herald,
-  userId: string,
-  facts?: Pick<UserFacts, "courtier_name" | "seen_name">,
-  /** A name Discord gave just now (at sign-in), better than the cache's when there's no other. */
-  discordName?: string,
-): string | null {
+/** What the database names someone by. */
+type Names = Pick<KnownPerson, "courtier_name" | "seen_name">;
+
+/**
+ * The name to show for a user: their court name, else the one they last wrote to Herald with, else `discordName` (a name
+ * Discord gave just now, at sign-in, better than the cache's when there's no other), else Discord's cached username.
+ */
+export function nameOf(herald: Herald, userId: string, facts: Names | undefined, discordName: string): string;
+export function nameOf(herald: Herald, userId: string, facts?: Names): string | null;
+export function nameOf(herald: Herald, userId: string, facts?: Names, discordName?: string): string | null {
   const known = facts ?? {
     courtier_name: herald.store.getCourtier(userId)?.name ?? null,
     seen_name: herald.store.inbound({ userId, limit: 1 })[0]?.user_name ?? null,
@@ -78,13 +80,14 @@ export function roleOf(herald: Herald, userId: string, inCourt = herald.store.is
   return inCourt ? "courtier" : "stranger";
 }
 
+/** Someone Herald knows, as lists show them: named as everywhere, with their picture and role. */
+export function knownPerson(herald: Herald, k: KnownPerson): Person & { role: Role } {
+  return { id: k.id, name: nameOf(herald, k.id, k), avatar: avatarOf(herald, k.id), role: roleOf(herald, k.id, k.courtier_name !== null) };
+}
+
 export function userSummary(herald: Herald, f: UserFacts): UserSummary {
-  const role = roleOf(herald, f.id, f.courtier_name !== null);
   return {
-    id: f.id,
-    name: nameOf(herald, f.id, f),
-    avatar: avatarOf(herald, f.id),
-    role,
+    ...knownPerson(herald, f),
     courtSince: f.court_since,
     decrees: f.decrees,
     failedDecrees: f.failed,

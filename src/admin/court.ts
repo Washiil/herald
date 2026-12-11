@@ -5,13 +5,18 @@
  */
 import type { Herald } from "../bot/herald.ts";
 import { isCourtier, type Requester, type TaskOwners, taskPermission, taskRefusal } from "../court/index.ts";
-import type { StudioSessionRow } from "../db/index.ts";
+import type { StudioSessionRow, TaskRow } from "../db/index.ts";
 import type { SessionUser } from "./api.ts";
 import { apiError } from "./registry.ts";
 
-/** Whom a signed-in person's requests act for: the monarch (as "admin UI", as the panel always has), or the courtier. */
+/** Whom an owner id stands for: the monarch for none (as "admin UI", as the panel always has), else the courtier. */
+function ownerFor(herald: Herald, userId: string | null): Requester {
+  return userId === null ? herald.monarch("admin UI") : herald.courtier(userId);
+}
+
+/** Whom a signed-in person's requests act for: the monarch, or the courtier. */
 export function requesterOf(herald: Herald, user: SessionUser): Requester {
-  return user.role === "monarch" ? herald.monarch("admin UI") : herald.courtier(user.id);
+  return ownerFor(herald, user.role === "monarch" ? null : user.id);
 }
 
 /** Whether `requester` is still in the court (the monarch always is): asked again just before something lasting is made for them. */
@@ -37,7 +42,15 @@ export function changeRefusal(herald: Herald, id: string, requester: Requester):
  * can't lift their limits), or the monarch for a session without one (theirs, as every session from before owners were kept is).
  */
 export function sessionOwner(herald: Herald, session: StudioSessionRow): Requester {
-  return session.user_id === null ? herald.monarch("admin UI") : herald.courtier(session.user_id);
+  return ownerFor(herald, session.user_id);
+}
+
+/**
+ * The task a session is linked to: undefined if it's linked to none, null if that task is gone (only Herald's tables
+ * edited by hand do that), else its row.
+ */
+function linkedTask(herald: Herald, session: StudioSessionRow): TaskRow | null | undefined {
+  return session.task_id === null ? undefined : herald.store.getTask(session.task_id);
 }
 
 /** What a task started from a session is: whose (`owner`), and the task whose decree wrote its code, if one did. */
@@ -48,23 +61,15 @@ export interface StartedFor {
 }
 
 /**
- * What a task started from a session is, by anything Herald can tell of the code it holds. Its owner is the courtier
- * who owns the task the session is linked to, whoever's session it is (the monarch opening a courtier's task gets their
- * code in a session of the monarch's own), else the session's own courtier, else the monarch; and if a task's decree wrote
- * the linked task's code, the new one is marked so too. Null if the session is linked to a task that's gone (only
- * Herald's tables edited by hand do that), as whose code it holds can't be told.
- *
- * The rules this keeps: code a courtier wrote or owns never starts as the monarch through the panel, and code a task's
- * decree wrote never starts free to issue decrees, unless the monarch puts it in a session of their own that's linked to
- * no such task. Such a session can't be moved off its tasks to get round them (see linkRefusal), a courtier's session links
- * only to their own tasks, and a task's owner never changes, nor its mark once set (updates keep both).
+ * What a task started from a session is: owned by the linked task's courtier, else the session's, else the monarch, and
+ * marked as the linked task is; null if the linked task is gone, as whose code it holds can't be told. The invariant (with
+ * linkRefusal): code a courtier wrote or owns never starts as the monarch, nor code a task's decree wrote free to issue decrees.
+ * It holds because a task's owner never changes, nor its mark once set (updates keep both).
  */
 export function startFor(herald: Herald, session: StudioSessionRow): StartedFor | null {
-  const linked = session.task_id === null ? undefined : herald.store.getTask(session.task_id);
+  const linked = linkedTask(herald, session);
   if (linked === null) return null;
-  const courtier = linked?.owner_id ?? session.user_id;
-  const owner = courtier === null ? herald.monarch("admin UI") : herald.courtier(courtier);
-  return { owner, writtenByTask: linked?.written_by_task ?? null };
+  return { owner: ownerFor(herald, linked?.owner_id ?? session.user_id), writtenByTask: linked?.written_by_task ?? null };
 }
 
 /** The 409 for a session linked to a task that's gone: it can neither start nor move, as whose code it holds can't be told. */
@@ -84,7 +89,7 @@ export function goneLink(session: StudioSessionRow): Response {
 export function linkRefusal(herald: Herald, session: StudioSessionRow, taskId: string | null): Response | null {
   const notTheirs = taskId === null ? null : changeRefusal(herald, taskId, sessionOwner(herald, session));
   if (notTheirs) return notTheirs;
-  const linked = session.task_id === null ? undefined : herald.store.getTask(session.task_id);
+  const linked = linkedTask(herald, session);
   if (linked === null) return goneLink(session);
   const target = taskId === null ? null : herald.store.getTask(taskId);
   if (linked?.written_by_task && !target?.written_by_task) {

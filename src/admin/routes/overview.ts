@@ -3,6 +3,7 @@ import type { Herald } from "../../bot/herald.ts";
 import { DAY_MS } from "../../util/time.ts";
 import type { ActiveUser, Health, OverviewResponse } from "../api.ts";
 import {
+  ALL_TIME,
   decreeCounts,
   decreesByDay,
   decreesByUser,
@@ -14,7 +15,7 @@ import {
   usageIn,
 } from "../queries.ts";
 import { route } from "../registry.ts";
-import { avatarOf, decreeSummaries, namer, roleOf, taskSummaries } from "../views.ts";
+import { decreeSummaries, people, roleOf, taskSummaries } from "../views.ts";
 
 /** How many days the overview's charts cover. */
 const CHART_DAYS = 30;
@@ -44,14 +45,11 @@ function lastAndBefore(ms: number, now = Date.now()) {
 function activeUsers(herald: Herald, days: number): ActiveUser[] {
   const range = lastDays(days);
   const spend = new Map(spendByUser(herald.store.db, herald.monarchId, range).map((s) => [s.userId, s.cost]));
-  const name = namer(herald);
-  return decreesByUser(herald.store.db, herald.monarchId, range, ACTIVE_USERS).map((u) => ({
-    ...u,
-    name: name(u.userId),
-    avatar: avatarOf(herald, u.userId),
-    role: roleOf(herald, u.userId),
-    spend: spend.get(u.userId) ?? 0,
-  }));
+  const person = people(herald);
+  return decreesByUser(herald.store.db, herald.monarchId, range, ACTIVE_USERS).map((u) => {
+    const { name, avatar } = person(u.userId);
+    return { ...u, name, avatar, role: roleOf(herald, u.userId), spend: spend.get(u.userId) ?? 0 };
+  });
 }
 
 /** The panel's front page: health, spend, decrees, tasks that need a look, and who's been busy. */
@@ -72,7 +70,7 @@ export const overviewRoutes = [
           today: usageIn(db, lastDays(1)),
           lastSevenDays: usageIn(db, week.last),
           previousSevenDays: usageIn(db, week.before),
-          allTime: usageIn(db, { from: 0, to: Number.MAX_SAFE_INTEGER }),
+          allTime: usageIn(db, ALL_TIME),
         },
         decrees: { lastDay: decreeCounts(db, day.last), dayBefore: decreeCounts(db, day.before) },
         liveTasks: taskSummaries(herald, store.activeTasks()),

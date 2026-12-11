@@ -7,7 +7,7 @@ import { truncate } from "../../util/text.ts";
 import type { TriageResponse } from "../api.ts";
 import type { EventHub } from "../events.ts";
 import { tasksStartedBy } from "../queries.ts";
-import { meter } from "./shared.ts";
+import { failedRuns, failuresOf, meter } from "./shared.ts";
 
 const MAX_TOKENS = 8000;
 /** How much of each piece of evidence Claude is shown. */
@@ -42,12 +42,8 @@ export function decreeEvidence(herald: Herald, commandId: number): string | null
 export function taskEvidence(herald: Herald, hub: EventHub, taskId: string): string | null {
   const row = herald.store.getTask(taskId);
   if (!row) return null;
-  const failures = herald.tasks.list().find((t) => t.id === taskId)?.failures;
-  const failedRuns = hub
-    .recentEvents()
-    .flatMap((e) =>
-      e.type === "task.run" && e.data.id === taskId && !e.data.ok ? [`${new Date(e.at).toISOString()} ${e.data.error}`] : [],
-    );
+  const failures = failuresOf(herald, taskId);
+  const failed = failedRuns(hub.recentEvents(), taskId).map((r) => `${r.at} ${r.error}`);
   const logs = hub
     .recentLogs()
     .flatMap((e) =>
@@ -59,7 +55,7 @@ export function taskEvidence(herald: Herald, hub: EventHub, taskId: string): str
     evidence("setup code", row.code),
     evidence("task.state", row.state),
     evidence("last error", row.last_error ?? "(none)"),
-    ...(failedRuns.length ? [evidence("recent failed runs", failedRuns.join("\n"))] : []),
+    ...(failed.length ? [evidence("recent failed runs", failed.join("\n"))] : []),
     ...(logs.length ? [evidence("recent log lines", logs.join("\n"))] : []),
   ].join("\n\n");
 }

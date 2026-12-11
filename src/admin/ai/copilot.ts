@@ -10,13 +10,6 @@ import { meter, UnusableReplyError } from "./shared.ts";
 
 const MAX_TOKENS = 16000;
 
-/** The code a request is about: the editor's (saved or not), else the task's stored code. Null if there's no such task. */
-export function codeFor(herald: Herald, { taskId, code }: Pick<CopilotRequest, "taskId" | "code">): string | null {
-  const stored = herald.store.getTask(taskId)?.code;
-  if (stored === undefined) return null;
-  return code ?? stored;
-}
-
 /**
  * The copilot's instructions: how task code works, in the decree prompt's own words, then the monarch's standing
  * instructions (prompt.md), which hold for all code Herald's Claude writes, tasks included. A courtier changing their own

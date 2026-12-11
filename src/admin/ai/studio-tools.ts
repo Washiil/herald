@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { AgentTool } from "../../agent/index.ts";
 import type { Herald } from "../../bot/herald.ts";
 import { findMember } from "../../discord/members.ts";
+import { columnsOf } from "../queries.ts";
 
 /** What lookups act on: Herald, and the server the session's task runs (or will run) in. */
 export interface LookupDeps {
@@ -120,9 +121,7 @@ const LOOKUPS = [
         .slice(0, MAX.tables)
         .map((table) => ({
           table,
-          columns: (store.db.query("SELECT name, type FROM pragma_table_info(?)").all(table) as { name: string; type: string }[]).map(
-            (c) => `${c.name}${c.type ? ` ${c.type}` : ""}`,
-          ),
+          columns: columnsOf(store.db, table),
         })),
   }),
   lookup({
