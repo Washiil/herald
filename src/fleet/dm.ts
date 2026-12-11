@@ -43,7 +43,7 @@ export function routeDMs(fleet: Fleet) {
       if (!(await dispatch(p, match[1]))) await m.reply("That server is unavailable.");
       return;
     }
-    const guilds = (await fleet.list(m.author.id)).filter((g) => g.online);
+    const guilds = (await fleet.list(m.author.id)).filter((g) => g.status === "running");
     if (!guilds.length) return;
     const key = `guild:${m.id}`;
     pending.set(key, { user: m.author.id, packet: p, guilds });

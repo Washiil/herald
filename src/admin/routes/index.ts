@@ -7,6 +7,7 @@ import { eventRoutes } from "./events.ts";
 import { inboxRoutes } from "./inbox.ts";
 import { logRoutes } from "./logs.ts";
 import { overviewRoutes } from "./overview.ts";
+import { serverRoutes } from "./server.ts";
 import { sessionRoutes } from "./session.ts";
 import { settingsRoutes } from "./settings.ts";
 import { studioRoutes } from "./studio.ts";
@@ -30,4 +31,5 @@ export const ROUTES: ApiRoute<any, any>[] = [
   ...logRoutes,
   ...codeRoutes,
   ...aiRoutes,
+  ...serverRoutes,
 ];

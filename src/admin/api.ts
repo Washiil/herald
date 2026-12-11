@@ -530,6 +530,57 @@ export type StudioStartResponse = {
 /** GET /api/guilds: the servers Herald is in; `home` is the one DM decrees (and new Studio tasks) act on. */
 export type GuildsResponse = { id: string; name: string; home: boolean }[];
 
+/**
+ * How a server's worker is doing: running; starting up; stopped by the monarch (it stays stopped, restarts of Herald
+ * included, until they start it); crashed (being retried, or given up on); or unavailable (Discord hasn't sent the server
+ * yet, or it's in an outage).
+ */
+export type WorkerStatus = "running" | "starting" | "stopped" | "crashed" | "unavailable";
+
+/** What the monarch may do to a server's worker: POST /api/fleet/:id/start, /stop or /restart (answering its FleetServer). */
+export type WorkerAction = "start" | "stop" | "restart";
+
+/** A server as the panel's switcher lists it. */
+export interface FleetServer {
+  id: string;
+  name: string;
+  status: WorkerStatus;
+  /** Its member count, as Discord last said; null if it hasn't. */
+  members: number | null;
+}
+
+/**
+ * GET /api/fleet (the host's, not a server's): the servers the signed-in user may open, by name. The monarch gets every
+ * server Herald is in, whatever its worker is doing; a courtier only those running whose court they're in.
+ */
+export type FleetResponse = FleetServer[];
+
+/** GET /api/summary (a server's own, the monarch's): the server at a glance, for the Guilds page. */
+export interface GuildSummary {
+  /** How many courtiers its court has. */
+  courtiers: number;
+  /** Its active tasks: how many, and of those how many are failing (running, latest runs failed) or dormant (not running). */
+  tasks: { active: number; failing: number; dormant: number };
+  /** Decrees in the last 24 hours, and how many failed. */
+  decrees: { decrees: number; failed: number };
+  /** What Claude cost, in USD, today and over the last 7 days. */
+  spend: { today: number; lastSevenDays: number };
+  model: ModelChoice;
+}
+
+/** One server on the Guilds page: as the switcher lists it, with its worker's health and, while it runs, its summary. */
+export interface FleetGuild extends FleetServer {
+  /** When its worker came up (ms); null while it isn't running. */
+  since: number | null;
+  /** Its worker's latest crash, until it has run a minute without one; `retryAt` null once Herald has given up retrying. */
+  crash: { error: string; at: number; failures: number; retryAt: number | null } | null;
+  /** Null while it isn't running, or if its worker didn't answer in time. */
+  summary: GuildSummary | null;
+}
+
+/** GET /api/fleet/overview (the monarch's): every server Herald is in. */
+export type FleetOverviewResponse = FleetGuild[];
+
 /** A Studio session without its code (draft and base): what saving one answers. */
 export type StudioSessionHead = Omit<StudioSessionRow, "draft" | "base">;
 

@@ -18,10 +18,14 @@ export function guildDb(path: string, id: string, blockedChannels: string[] = []
   }
   return db;
 }
+/** The host's registry: each server Herald has run for, the legacy file it was migrated from, and whether the monarch stopped it. */
 export function registry(root: string) {
   mkdirSync(root, { recursive: true });
   const db = new Database(join(root, "herald.db"), { create: true });
   db.run("CREATE TABLE IF NOT EXISTS guilds(id TEXT PRIMARY KEY,legacy TEXT UNIQUE)");
+  // Added after the table: a registry made before it gains the column, every server running.
+  const columns = db.query("PRAGMA table_info(guilds)").all() as { name: string }[];
+  if (!columns.some((c) => c.name === "stopped")) db.run("ALTER TABLE guilds ADD COLUMN stopped INTEGER NOT NULL DEFAULT 0");
   return db;
 }
 export function migrateLegacy(source: string, root: string, id: string) {
@@ -66,6 +70,6 @@ export function migrateLegacy(source: string, root: string, id: string) {
   db.close();
   linkSync(tmp, target);
   unlinkSync(tmp);
-  meta.run("INSERT INTO guilds VALUES (?,?)", [id, source]);
+  meta.run("INSERT INTO guilds(id,legacy) VALUES (?,?)", [id, source]);
   meta.close();
 }

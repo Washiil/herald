@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { type Client, Events, type Guild } from "discord.js";
+import type { FleetGuild, FleetServer, GuildSummary, WorkerStatus } from "../admin/api.ts";
 import { readMonarchPrompt } from "../agent/index.ts";
 import type { Config } from "../config/index.ts";
 import { log } from "../util/log.ts";
@@ -14,13 +15,15 @@ export class Instance {
   readonly key = crypto.randomUUID();
   readonly worker = new Worker(new URL("./worker.ts", import.meta.url), { env: process.env.TZ ? { TZ: process.env.TZ } : {} });
   port = 0;
+  /** When the worker said it was ready (ms), 0 until then. */
+  since = 0;
   last = Date.now();
   readonly abort = new AbortController();
   readonly broker: Broker;
   constructor(
     readonly guild: Guild,
     current: () => boolean,
-    monarch: string,
+    private readonly monarch: string,
   ) {
     this.broker = new Broker(guild.client, guild, monarch, current);
   }
@@ -41,6 +44,13 @@ export class Instance {
     if (!this.port || this.abort.signal.aborted) return false;
     const res = await fetch(this.url("/access"), { headers: this.headers(id), signal: AbortSignal.timeout(4000) });
     return res.ok && (await this.broker.member(id)) && !this.abort.signal.aborted;
+  }
+  /** The server at a glance, as its worker tells the monarch; null if it doesn't answer in time. */
+  async summary(): Promise<GuildSummary | null> {
+    if (!this.port || this.abort.signal.aborted) return null;
+    return fetch(this.url("/api/summary"), { headers: this.headers(this.monarch), signal: AbortSignal.timeout(4000) })
+      .then((res) => (res.ok ? (res.json() as Promise<GuildSummary>) : null))
+      .catch(() => null);
   }
   async close() {
     this.abort.abort();
@@ -63,6 +73,10 @@ export class Fleet {
   private readonly closing = new Map<string, Promise<void>>();
   private snapshots = new Map<string, Packet>();
   private failures = new Map<string, number>();
+  /** Each server's latest crash, until its worker has run a minute without one (or the monarch starts it afresh). */
+  private crashes = new Map<string, NonNullable<FleetGuild["crash"]>>();
+  /** The servers the monarch stopped: none starts until they start it, whatever Discord sends. Kept in the registry. */
+  private readonly stopped: Set<string>;
   private ready?: Packet;
   private ai;
   private db;
@@ -76,6 +90,7 @@ export class Fleet {
     this.db = registry(config.dataRoot);
     if (existsSync(config.dbPath) && !this.db.query("SELECT id FROM guilds WHERE legacy=?").get(config.dbPath))
       throw Error("Legacy database found. Run bun run migrate:guild --guild-id <id> before starting.");
+    this.stopped = new Set((this.db.query("SELECT id FROM guilds WHERE stopped=1").all() as { id: string }[]).map((r) => r.id));
     const api = new Anthropic();
     this.ai = Bun.serve({
       hostname: "127.0.0.1",
@@ -183,13 +198,40 @@ export class Fleet {
     i.worker.terminate();
     const n = (this.failures.get(id) ?? 0) + 1;
     this.failures.set(id, n);
-    if (n <= 5) setTimeout(() => this.start(i.guild), 1000 * 2 ** n).unref();
+    const retry = n <= 5 ? 1000 * 2 ** n : null;
+    this.crashes.set(id, { error: reason, at: Date.now(), failures: n, retryAt: retry === null ? null : Date.now() + retry });
+    if (retry !== null) setTimeout(() => this.start(i.guild), retry).unref();
   }
-  async restart(g: Guild) {
+  /** Stops server `g`'s worker (its tasks pause, as at shutdown) and keeps it stopped, across restarts too, until it's started. */
+  async stopWorker(g: Guild) {
+    this.keepStopped(g.id, true);
+    // A crash before it was stopped is no longer news: starting it again starts afresh.
+    this.failures.delete(g.id);
+    this.crashes.delete(g.id);
     this.drop(g.id);
     await this.closing.get(g.id);
+    log.info(`Guild ${g.id} stopped by the monarch.`);
+  }
+  /** Starts server `g`'s worker afresh, crashes forgotten; one already running is left as it is. */
+  async startWorker(g: Guild) {
+    this.keepStopped(g.id, false);
     this.failures.delete(g.id);
+    this.crashes.delete(g.id);
+    await this.closing.get(g.id);
     this.start(g);
+  }
+  /** Stops server `g`'s worker if it runs, then starts it afresh. */
+  async restart(g: Guild) {
+    this.drop(g.id);
+    await this.startWorker(g);
+  }
+  private keepStopped(id: string, stopped: boolean) {
+    this.db.run("INSERT INTO guilds(id,stopped) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET stopped=excluded.stopped", [
+      id,
+      Number(stopped),
+    ]);
+    if (stopped) this.stopped.add(id);
+    else this.stopped.delete(id);
   }
   private start(g: Guild) {
     const id = g.id;
@@ -199,7 +241,16 @@ export class Fleet {
       void closing.then(() => this.start(g));
       return;
     }
-    if (!guild || !this.ready || !g.available || this.stopping || this.instances.has(id) || this.client.guilds.cache.get(id) !== g) return;
+    if (
+      !guild ||
+      !this.ready ||
+      !g.available ||
+      this.stopping ||
+      this.stopped.has(id) ||
+      this.instances.has(id) ||
+      this.client.guilds.cache.get(id) !== g
+    )
+      return;
     const current = () => this.instances.get(id) === i;
     const i: Instance = new Instance(g, current, this.config.monarchId);
     this.instances.set(id, i);
@@ -210,8 +261,11 @@ export class Fleet {
       switch (m.kind) {
         case "ready":
           i.port = m.port;
+          i.since = Date.now();
           setTimeout(() => {
-            if (current()) this.failures.delete(id);
+            if (!current()) return;
+            this.failures.delete(id);
+            this.crashes.delete(id);
           }, 60000).unref();
           break;
         case "pong":
@@ -261,16 +315,47 @@ export class Fleet {
       guild,
     });
   }
-  async list(user: string) {
+  /** How server `id`'s worker is doing. */
+  status(id: string): WorkerStatus {
+    if (this.stopped.has(id)) return "stopped";
+    const i = this.instances.get(id);
+    if (i) return i.port ? "running" : "starting";
+    return this.crashes.has(id) ? "crashed" : "unavailable";
+  }
+  /** Server `g` as the panel's switcher lists it. */
+  server(g: Guild): FleetServer {
+    return { id: g.id, name: g.name, status: this.status(g.id), members: g.memberCount ?? null };
+  }
+  /** The servers Herald is in, by name. */
+  private guilds(): Guild[] {
+    return [...this.client.guilds.cache.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  }
+  /** The servers `user` may open: every one for the monarch, whatever its worker is doing; else those whose worker lets them in. */
+  async list(user: string): Promise<FleetServer[]> {
     const monarch = user === this.config.monarchId;
     const rows = await Promise.all(
-      [...this.client.guilds.cache.values()].map(async (g) => {
+      this.guilds().map(async (g) => {
         const i = this.instances.get(g.id);
         if (!monarch && !(await i?.permits(user).catch(() => false))) return null;
-        return { id: g.id, name: g.name, online: !!i?.port };
+        return this.server(g);
       }),
     );
     return rows.filter((r) => r !== null);
+  }
+  /** Every server with its worker's health and, from each that runs, a summary: the monarch's Guilds page. */
+  overview(): Promise<FleetGuild[]> {
+    return Promise.all(
+      this.guilds().map(async (g) => {
+        const i = this.instances.get(g.id);
+        const running = i?.port ? i : undefined;
+        return {
+          ...this.server(g),
+          since: running?.since ?? null,
+          crash: this.crashes.get(g.id) ?? null,
+          summary: running ? await running.summary() : null,
+        };
+      }),
+    );
   }
   async stop() {
     this.stopping = true;
