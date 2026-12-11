@@ -8,6 +8,7 @@ import { MODELS, type UsageCallback, usageRecorder } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
 import type { Store } from "../../db/index.ts";
 import { inert } from "../../util/fence.ts";
+import { oneLine } from "../../util/text.ts";
 import type { AdminEvent, AiSpend } from "../api.ts";
 import { apiError } from "../registry.ts";
 
@@ -25,10 +26,7 @@ const NAME_CHARS = 100;
  * in them).
  */
 export function quotedName(name: string): string {
-  const flat = inert(name.replace(/[\p{Cc}\p{Cf}]+/gu, " "))
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, NAME_CHARS);
+  const flat = oneLine(inert(name.replace(/[\p{Cc}\p{Cf}]+/gu, " "))).slice(0, NAME_CHARS);
   return JSON.stringify(flat || "someone");
 }
 

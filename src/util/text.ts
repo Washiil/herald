@@ -67,9 +67,14 @@ export function truncate(text: string, max = 4000): string {
   return text.length <= max ? text : `${text.slice(0, max)}\n…[truncated ${text.length - max} chars]`;
 }
 
+/** `text` on one line: trimmed, and each run of whitespace (line breaks, tabs, any kind of space) one space. */
+export function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 /** Cuts text to one line of at most `max` characters, ending in "…" if anything was cut. */
 export function clip(text: string, max: number): string {
-  const line = text.replace(/\s+/g, " ").trim();
+  const line = oneLine(text);
   return line.length <= max ? line : `${line.slice(0, max - 1)}…`;
 }
 
