@@ -104,8 +104,8 @@ export const param = {
   date: () =>
     z
       .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "a date, YYYY-MM-DD")
-      .refine(isRealDate, "not a real date")
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "must be a date, YYYY-MM-DD")
+      .refine(isRealDate, "must be a real date")
       .optional(),
   /** `true` or `false`. */
   flag: () =>
@@ -196,10 +196,77 @@ type Handler = (req: BunRequest, server: Server<undefined>) => Promise<Response>
 type Input = "params" | "body" | "query";
 const NOT_JSON = Symbol("not JSON");
 const INPUTS: Record<Input, { read: (req: BunRequest) => Promise<unknown>; refusal: (error: z.ZodError) => string }> = {
-  params: { read: async (req) => req.params, refusal: (error) => error.issues[0]!.message },
-  body: { read: (req) => req.json().catch(() => NOT_JSON), refusal: () => "The body isn't valid." },
-  query: { read: async (req) => Object.fromEntries(new URL(req.url).searchParams), refusal: () => "The query isn't valid." },
+  // pathParam's own messages are whole sentences; any other issue (a length, say) goes under the param's name.
+  params: {
+    read: async (req) => req.params,
+    refusal: ({ issues: [first] }) => (/^[A-Z]/.test(first!.message) ? first!.message : `The path isn't valid: ${fieldIssue(first!)}.`),
+  },
+  body: { read: (req) => req.json().catch(() => NOT_JSON), refusal: (error) => `The body isn't valid: ${issueList(error)}` },
+  query: {
+    read: async (req) => Object.fromEntries(new URL(req.url).searchParams),
+    refusal: (error) => `The query isn't valid: ${issueList(error)}`,
+  },
 };
+
+/** The issues as one sentence, each under its field's name, the first for each ("days: must be at least 1; to: required."). */
+function issueList(error: z.ZodError): string {
+  const byField = new Map<string, string>();
+  for (const i of error.issues) {
+    const field = i.path.join(".");
+    if (!byField.has(field)) byField.set(field, fieldIssue(i));
+  }
+  const text = [...byField.values()].join("; ");
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+/** An issue under its field's name ("days: must be at least 1"), or as it is if it's about the whole input. */
+function fieldIssue(i: z.core.$ZodIssue): string {
+  return i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message;
+}
+
+/** How a value is named in a plain issue: an int is a whole number, a record an object. */
+const KIND: Record<string, string> = { int: "a whole number", object: "an object", record: "an object", array: "a list" };
+
+/**
+ * Zod's own wording for the common issues, made plain for the panel ("must be at least 1" for "Too small: expected number
+ * to be >=1"); a value missing from `raw` is "required" (coerced, it would read as NaN). A schema's own message (a refine's,
+ * a regex's) wins over this; undefined keeps zod's.
+ */
+function plainIssue(raw: unknown): z.core.$ZodErrorMap {
+  return (issue) => {
+    if (valueAt(raw, issue.path ?? []) === undefined) return "required";
+    switch (issue.code) {
+      case "invalid_type":
+        return `must be ${KIND[issue.expected] ?? `a ${issue.expected}`}`;
+      case "too_small":
+        return bound("least", issue.origin, Number(issue.minimum), issue.inclusive);
+      case "too_big":
+        return bound("most", issue.origin, Number(issue.maximum), issue.inclusive);
+      case "invalid_value":
+        return issue.values.length === 1
+          ? `must be ${JSON.stringify(issue.values[0])}`
+          : `must be one of ${issue.values.map((v) => JSON.stringify(v)).join(", ")}`;
+      default:
+        return undefined;
+    }
+  };
+}
+
+/** "must be at least 1", "must be at most 200 characters", "can't be empty"; undefined for a bound on anything else. */
+function bound(side: "least" | "most", origin: string, limit: number, inclusive = true): string | undefined {
+  const unit = { string: "character", array: "item" }[origin];
+  if (unit === undefined && origin !== "number") return undefined;
+  if (side === "least" && limit === 1 && unit) return "can't be empty";
+  if (!inclusive) return `must be ${side === "least" ? "more" : "less"} than ${limit}`;
+  return `must be at ${side} ${limit}${unit ? ` ${unit}${limit === 1 ? "" : "s"}` : ""}`;
+}
+
+/** What `raw` holds at `path`, or undefined. */
+function valueAt(raw: unknown, path: PropertyKey[]): unknown {
+  let at = raw;
+  for (const key of path) at = at !== null && typeof at === "object" ? (at as Record<PropertyKey, unknown>)[key] : undefined;
+  return at;
+}
 
 /** Turns routes into Bun.serve's `routes`, each behind the session and content-type checks, input validation and error mapping. */
 export function buildRoutes(routes: AnyRoute[], services: AdminServices): Record<string, Partial<Record<Method, Handler>>> {
@@ -241,7 +308,7 @@ async function readInputs(r: AnyRoute, req: BunRequest): Promise<Inputs> {
     if (!schema) continue;
     const raw = await INPUTS[input].read(req);
     if (raw === NOT_JSON) return { ok: false, response: apiError("The body isn't valid JSON.", 400) };
-    const parsed = schema.safeParse(raw);
+    const parsed = schema.safeParse(raw, { error: plainIssue(raw) });
     if (!parsed.success) {
       return { ok: false, response: apiError(INPUTS[input].refusal(parsed.error), 400, { issues: issuesOf(parsed.error) }) };
     }

@@ -172,9 +172,18 @@ test("the inbox filters by user, kind and handling, and checks its query", async
   const [newest] = await get<InboxResponse>("/api/inbox?limit=1");
   expect((await get<InboxResponse>(`/api/inbox?before=${newest!.id}&limit=1`)).map((m) => m.at)).toEqual([1000]);
 
-  for (const bad of ["limit=0", "limit=201", "limit=ten", "isDm=yes", "handledAs=shouted", "before=-1"]) {
+  // Each says plainly what's wrong with which parameter.
+  const refused: Record<string, string> = {
+    "limit=0": "limit: must be at least 1.",
+    "limit=201": "limit: must be at most 200.",
+    "limit=ten": "limit: must be a number.",
+    "isDm=yes": 'isDm: must be one of "true", "false".',
+    "handledAs=shouted": 'handledAs: must be one of "ignored", "builtin", "decree".',
+    "before=-1": "before: must be more than 0.",
+  };
+  for (const [bad, why] of Object.entries(refused)) {
     const { status, data } = await call<{ error: string; issues: { path: string[] }[] }>(`/api/inbox?${bad}`);
-    expect([bad, status, data.error]).toEqual([bad, 400, "The query isn't valid."]);
+    expect([bad, status, data.error]).toEqual([bad, 400, `The query isn't valid: ${why}`]);
     expect(data.issues[0]!.path).toEqual([bad.split("=")[0]!]);
   }
   for (const bad of [
@@ -311,7 +320,10 @@ test("a user's history pages back in time, every list reaching as far as the oth
   const older = await get<UserHistory>(`/api/users/${COURTIER}/history?before=${Date.now() + 1000}`);
   expect([older.messages.length, older.recentDecrees.map((d) => d.id), older.older]).toEqual([1, [ids.courtierDecree], null]);
   expect((await get<UserHistory>(`/api/users/${COURTIER}/history?before=1`)).messages).toEqual([]);
-  expect((await call(`/api/users/${COURTIER}/history`)).status).toBe(400);
+  const missing = await call<{ error: string }>(`/api/users/${COURTIER}/history`);
+  expect([missing.status, missing.data.error]).toEqual([400, "The query isn't valid: before: required."]);
+  const long = await call<{ error: string }>(`/api/tasks/${"t".repeat(65)}`);
+  expect([long.status, long.data.error]).toEqual([400, "The path isn't valid: id: must be at most 64 characters."]);
 });
 
 test("the court can be changed, but not to include or exclude the monarch; dismissal cancels the courtier's tasks", async () => {

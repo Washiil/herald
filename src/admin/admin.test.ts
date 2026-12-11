@@ -324,7 +324,7 @@ test("changes must be sent as JSON with a valid body; errors are JSON", async ()
   expect([notJson.status, await notJson.json()]).toEqual([400, { error: "The body isn't valid JSON." }]);
   const invalid = await post("/api/login", { token: 7 });
   expect(invalid.status).toBe(400);
-  expect(await invalid.json()).toMatchObject({ error: "The body isn't valid.", issues: [{ path: ["token"] }] });
+  expect(await invalid.json()).toMatchObject({ error: "The body isn't valid: token: must be a string.", issues: [{ path: ["token"] }] });
 
   const missing = await call("/api/x", { headers: { cookie } });
   expect([missing.status, await missing.json()]).toEqual([404, { error: "No such API route." }]);
