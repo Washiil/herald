@@ -38,7 +38,7 @@ export const channelRoutes = [
     method: "DELETE",
     path: "/api/channels/blocked/:id",
     // A channel's id, or its <#mention>.
-    params: z.object({ id: z.string().transform(channelIdFrom).pipe(z.string("That isn't a channel id.")) }),
+    params: z.object({ id: z.string().transform(channelIdFrom).pipe(z.string("must be a channel id or mention")) }),
     run: ({ herald, params: { id } }): BlockChange => {
       const name = herald.store.blockedChannels().find((r) => r.channel_id === id)?.name ?? null;
       return { id, name, changed: herald.store.unblockChannel(id) };

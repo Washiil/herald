@@ -176,7 +176,7 @@ export const userRoutes = [
     params: z.object({
       id: userParam,
       guild: pathParam.discordId("server"),
-      name: z.string().refine(isStatusName, "That isn't a status's name."),
+      name: z.string().refine(isStatusName, "must be a status's name"),
     }),
     // A change, so the monarch's alone (the registry's default for anything but a read).
     run: ({ herald, params: { id, guild, name } }): StatusCleared | Response => {
