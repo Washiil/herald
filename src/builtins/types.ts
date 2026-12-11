@@ -34,7 +34,10 @@ export interface Builtin {
   usage: string;
   /** What it does, a few words for the help text, e.g. "cancel a task" (👑 is added for monarch-only ones). */
   about: string;
-  /** Matched against the trimmed command; the match (with its groups) is passed to `run`. */
+  /**
+   * Matched against the command on one line (oneLine: each run of whitespace one space); the match (with its groups) is
+   * passed to `run`.
+   */
   pattern: RegExp;
   /** Refuse anyone but the monarch before running. */
   monarchOnly?: boolean;

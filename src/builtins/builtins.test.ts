@@ -74,6 +74,19 @@ test("tasks and stop", async () => {
   expect(await run("stop all")).toBe("Cancelled 1 task(s) in this server.");
 });
 
+/** Commands with a long run of spaces where `add <name> to the court` and `remove <name> from the court` take a name. */
+const SPACED = [`add${" ".repeat(4000)}to`, `remove${" ".repeat(4000)}from`, `add a${" \t\n".repeat(1300)}to`];
+
+test("a built-in reads a command on one line, so a long run of spaces can't make its pattern backtrack, and it matches as before", async () => {
+  const { env } = setup();
+  const started = performance.now();
+  for (const text of SPACED) expect(await handleBuiltin(text, env)).toBeNull();
+  expect(performance.now() - started).toBeLessThan(250); // seconds each, when those patterns read the spaces as typed
+  expect(await handleBuiltin("add  Colden the\n Bold   to the   court", env)).toEqual({
+    text: `I can't find anyone called "Colden the Bold".`,
+  });
+});
+
 test("tasks shows how often each ran, which are failing, and those that ended in the last day", async () => {
   const { tasks, store, run, client } = setup();
   const code = `task.on("messageCreate", (m) => { if (m.bad) throw new Error("no such channel"); })`;

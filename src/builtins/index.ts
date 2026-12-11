@@ -1,4 +1,5 @@
 import { isMonarch } from "../court/index.ts";
+import { oneLine } from "../util/text.ts";
 import { channelBuiltins } from "./channels.ts";
 import { costBuiltins } from "./cost.ts";
 import { courtBuiltins } from "./court.ts";
@@ -27,9 +28,15 @@ export const BUILTINS: Builtin[] = [
   ...costBuiltins,
 ];
 
-/** Handles commands that bypass the AI. Returns null if `command` is a decree for the AI. */
+/**
+ * Handles commands that bypass the AI. Returns null if `command` is a decree for the AI. Built-ins read a command on one
+ * line (oneLine), so a pattern with an open-ended name between two \s+ (`add <name> to the court`, `remove …`) can't
+ * backtrack over a long run of spaces anyone can type. Their patterns take \s+ between words, so it changes only such a
+ * name: one spanning a line break is now the built-in's (it went to Claude as a decree before), and its runs of spaces
+ * come as one.
+ */
 export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<BuiltinReply | null> {
-  const c = command.trim();
+  const c = oneLine(command);
   for (const builtin of BUILTINS) {
     const match = c.match(builtin.pattern);
     if (!match) continue;
