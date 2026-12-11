@@ -13,10 +13,20 @@ const log = logger("admin");
 
 const signedIn = (user: SessionUser): SessionResponse => ({ authenticated: true, user });
 
+/**
+ * What someone is called: as the panel names them where there's a server's database (`discordName` being what Discord
+ * called them at sign-in), else (on the host, which serves every server) as Discord's cache does, else `discordName`.
+ */
+function nameHere(herald: Herald, id: string, discordName?: string): string | null {
+  if (herald.store) return discordName === undefined ? nameOf(herald, id) : nameOf(herald, id, undefined, discordName);
+  const cached = herald.client.users.cache.get(id);
+  return cached?.globalName ?? cached?.username ?? discordName ?? null;
+}
+
 /** Someone as a token login shows them: a token comes with no Discord profile, so there's no avatar. */
 const tokenIdentity = (herald: Herald, id: string, fallback: string): Identity => ({
   id,
-  name: herald.store ? (nameOf(herald, id) ?? fallback) : fallback,
+  name: nameHere(herald, id) ?? fallback,
   avatar: null,
 });
 
@@ -95,7 +105,7 @@ export const sessionRoutes = [
   route({
     method: "GET",
     path: "/api/session",
-    run: ({ herald, user }) => signedIn({ ...user, name: herald.store ? nameOf(herald, user.id, undefined, user.name) : user.name }),
+    run: ({ herald, user }) => signedIn({ ...user, name: nameHere(herald, user.id, user.name) ?? user.name }),
   }),
   /** Which other ways to sign in there are, so the login page knows what to offer. */
   route({
