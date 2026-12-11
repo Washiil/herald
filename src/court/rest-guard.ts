@@ -133,13 +133,19 @@ export function courtierDenial(request: CourtierRequest, scope: CourtierScope = 
 /** A percent-encoded character in a route, and the characters URLs never need encoded (RFC 3986's unreserved). */
 const ESCAPE = /%([0-9a-f]{2})/gi;
 const UNRESERVED = /^[A-Za-z0-9\-._~]$/;
+/** A route segment that's an id led by a zero, which no id Discord gives out is. */
+const ZERO_LED_ID = /^0\d+$/;
+/** The segments a code follows (an invite's, a template's), never an id, so all digits led by a zero is just a code. */
+const CODES_FOLLOW = new Set(["invites", "templates"]);
 
 /**
  * Whether a route reaches Discord as written. discord.js builds a URL from it, and parsing that URL resolves "." and
  * ".." segments (encoded ones too), turns backslashes into slashes, drops tabs and newlines, and cuts off a "?" or
  * "#": the guards would check one path while Discord serves another. An encoded slash can't hide a ".." either, and
  * no letter, digit or other character discord.js never encodes may be percent-encoded ("/channels/%31%30" is channel
- * 10 to Discord, but not to a pattern looking for digits).
+ * 10 to Discord, but not to a pattern looking for digits). Nor may an id be led by a zero (an invite's or a template's
+ * code may: it's no id): Discord may read "/channels/010" as channel 10, while the guards compare ids as written, for
+ * everyone (whether a channel is blocked, whether a webhook is Herald's) as for a courtier (whether they edit Herald).
  */
 export function routeAsWritten(route: string): boolean {
   if ([...route.matchAll(ESCAPE)].some(([, hex]) => UNRESERVED.test(String.fromCharCode(Number.parseInt(hex!, 16))))) return false;
@@ -149,7 +155,9 @@ export function routeAsWritten(route: string): boolean {
   } catch {
     return false;
   }
-  if (decoded.split(/[/\\]/).some((segment) => segment === "." || segment === "..")) return false;
+  const segments = decoded.split(/[/\\]/);
+  const zeroLedId = (segment: string, i: number) => ZERO_LED_ID.test(segment) && !CODES_FOLLOW.has(segments[i - 1] ?? "");
+  if (segments.some((segment, i) => segment === "." || segment === ".." || zeroLedId(segment, i))) return false;
   return decodeURIComponent(new URL(route, "https://discord.invalid").pathname) === decoded;
 }
 

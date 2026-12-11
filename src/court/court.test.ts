@@ -46,6 +46,12 @@ test("a route that wouldn't reach Discord as written is refused for everyone", a
     "/channels/1/messages/2/reactions/%23%EF%B8%8F%E2%83%A3/@me",
     "/channels/1/messages/2/reactions/%2A%EF%B8%8F%E2%83%A3/@me",
     "/channels/1/messages/2/reactions/%25/@me",
+    // A segment led by a zero that isn't an id: keycap zero's reaction, a token, an invite's or a template's code.
+    "/channels/1/messages/2/reactions/0%EF%B8%8F%E2%83%A3/@me",
+    Routes.webhook("77", "01aB-c_d"),
+    Routes.invite("0451"),
+    Routes.template("012345678901"),
+    Routes.guildTemplate("1", "0451"),
   ]) {
     expect([route, routeAsWritten(route)]).toEqual([route, true]);
   }
@@ -66,6 +72,14 @@ test("a route that wouldn't reach Discord as written is refused for everyone", a
     "/webhooks/%37%37/tok",
     "/channels/1/messages/%32",
     "/channels/1/%77ebhooks",
+    // Nor is an id led by a zero, which Discord may read as the id without it, a code's neighbours included.
+    "/channels/010/messages",
+    "/guilds/1/members/0777",
+    "/guilds/1/members/00/roles/3",
+    "/channels/010/invites",
+    "/guilds/0123/templates/0451",
+    "/webhooks/077/tok",
+    "/invites/0451/target-users/0777", // only the segment right after the code's is spared
   ]) {
     expect([route, routeAsWritten(route)]).toEqual([route, false]);
   }
@@ -86,6 +100,28 @@ test("a route that wouldn't reach Discord as written is refused for everyone", a
   await expect(get("/channels/%35/messages")).rejects.toBeInstanceOf(RouteRefusedError); // blocked channel 5, encoded
   expect(await get("/channels/1/messages")).toEqual([]);
   expect(seen).toEqual(["/api/v10/channels/1/messages"]);
+});
+
+test("an invite's or a template's code led by a zero is no id: discord.js's calls with one reach Discord", async () => {
+  class CodesRest extends REST {}
+  const seen: string[] = [];
+  const template = { code: "012345678901", name: "t", usage_count: 0, creator_id: "1", creator: { id: "1", username: "u" } };
+  const makeRequest = async (url: string, init: { method?: string }) => {
+    const { pathname } = new URL(url);
+    seen.push(`${init.method} ${pathname.replace("/api/v10", "")}`);
+    if (init.method === "DELETE") return new Response(null, { status: 204 });
+    const body = pathname.includes("/templates/") ? template : { code: "0451", type: 0 };
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  };
+  const client = new Client({ intents: [] });
+  client.rest = new CodesRest({ makeRequest: makeRequest as never, retries: 0 }).setToken("x");
+  installRestGuard(client.rest, { isBlockedChannel: () => false });
+  await client.fetchInvite("discord.gg/0451");
+  await client.rest.delete(Routes.invite("0451")); // as guild.invites.delete("0451") sends it
+  await client.fetchGuildTemplate("012345678901");
+  await expect(client.rest.get(Routes.channelInvites("010"))).rejects.toBeInstanceOf(RouteRefusedError); // an id, though
+  expect(seen).toEqual(["GET /invites/0451", "DELETE /invites/0451", "GET /guilds/templates/012345678901"]);
+  await disconnect(client);
 });
 
 test("a guard installed on a class doesn't stand in for one on its subclass", async () => {
