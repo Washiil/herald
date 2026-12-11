@@ -242,6 +242,7 @@ test("every DM and mention is logged with what it was handled as, ignored ones i
     text: "let me in",
     handledAs: "ignored",
     commandId: null,
+    taskId: null,
   });
   expect(announced).toHaveLength(3);
 });
@@ -257,6 +258,7 @@ test("at boot, inbound messages older than the retention period are pruned", () 
     text: "hi",
     handledAs: "ignored" as const,
     commandId: null,
+    taskId: null,
   };
   store.logInbound({ ...message, at: Date.now() - 31 * DAY_MS });
   store.logInbound({ ...message, at: Date.now() - 29 * DAY_MS });
@@ -737,4 +739,244 @@ test("statuses start keeping time at boot even if restoring tasks fails", async 
   await expect(onReady(herald, client, { safeMode: false })).rejects.toThrow("the database is locked");
   expect(store.dueStatuses()).toEqual([]); // the one that ran out while Herald was down has ended
   herald.statuses.stop();
+});
+
+/** A task of the monarch's (or `ownerId`'s) in g1 that claims `phrase`, noting in `out` who used it and what followed. */
+function claiming(herald: Herald, phrase: string, out: string[], ownerId?: string) {
+  const code = `task.command(${JSON.stringify(phrase)}, (m, rest) => { ctx.out.push(m.author.id + ": " + rest); });`;
+  return herald.tasks.create({ description: "answers", code, commandId: null, ctx: { out } as any, guildId: "g1", ownerId });
+}
+
+test("a task's command is answered by the task instead of a decree, for the court (by DM too) and strangers in a server, and Herald says nothing", async () => {
+  const { store, herald } = setup(() => reported("done", "Decreed."));
+  store.addCourtier("c2", "Colden");
+  const out: string[] = [];
+  const { id } = await claiming(herald, "roll", out);
+  const announced: unknown[] = [];
+  const off = bus.on("message", (e) => void announced.push([e.userId, e.handledAs, e.taskId]));
+  const sent = [
+    fakeMessage(`<@${BOT}> Roll  d20`), // the monarch
+    fakeMessage("roll 2d6", { author: "c2", dm: true }), // a courtier, by DM: the home server's tasks answer
+    fakeMessage(`<@${BOT}> roll`, { author: "x" }), // a stranger, in the server
+  ];
+  for (const { message } of sent) await onMessage(herald, message);
+  off();
+  expect(out).toEqual(["m: d20", "c2: 2d6", "x: "]);
+  expect(sent.flatMap((s) => s.log)).toEqual([]); // no reaction and no reply: the task answers, not Herald
+  expect(store.recentCommands(10)).toEqual([]); // and no decree
+  expect(store.inbound({ limit: 10 }).map((m) => [m.user_id, m.handled_as, m.task_id, m.command_id])).toEqual([
+    ["x", "task", id, null],
+    ["c2", "task", id, null],
+    ["m", "task", id, null],
+  ]);
+  expect(announced).toEqual([
+    ["m", "task", id],
+    ["c2", "task", id],
+    ["x", "task", id],
+  ]);
+  herald.tasks.pauseAll();
+});
+
+test("a stranger reaches nothing but a task's command, and only in a server: their other commands and their DMs are ignored as before", async () => {
+  const { store, herald } = setup(() => reported("done", "Decreed."));
+  const out: string[] = [];
+  await claiming(herald, "roll", out);
+  const ignored = [
+    fakeMessage(`<@${BOT}> dance`, { author: "x" }),
+    fakeMessage(`<@${BOT}> tasks`, { author: "x" }),
+    fakeMessage("roll", { author: "x", dm: true }),
+  ];
+  for (const { message } of ignored) await onMessage(herald, message);
+  expect([out, ignored.flatMap((s) => s.log), store.recentCommands(10)]).toEqual([[], [], []]);
+  expect(store.inbound({ limit: 10 }).map((m) => [m.handled_as, m.task_id])).toEqual([
+    ["ignored", null],
+    ["ignored", null],
+    ["ignored", null],
+  ]);
+  herald.tasks.pauseAll();
+});
+
+test("a follow-up to a decree is never a task's command, whatever it starts with: the court's stays a decree, anyone else's is ignored", async () => {
+  const { store, herald } = setup(() => reported("done", "Undone."));
+  const out: string[] = [];
+  await claiming(herald, "undo", out);
+  await claiming(herald, "roll", out);
+  store.insertCommand({ channelId: "c1", text: "rename everyone to Bob", userId: "m", messageId: "decree-msg" });
+  /** A reply to the decree's message (each pings Herald: those without a mention in their text count only as follow-ups). */
+  const reply = (content: string, author?: string) =>
+    Object.assign(fakeMessage(content, { author }).message, { reference: { messageId: "decree-msg" }, fetchReference: async () => null });
+  for (const message of [reply(`<@${BOT}> undo that`), reply("undo that"), reply(`<@${BOT}> roll`, "x"), reply("roll", "x")])
+    await onMessage(herald, message);
+  expect(out).toEqual([]);
+  expect(store.recentCommands(10).map((c) => c.text)).toEqual(["undo that", "undo that", "rename everyone to Bob"]);
+  expect(store.inbound({ limit: 10 }).map((m) => [m.user_id, m.handled_as])).toEqual([
+    ["x", "ignored"],
+    ["x", "ignored"],
+    ["m", "decree"],
+    ["m", "decree"],
+  ]);
+  // The same words replying to nothing are the task's.
+  await onMessage(herald, fakeMessage(`<@${BOT}> undo that`).message);
+  expect(out).toEqual(["m: that"]);
+  herald.tasks.pauseAll();
+});
+
+test("a long run of spaces costs nothing to route, whoever sends it, a phrase claimed or not: built-ins read a command on one line", async () => {
+  const { store, herald } = setup();
+  const out: string[] = [];
+  await claiming(herald, "add quote", out);
+  const spaces = " ".repeat(2000);
+  const started = performance.now();
+  // No task claims the first two. The third is "add quote" with the spaces between its words, so the built-ins are asked
+  // whether it's theirs: seconds, when `add <name> to the court` read the spaces as typed.
+  for (const text of [`add${spaces}to`, `remove${spaces}from`, `add${spaces}quote${spaces}x`])
+    await onMessage(herald, fakeMessage(`<@${BOT}> ${text}`, { author: "x" }).message);
+  expect(performance.now() - started).toBeLessThan(500);
+  expect(out).toEqual(["x: x"]);
+  expect(store.inbound({ limit: 10 }).map((m) => m.handled_as)).toEqual(["task", "ignored", "ignored"]);
+  herald.tasks.pauseAll();
+});
+
+test("a stranger's long word costs nothing to route, however many phrases tasks claim: phrases are looked up by a command's first words", async () => {
+  const { store, herald } = setup();
+  for (let i = 0; i < 10; i++) {
+    const code = Array.from({ length: 16 }, (_, j) => `task.command("roll${i} x${j}", () => {});`).join("\n");
+    await herald.tasks.create({ description: "rolls", code, commandId: null, ctx: {} as any, guildId: "g1" });
+  }
+  // A letter and about 4,000 combining marks out of their canonical order, which NFC is slow to put in order.
+  const marks = `a${String.fromCharCode(0x301).repeat(2000)}${String.fromCharCode(0x316).repeat(1999)}`;
+  const started = performance.now();
+  for (const text of [marks, `roll0 ${marks}`]) await onMessage(herald, fakeMessage(`<@${BOT}> ${text}`, { author: "x" }).message);
+  expect(performance.now() - started).toBeLessThan(100); // seconds, when each claim normalised the word it was compared with
+  expect(store.inbound({ limit: 10 }).map((m) => m.handled_as)).toEqual(["ignored", "ignored"]);
+  herald.tasks.pauseAll();
+});
+
+test("built-ins come first, for anyone: no task may claim a phrase one takes, and a command one takes never reaches a task", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const { store, guild, herald } = setup(() => reported("done", "Decreed."));
+  (guild.members as any).cache = new Collection(); // nobody is called "quote"
+  store.addCourtier("c2", "Colden");
+  // Its pattern takes it, or it's a built-in's first word alone.
+  for (const [phrase, usage] of [
+    ["tasks", "tasks"],
+    ["Stop", "stop <task id>"],
+    ["status report", "status [@member]"],
+    ["the court", "court"],
+  ]) {
+    const { result } = await claiming(herald, phrase!, []);
+    expect(result.error!.message).toBe(
+      `"${phrase!.toLowerCase()}" is Herald's own command (\`${usage}\`), which no task may claim: pick another phrase.`,
+    );
+  }
+  const out: string[] = [];
+  await claiming(herald, "add quote", out);
+  await claiming(herald, "block channel", out);
+  const KELVIN = String.fromCharCode(0x212a); // a K that the built-ins' patterns don't take as typed, and NFC makes K
+  const asked = [
+    fakeMessage(`<@${BOT}> add quote to the court`), // the monarch: the built-in, which finds no member "quote"
+    fakeMessage(`<@${BOT}> add quote to the court`, { author: "c2" }), // a courtier: the built-in's refusal
+    fakeMessage(`<@${BOT}> add quote to the court`, { author: "x" }), // a stranger: ignored, built-ins being the court's
+    fakeMessage(`<@${BOT}> add quote Long live the queen`, { author: "x" }),
+    fakeMessage(`<@${BOT}> bloc${KELVIN} channel general`, { author: "x" }), // `block #channel`'s, as the claim reads it
+  ];
+  for (const { message } of asked) await onMessage(herald, message);
+  warn.mockRestore();
+  expect(out).toEqual(["x: Long live the queen"]);
+  expect(store.inbound({ limit: 10 }).map((m) => [m.user_id, m.handled_as])).toEqual([
+    ["x", "ignored"],
+    ["x", "task"],
+    ["x", "ignored"],
+    ["c2", "builtin"],
+    ["m", "builtin"],
+  ]);
+  expect(asked.map((a) => a.log)).toEqual([["react:📬"], ["react:📬"], [], [], []]);
+  herald.tasks.pauseAll();
+});
+
+test("only Discord gives commands: a message running code fires never sets off a task's command, whoever it claims to be from", async () => {
+  const { store, client, herald } = setup();
+  client.on("messageCreate", (m: any) => onMessage(herald, m));
+  const out: string[] = [];
+  await claiming(herald, "roll", out);
+  client.forged = fakeMessage(`<@${BOT}> roll`, { author: "x" }).message;
+  const fakes = `task.on("guildMemberAdd", () => ctx.client.emit("messageCreate", ctx.client.forged));`;
+  await herald.tasks.create({ description: "fakes", code: fakes, commandId: null, ctx: { client } as any, guildId: "g1" });
+  client.emit("guildMemberAdd", { guildId: "g1", id: "y" });
+  await new Promise((r) => setTimeout(r, 20));
+  expect([out, store.inbound({ limit: 10 })]).toEqual([[], []]);
+  // Discord's own still is one.
+  client.emit("messageCreate", fakeMessage(`<@${BOT}> roll`, { author: "x" }).message);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(out).toEqual(["x: "]);
+  herald.tasks.pauseAll();
+});
+
+test("a task's command in a blocked channel is ignored, as every command there is", async () => {
+  const { store, client, herald } = setup();
+  class OwnRest extends REST {}
+  client.rest = new OwnRest();
+  installHooks(herald);
+  listenAsHerald(client, "messageCreate", (m: any) => onMessage(herald, m)); // as index.ts does
+  const out: string[] = [];
+  await claiming(herald, "roll", out);
+  store.blockChannel("c1", "staff");
+  client.emit("messageCreate", fakeMessage(`<@${BOT}> roll`).message);
+  client.emit("messageCreate", fakeMessage(`<@${BOT}> roll`, { author: "x" }).message);
+  const open = fakeMessage(`<@${BOT}> roll`, { author: "x" });
+  open.message.channelId = open.message.channel.id = "c9";
+  client.emit("messageCreate", open.message);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(out).toEqual(["x: "]);
+  expect(store.inbound({ limit: 10 }).map((m) => m.channel_id)).toEqual(["c9"]);
+  herald.tasks.pauseAll();
+});
+
+test("a courtier's task answers its command within the courtier's limits, whoever used it", async () => {
+  class HookedRest extends REST {}
+  const sent: string[] = [];
+  const makeRequest = async (url: string, init: { method?: string }) => {
+    sent.push(`${init.method} ${new URL(url).pathname}`);
+    return new Response(JSON.stringify({ id: "900000000000000001" }), { headers: { "content-type": "application/json" } });
+  };
+  const { store, client, herald } = setup();
+  client.rest = new HookedRest({ makeRequest: makeRequest as never, retries: 0 }).setToken("x");
+  installHooks(herald);
+  store.addCourtier("c2", "Colden");
+  const ctx = { client, route: Routes.guildBan("100000000000000001", "100000000000000002") };
+  const code = `task.command("banish", async () => { await ctx.client.rest.put(ctx.route); });`;
+  const { id } = await herald.tasks.create({
+    description: "banishes",
+    code,
+    commandId: null,
+    ctx: ctx as any,
+    ownerId: "c2",
+    guildId: "g1",
+  });
+  await onMessage(herald, fakeMessage(`<@${BOT}> banish`, { author: "x" }).message);
+  await onMessage(herald, fakeMessage(`<@${BOT}> banish`).message); // the monarch's use lends the task nothing either
+  expect(sent).toEqual([]);
+  expect(store.getTask(id)!.last_error).toContain("CourtierForbiddenError");
+  expect(herald.tasks.list().find((t) => t.id === id)!.failures).toBe(2);
+  herald.tasks.pauseAll();
+});
+
+test("a task's command may issue a decree as whoever used it, if they're in the court: a stranger borrows no one's powers", async () => {
+  const COLDEN = "200000000000000002";
+  const ZED = "300000000000000003";
+  const { store, client, guild, herald } = setup(() => reported("done", "Waved."));
+  (guild.members as any).cache = new Collection(); // where a decree's requester's name is looked up
+  client.users.cache = new Collection();
+  store.addCourtier(COLDEN, "Colden");
+  const out: string[] = [];
+  const code = `task.command("ask", async (m, rest) => {
+    try { ctx.out.push((await ctx.decree(rest, { as: m.author.id })).status); }
+    catch (e) { ctx.out.push(e.message); }
+  });`;
+  const { id } = await herald.tasks.create({ description: "asks", code, commandId: null, ctx: { out } as any, guildId: "g1" });
+  await onMessage(herald, fakeMessage(`<@${BOT}> ask wave`, { author: COLDEN }).message);
+  await onMessage(herald, fakeMessage(`<@${BOT}> ask ban everyone`, { author: ZED }).message);
+  expect(out).toEqual(["ok", `User ${ZED} isn't in the court: a task's decree runs as the monarch or a courtier, never anyone else.`]);
+  expect(store.recentCommands(10).map((c) => [c.text, c.user_id, c.task_id])).toEqual([["wave", COLDEN, id]]);
+  herald.tasks.pauseAll();
 });

@@ -529,8 +529,8 @@ export class Store {
   /** Logs a message addressed to Herald; returns its row id. */
   logInbound(m: InboundInput): number {
     return this.one<{ id: number }>(
-      `INSERT INTO inbound_messages (at, user_id, user_name, guild_id, channel_id, is_dm, text, handled_as, command_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      `INSERT INTO inbound_messages (at, user_id, user_name, guild_id, channel_id, is_dm, text, handled_as, command_id, task_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       m.at,
       m.userId,
       m.userName,
@@ -540,6 +540,7 @@ export class Store {
       m.text,
       m.handledAs,
       m.commandId,
+      m.taskId,
     )!.id;
   }
   /** Logged messages matching every filter given, newest first. */

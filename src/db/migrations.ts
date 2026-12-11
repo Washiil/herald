@@ -278,6 +278,10 @@ const MIGRATIONS: Migration[] = [
   ALTER TABLE studio_sessions ADD COLUMN user_id TEXT;
   ALTER TABLE usage ADD COLUMN user_id TEXT;
   `,
+  // The task whose command (task.command) a message addressed to Herald was, which answered it instead of a decree.
+  `
+  ALTER TABLE inbound_messages ADD COLUMN task_id TEXT;
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

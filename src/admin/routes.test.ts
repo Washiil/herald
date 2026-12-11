@@ -35,6 +35,7 @@ const inbound = {
   text: "",
   handledAs: "ignored" as const,
   commandId: null,
+  taskId: null,
 };
 const ids = {} as { monarchDecree: number; courtierDecree: number; oldDecree: number; courtierTask: string };
 
@@ -178,7 +179,7 @@ test("the inbox filters by user, kind and handling, and checks its query", async
     "limit=201": "limit: must be at most 200.",
     "limit=ten": "limit: must be a number.",
     "isDm=yes": 'isDm: must be one of "true", "false".',
-    "handledAs=shouted": 'handledAs: must be one of "ignored", "builtin", "decree".',
+    "handledAs=shouted": 'handledAs: must be one of "ignored", "builtin", "decree", "task".',
     "before=-1": "before: must be more than 0.",
   };
   for (const [bad, why] of Object.entries(refused)) {
@@ -198,6 +199,20 @@ test("the inbox filters by user, kind and handling, and checks its query", async
   ]) {
     const { status, data } = await call<{ error: string }>(`/api/usage?${bad}`);
     expect([bad, status, data.error.length > 0]).toEqual([bad, 400, true]);
+  }
+});
+
+test("the inbox shows and filters the messages a task's command answered, with the task, for the court too", async () => {
+  const roll = { ...inbound, at: 3000, userId: STRANGER, userName: "Zed", text: "@herald roll", isDm: false, guildId: "g1" };
+  const id = store.logInbound({ ...roll, handledAs: "task", taskId: ids.courtierTask });
+  try {
+    const expected = [{ id, handled_as: "task", task_id: ids.courtierTask, command_id: null, from: { id: STRANGER, name: "Zed" } }];
+    expect(await get<InboxResponse>("/api/inbox?handledAs=task")).toMatchObject(expected);
+    const asCourtier = await fetch(`${fixture.admin.url}/api/inbox?handledAs=task`, { headers: { cookie: fixture.cookieFor(COURTIER) } });
+    expect(await asCourtier.json()).toMatchObject(expected);
+    expect((await get<InboxResponse>("/api/inbox?handledAs=ignored")).map((m) => m.task_id)).toEqual([null]);
+  } finally {
+    store.db.query("DELETE FROM inbound_messages WHERE id = ?").run(id);
   }
 });
 

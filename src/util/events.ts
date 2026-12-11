@@ -1,8 +1,11 @@
 import type { LogLevel } from "./log.ts";
 import type { EndStatus } from "./outcome.ts";
 
-/** What Herald made of a message addressed to it: nothing (not from the court), a built-in or a decree. */
-export const HANDLED_AS = ["ignored", "builtin", "decree"] as const;
+/**
+ * What Herald made of a message addressed to it: nothing (not from the court, nor a task's command), a built-in, a
+ * decree, or a task's command (task.command), which the task answered.
+ */
+export const HANDLED_AS = ["ignored", "builtin", "decree", "task"] as const;
 export type HandledAs = (typeof HANDLED_AS)[number];
 
 /** A task still running, or how it ended. */
@@ -28,6 +31,8 @@ export interface HeraldEvents {
     text: string;
     handledAs: HandledAs;
     commandId: number | null;
+    /** The task whose command it was. */
+    taskId: string | null;
   };
   /** Herald sent someone a DM; `id` is its outbound log row. */
   dm: { id: number; at: number; userId: string; userName: string | null; channelId: string; text: string; files: number };

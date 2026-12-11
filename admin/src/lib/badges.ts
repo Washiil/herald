@@ -36,6 +36,7 @@ export const BADGES = {
 		ignored: { tone: "muted", label: "Ignored" },
 		builtin: { tone: "outline", label: "Built-in" },
 		decree: { tone: "neutral", label: "Decree" },
+		task: { tone: "neutral", label: "Task" },
 	} satisfies Record<HandledAs, Look>,
 	role: {
 		monarch: { tone: "neutral", label: "Monarch", icon: Crown },

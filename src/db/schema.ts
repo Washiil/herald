@@ -138,6 +138,8 @@ export interface InboundInput {
   handledAs: HandledAs;
   /** The command row of the decree it gave. */
   commandId: number | null;
+  /** The task whose command (task.command) it was. */
+  taskId: string | null;
 }
 
 export interface InboundRow {
@@ -153,6 +155,8 @@ export interface InboundRow {
   text: string;
   handled_as: HandledAs;
   command_id: number | null;
+  /** The task whose command (task.command) it was (null in rows from before tasks had commands). */
+  task_id: string | null;
 }
 
 /** A DM Herald sent, as logged. */

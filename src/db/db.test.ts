@@ -33,6 +33,8 @@ const BEFORE_TASK_DECREES = 23;
 const BEFORE_NOTES = 24;
 /** The version just before Studio sessions and the panel's usage kept whose they are. */
 const BEFORE_OWNERS = 25;
+/** The version just before tasks had commands. */
+const BEFORE_TASK_COMMANDS = 26;
 
 test("a database from before orders went loses its orders and order sessions, and an order cast reads as a decree", () => {
   const latest = versionOf(openDb(":memory:"));
@@ -336,9 +338,38 @@ test("decrees and tasks are scoped to a server, and older rows can be given one"
   expect(store.unscopedCommandChannels()).toEqual([]);
 });
 
+test("a database from before tasks had commands keeps its inbox as it was, and new messages say which task's command they were", () => {
+  const latest = versionOf(openDb(":memory:"));
+  const db = new Database(":memory:");
+  migrate(db, NO_SEEDS, BEFORE_TASK_COMMANDS);
+  expect(columnsOf(db, "inbound_messages")).not.toContain("task_id");
+  db.run(`INSERT INTO inbound_messages (at, user_id, user_name, channel_id, is_dm, text, handled_as, command_id)
+    VALUES (1, 'm', 'queen', 'c1', 1, 'ring the bell', 'decree', 8)`);
+
+  migrate(db);
+  expect(versionOf(db)).toBe(latest);
+  const store = new Store(db);
+  const message = { at: 2, userId: "x", userName: "zed", guildId: "g1", channelId: "c1", isDm: false, text: "@herald roll" };
+  store.logInbound({ ...message, handledAs: "task", commandId: null, taskId: "t1ab" });
+  expect(store.inbound({ limit: 10 }).map((m) => [m.handled_as, m.command_id, m.task_id])).toEqual([
+    ["task", null, "t1ab"],
+    ["decree", 8, null],
+  ]);
+  expect(store.inbound({ handledAs: "task", limit: 10 }).map((m) => m.user_id)).toEqual(["x"]);
+});
+
 test("inbound messages are listed newest first by any mix of filters, and pruned by age", () => {
   const store = new Store(openDb(":memory:"));
-  const message = { userName: "n", guildId: null, channelId: "c", isDm: true, text: "hi", handledAs: "ignored" as const, commandId: null };
+  const message = {
+    userName: "n",
+    guildId: null,
+    channelId: "c",
+    isDm: true,
+    text: "hi",
+    handledAs: "ignored" as const,
+    commandId: null,
+    taskId: null,
+  };
   store.logInbound({ ...message, at: 100, userId: "x" });
   store.logInbound({ ...message, at: 200, userId: "x", isDm: false, guildId: "g1", handledAs: "decree", commandId: 7 });
   store.logInbound({ ...message, at: 300, userId: "y" });
@@ -372,6 +403,7 @@ test("Herald's DMs are listed per recipient, newest first, and pruned by age wit
     text: "yo",
     handledAs: "ignored",
     commandId: null,
+    taskId: null,
   });
 
   expect(dmsTo(store, "x", 10).map((m) => [m.at, m.files])).toEqual([
