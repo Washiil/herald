@@ -51,13 +51,40 @@ function captureConsole(logs: string[], onLog?: (level: ConsoleLevel, line: stri
   return { log: push("log"), info: push("info"), warn: push("warn"), error: push("error"), debug: push("debug") };
 }
 
+/** The name generated code is compiled under (a sourceURL after its last line), so its stack frames can be told from Herald's. */
+const GENERATED_SOURCE = "generated-code";
+/**
+ * The lines JavaScriptCore's Function constructor puts before the body's first line (its `async function anonymous(…`
+ * header and the line its parameters end on): a frame's line, less these, is the code's own. sandbox.test.ts pins it.
+ */
+const WRAPPER_LINES = 2;
+const GENERATED_FRAME = new RegExp(`${GENERATED_SOURCE}:(\\d+):(\\d+)`);
+/** How many frames a failed run's stack keeps. */
+const MAX_FRAMES = 5;
+
 /**
  * Compiles `code` as the body of an async function. Throws CodeBlockedError if it contains a
- * blocked pattern (see court/code-guard.ts) and SyntaxError if it doesn't parse.
+ * blocked pattern (see court/code-guard.ts) and SyntaxError if it doesn't parse. Its stack frames
+ * name GENERATED_SOURCE, so codeFrames keeps them and drops Herald's.
  */
 function compile(code: string) {
   checkCode(code);
-  return new AsyncFunction(...PARAMS, code);
+  return new AsyncFunction(...PARAMS, `${code}\n//# sourceURL=${GENERATED_SOURCE}`);
+}
+
+/**
+ * A stack's frames in generated code, its lines counted as that code's ("at f (line 2:31)"): what helps fix it, for
+ * Claude and the panel alike. Herald's own frames, and with them its install's absolute paths, are left out; undefined if
+ * none is left.
+ */
+function codeFrames(stack: string): string | undefined {
+  const frames = stack
+    .split("\n")
+    .slice(1)
+    .filter((f) => GENERATED_FRAME.test(f))
+    .slice(0, MAX_FRAMES)
+    .map((f) => f.replace(GENERATED_FRAME, (_, line: string, column: string) => `line ${Number(line) - WRAPPER_LINES}:${column}`));
+  return frames.length ? frames.join("\n") : undefined;
 }
 
 /** Where code doesn't parse: the engine's message, and the 1-based line and column within `code` when they can be found. */
@@ -143,7 +170,7 @@ export async function runCode(
     const value = await Promise.race([run, timeout]);
     return { ok: true, shown: show(value), logs, ms: elapsed() };
   } catch (err) {
-    return { ok: false, logs, error: describeError(err), ms: elapsed() };
+    return { ok: false, logs, error: describeError(err, codeFrames), ms: elapsed() };
   } finally {
     clearTimeout(timer);
   }

@@ -25,6 +25,24 @@ test("reports thrown errors and syntax errors", async () => {
   expect(syntax.error?.name).toBe("SyntaxError");
 });
 
+test("a failure's stack keeps only the frames in the code, at the code's own lines, and none of Herald's", async () => {
+  // Line 3 throws inside f, called from line 4: JavaScriptCore's wrapper adds two lines before the body (WRAPPER_LINES).
+  const nested = await runCode(`const a = 1;\nfunction f() {\n  throw new Error("deep");\n}\nf();`, { ctx: {} });
+  expect(nested.error?.stack).toBe("    at f (line 3:18)\n    at anonymous (line 5:2)");
+  const shown = formatResult(nested);
+  expect(shown).toContain("Error: deep\n    at f (line 3:18)");
+  for (const herald of [import.meta.dir, "sandbox.ts", "file://"]) expect(shown).not.toContain(herald);
+
+  // Herald's own frames go, even where the code called into it; a value that isn't an Error keeps what it says.
+  const inner = await runCode(`await ctx.boom();`, { ctx: { boom: async () => Promise.reject(new Error("inner")) } });
+  expect(inner.error?.stack).toBe("    at anonymous (line 1:15)");
+  const plain = await runCode(`throw "just words"`, { ctx: {} });
+  expect([plain.error, formatResult(plain)]).toEqual([
+    { name: "Thrown", message: "just words" },
+    expect.stringContaining("Thrown: just words"),
+  ]);
+});
+
 test("times out long-running code", async () => {
   const r = await runCode(`await new Promise(() => {});`, { ctx: {} }, { timeoutMs: 20 });
   expect(r.ok).toBe(false);

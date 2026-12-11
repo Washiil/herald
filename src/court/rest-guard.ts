@@ -1,3 +1,4 @@
+import { shownRoute } from "../util/errors.ts";
 import { patchOnce, wrapMethod } from "../util/patch.ts";
 import { blockedChannelIn, ChannelBlockedError, type GuardedRequest, type HeraldWebhooks, type IsBlocked } from "./channel-guard.ts";
 import { acting, CourtierForbiddenError, isCourtier } from "./requester.ts";
@@ -104,17 +105,6 @@ function webhookDenial(method: string, id: string, rest: string, { webhooks, app
   if (id === applicationId && allows(INTERACTION_REPLIES)) return null;
   if (method === "POST" && POST_THROUGH.test(rest)) return webhooks?.owns(id) ? null : "posting through a webhook that isn't Herald's";
   return method === "GET" ? "reading webhooks" : `${method} ${shownRoute(`/webhooks/${id}${rest}`)}`;
-}
-
-/** A webhook's or interaction's route, up to its id. */
-const TOKENED_ROUTE = new RegExp(`^/(webhooks|interactions)/${SNOWFLAKE}`);
-
-/**
- * `route` as a refusal names it: a webhook's or interaction's cut after its id, as what follows is its token, and
- * refusals reach Claude, the logs and failure DMs.
- */
-function shownRoute(route: string): string {
-  return route.match(TOKENED_ROUTE)?.[0] ?? route;
 }
 
 /**

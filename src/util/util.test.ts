@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import { DiscordAPIError } from "discord.js";
 import { describeError, errorMessage, formatError } from "./errors.ts";
 import { EventBus } from "./events.ts";
 import { RingBuffer } from "./ring-buffer.ts";
@@ -49,6 +50,13 @@ test("error helpers handle errors, error codes and non-errors", () => {
   expect(formatError("plain")).toBe("Thrown: plain");
   expect(errorMessage(new Error("boom"))).toBe("boom");
   expect(errorMessage(42)).toBe("42");
+  // A Discord API error names the call it came from, a webhook's cut before its token; no stack unless asked for.
+  const url = "https://discord.com/api/v10/webhooks/123/s3cret-token?wait=true";
+  const refused = new DiscordAPIError({ message: "Missing Permissions", code: 50013 }, 50013, 403, "POST", url, {});
+  expect(describeError(refused)).toEqual({
+    name: "DiscordAPIError[50013]",
+    message: "Missing Permissions (code 50013; POST /webhooks/123)",
+  });
 });
 
 test("ids come from mentions of the right kind or bare snowflakes", () => {
