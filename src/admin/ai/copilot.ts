@@ -2,7 +2,7 @@
 import { TASK_DOCS, withMonarchPrompt } from "../../agent/index.ts";
 import { textOf } from "../../ai/index.ts";
 import type { Herald } from "../../bot/herald.ts";
-import { isCourtier, type Requester } from "../../court/index.ts";
+import { grantedTo, isCourtier, type Requester } from "../../court/index.ts";
 import { fence } from "../../util/fence.ts";
 import type { CopilotChange, CopilotExplanation, CopilotRequest } from "../api.ts";
 import { codeDocs, courtierNote, readReply, TASK_SCOPE } from "./coding.ts";
@@ -21,7 +21,7 @@ function systemPrompt(herald: Herald, mode: CopilotRequest["mode"], asker: Reque
     mode === "change"
       ? `Change the code as ${courtier ? "they ask" : "the monarch asks"}. Reply with a short markdown summary of what you changed, then the complete new code in one \`\`\`js block, and nothing after it.`
       : "Explain what the code does, in markdown, briefly: what triggers it, what it does, what it keeps in state, and anything risky. Don't rewrite it.";
-  const limits = mode === "change" && courtier ? `\n\n${courtierNote(asker.name)}` : "";
+  const limits = mode === "change" && courtier ? `\n\n${courtierNote(asker.name, grantedTo(herald.store, asker.id))}` : "";
   const base = `You are the code copilot in the admin panel of Herald, a Discord bot. You work on the JavaScript of one task: ${TASK_SCOPE}. ${job}${limits}
 
 ${codeDocs(TASK_DOCS)}`;

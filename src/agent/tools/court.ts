@@ -13,7 +13,7 @@ export const manageCourtTool: ToolDef = {
     return betaZodTool({
       name: "manage_court",
       description:
-        "Monarch only: add a member to the court (they may then give limited, non-destructive decrees) or remove them. Look up the user id first. Removing a courtier also cancels their tasks.",
+        "Monarch only: add a member to the court (they may then give decrees held to a courtier's limits, beyond which only the powers the monarch grants them in the admin panel reach) or remove them. It grants no powers. Look up the user id first. Removing a courtier also cancels their tasks and takes their powers.",
       inputSchema: z.object({
         action: z.enum(["add", "remove"]),
         user_id: z.string(),

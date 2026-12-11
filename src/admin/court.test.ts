@@ -8,9 +8,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
-import { COURTIER_LIMITS } from "../agent/index.ts";
+import { COURTIER_LIMITS, powerLines } from "../agent/index.ts";
 import { Claude } from "../ai/index.ts";
-import { acting, dismissCourtier } from "../court/index.ts";
+import { acting, dismissCourtier, grantedPowers } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { escapeFenceTags, FENCED_CODE_ESCAPES } from "../util/fence.ts";
 import { refuseSql } from "./ai/sql.ts";
@@ -532,7 +532,13 @@ test("the Studio's Claude knows a courtier is building, by name, and the limits 
     expect(prompt).toContain("Each turn you get their request");
     expect(prompt).toContain('"Colden" is a courtier, not the monarch');
     expect(prompt).toContain(COURTIER_LIMITS);
+    expect(prompt).not.toContain("This courtier's extra powers");
     expect(prompt).not.toContain("the monarch builds");
+    // The powers granted them are read as each turn is asked, in the words a decree's context gives them.
+    store.setCourtierPowers(COURTIER, ["pins"]);
+    await turnAs("owner", colden.id);
+    expect(bodies.at(-1).system[0].text).toContain(`\n\n${powerLines(grantedPowers(["pins"])).join("\n")}\n\n`);
+    store.setCourtierPowers(COURTIER, []);
     expect(prompt).toEndWith("Speak like a town crier.");
     expect(courtiers.tools.map((t: { name: string }) => t.name)).toContain("list_channels"); // its lookups stay
 
@@ -763,6 +769,10 @@ test("the copilot explains anyone's task to the court, but proposes changes to a
   expect((await ask("owner", theirs, "change")).status).toBe(200);
   expect(bodies.at(-1).system).toContain('"Colden" is a courtier, not the monarch');
   expect(bodies.at(-1).system).toContain(COURTIER_LIMITS);
+  store.setCourtierPowers(COURTIER, ["kick"]);
+  expect((await ask("owner", theirs, "change")).status).toBe(200);
+  expect(bodies.at(-1).system).toContain(powerLines(grantedPowers(["kick"])).join("\n"));
+  store.setCourtierPowers(COURTIER, []);
   expect((await ask("monarch", theirs, "change")).status).toBe(200);
   expect(bodies.at(-1).system).not.toContain(COURTIER_LIMITS);
   expect((await ask("nobody", theirs, "explain")).status).toBe(401);

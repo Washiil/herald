@@ -6,6 +6,7 @@
  * told follow from this list; to add one, add an entry.
  */
 
+import type { Store } from "../db/index.ts";
 import { ID, MEMBER } from "./routes.ts";
 
 /** The member a call acts on, named for the guard (see Power.routes). */
@@ -35,7 +36,7 @@ export interface Power {
   key: string;
   /** Its checkbox in the panel. */
   label: string;
-  /** What Claude is told it lets the courtier do. */
+  /** What Claude is told it lets the courtier do, and what it doesn't, so Claude neither declines the one nor tries the other. */
   about: string;
   /** Shown beside its checkbox: what granting it risks beyond what it says. */
   warning?: string;
@@ -56,7 +57,7 @@ export const POWERS: readonly Power[] = [
     key: "delete-messages",
     label: "Delete messages",
     about:
-      "Delete anyone's messages, the monarch's included, one at a time or in bulk (message.delete(), channel.bulkDelete()), in the server's channels and threads, never in a DM.",
+      "Delete anyone's messages, the monarch's included, one at a time or in bulk (message.delete(), channel.bulkDelete()), in the server's channels and threads, never in a DM; an interaction's reply too, unless it's ephemeral, through (await interaction.fetchReply()).delete(), never interaction.deleteReply().",
     routes: [
       ["DELETE", MESSAGE],
       ["POST", BULK_DELETE],
@@ -74,7 +75,7 @@ export const POWERS: readonly Power[] = [
   {
     key: "kick",
     label: "Kick members",
-    about: "Kick members (member.kick()), but never the monarch, nor Herald.",
+    about: "Kick members, one at a time (member.kick(); not guild.members.prune()), but never the monarch, nor Herald.",
     routes: [["DELETE", anchored(`/guilds/${ID}/members/${ACTED_ON}`)]],
     sparesMonarch: true,
   },
@@ -126,7 +127,7 @@ export const POWERS: readonly Power[] = [
     key: "server",
     label: "Edit the server",
     about:
-      "Edit the server's name, icon, banner, description and other settings (guild.edit(), guild.setIcon(), …), and create, edit and delete its emoji, stickers and soundboard sounds.",
+      "Change every setting guild.edit() changes (the server's name, icon, banner, splash, description, verification level, explicit content filter, default notifications, locale, its system, rules, public updates, safety alerts and AFK channels and AFK timeout, and its features, pausing invites among them), and create, edit and delete its emoji, stickers and soundboard sounds; nothing else about the server: not its welcome screen, onboarding, widget, MFA level, incident actions (guild.setIncidentActions()), scheduled events, invites, templates, vanity URL, auto-moderation rules or integrations, nor deleting it.",
     routes: [
       ["PATCH", anchored(`/guilds/${ID}`)],
       ["POST", EXPRESSIONS],
@@ -139,6 +140,11 @@ export const POWERS: readonly Power[] = [
 /** The registry's powers among `keys` (as stored for a courtier), in its order: a key it no longer knows is ignored. */
 export function grantedPowers(keys: readonly string[]): Power[] {
   return POWERS.filter((power) => keys.includes(power.key));
+}
+
+/** The powers the monarch has granted courtier `userId`, as they are now: none for anyone outside the court. */
+export function grantedTo(store: Pick<Store, "courtierPowers">, userId: string): Power[] {
+  return grantedPowers(store.courtierPowers(userId));
 }
 
 /** The first of `powers` that opens this call (method in capitals), and what its route names; null if none does. */

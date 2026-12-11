@@ -5,7 +5,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describeApiError, TASK_DOCS, withMonarchPrompt } from "../../agent/index.ts";
 import type { Herald } from "../../bot/herald.ts";
-import { isCourtier, type Requester } from "../../court/index.ts";
+import { grantedTo, isCourtier, type Requester } from "../../court/index.ts";
 import type { StudioKind, StudioMessageInput, StudioMessageRow, StudioSessionRow } from "../../db/index.ts";
 import { fence } from "../../util/fence.ts";
 import { truncate } from "../../util/text.ts";
@@ -83,12 +83,13 @@ function builder(owner: Requester): { who: string; whose: string; stopped: strin
 /**
  * The Studio's instructions for building a `kind` for its owner (see sessionOwner): how its code works, in the decree prompt's
  * own words (as the copilot has them), then the monarch's standing instructions (prompt.md). A courtier is named, and given
- * the limits their task runs under. The same for every turn of a session, so the conversation before each new turn can be cached.
+ * the limits their task runs under with the powers granted them now. The same for every turn of a session, so the
+ * conversation before each new turn can be cached (but for the turn after a grant or revoke, read afresh).
  */
 function studioSystemPrompt(herald: Herald, kind: StudioKind, owner: Requester): string {
   const build = BUILDS[kind];
   const { who, whose } = builder(owner);
-  const limits = isCourtier(owner) ? `\n\n${courtierNote(owner.name)}` : "";
+  const limits = isCourtier(owner) ? `\n\n${courtierNote(owner.name, grantedTo(herald.store, owner.id))}` : "";
   const base = `You are the Studio in the admin panel of Herald, a Discord bot: ${who} builds one ${kind} with you, turn by turn. ${build.what}
 
 Each turn you get ${whose} request and the ${kind}'s code as it is now (they may have changed it by hand since your last reply). ${build.statusNote} When the code should change, reply with a short markdown summary of what you changed, then the complete new code in one \`\`\`js block, and nothing after it. When they only ask a question, answer it in markdown without a code block.

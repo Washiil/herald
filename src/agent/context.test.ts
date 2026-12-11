@@ -1,6 +1,6 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { Collection } from "discord.js";
-import type { Requester } from "../court/index.ts";
+import { grantedPowers, type Power, type Requester } from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { inert } from "../util/fence.ts";
 import { declinedText, type EndStatus } from "../util/outcome.ts";
@@ -50,6 +50,45 @@ test("a courtier's context names the monarch; the monarch's doesn't repeat itsel
   expect(courtier).toContain("Requested by: Colden (id c1), a COURTIER");
   expect(courtier).toContain("The monarch is Queen (@queen) (id m).");
   expect(requesterLines(MONARCH, monarch)).toEqual(["Requested by: the monarch, Queen (id m)"]);
+});
+
+test("a courtier's context lists the powers the monarch granted them, in the registry's words, as the decree starts; nothing for none", () => {
+  const monarch = { id: "m", name: "Queen (@queen)" };
+  const [kick, roles] = grantedPowers(["kick", "roles"]) as [Power, Power];
+  const listed = [
+    "This courtier's extra powers (the monarch granted them, and Herald lets through what each covers, as written):",
+    `- kick: ${kick.about}`,
+    `- roles: ${roles.about}`,
+  ];
+  expect(requesterLines(COLDEN, monarch, [kick, roles])).toEqual([...requesterLines(COLDEN, monarch), ...listed]);
+  expect(requesterLines(MONARCH, monarch, [kick])).toEqual(["Requested by: the monarch, Queen (id m)"]);
+
+  // Read from the store as each decree starts, typed or a task's alike, a key the registry doesn't know left out.
+  const store = new Store(openDb(":memory:"));
+  store.addCourtier("c1", "Colden");
+  const context = (issuer: object | null) =>
+    describeContext({
+      channel: null,
+      message: null,
+      issuer,
+      guild: null,
+      store,
+      isBlocked: () => false,
+      activeTasks: [],
+      statusesInUse: [],
+      requester: COLDEN,
+      monarch,
+      repliedTo: null,
+    } as unknown as Parameters<typeof describeContext>[0]);
+  expect(context(null)).not.toContain("extra powers");
+  store.setCourtierPowers("c1", ["roles", "summon-dragons", "kick"]);
+  for (const issuer of [null, { id: "tq3x9", description: "asks Herald", ownerId: "c1" }]) {
+    const lines = context(issuer).split("\n");
+    const after = lines.indexOf(
+      "The monarch is Queen (@queen) (id m). Courtiers can't act on the monarch's behalf, and nothing posted may claim otherwise.",
+    );
+    expect(lines.slice(after + 1, after + 4)).toEqual(listed);
+  }
 });
 
 test("an active task's line says whose it is, the task events it hears and sends and the state it exposes, so new tasks can build on them", () => {
