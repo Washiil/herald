@@ -9,6 +9,7 @@ export const manageCourtTool: ToolDef = {
   monarchOnly: true,
   create: ({ store, tasks, monarchId, ctx }) => {
     // Taken now, before any of the decree's code has run and could swap ctx.client: only to tell a bot from a person.
+    const guild = ctx.guild;
     const users = ctx.client?.users;
     return betaZodTool({
       name: "manage_court",
@@ -22,6 +23,8 @@ export const manageCourtTool: ToolDef = {
       run: async ({ action, user_id, name }) => {
         const person = { id: userIdFrom(user_id.trim()) ?? user_id, name };
         if (action === "add") {
+          if (guild?.members?.fetch && !(await guild.members.fetch({ user: person.id, force: true }).catch(() => null)))
+            return "Membership could not be verified.";
           const appointed = appointCourtier(store, monarchId, { ...person, bot: users?.cache.get(person.id)?.bot ?? false });
           if (typeof appointed === "string") return `Not added: ${appointed}`;
           return appointed.changed ? courtNews.appointed(person) : courtNews.already(person, appointed.renamedFrom);

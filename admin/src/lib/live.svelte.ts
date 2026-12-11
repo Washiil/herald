@@ -1,3 +1,4 @@
+import { guildApi } from "#lib/guild.ts";
 /**
  * The panel's one connection to Herald's event stream: whether it's connected, the recent events and
  * log lines, and which cached queries each kind of event makes stale.
@@ -67,7 +68,7 @@ class Live {
 	connect(client: QueryClient): void {
 		if (this.source) return;
 		this.client = client;
-		const source = new EventSource("/api/events");
+		const source = new EventSource(guildApi("/api/events"));
 		source.onopen = () => (this.connected = true);
 		source.onerror = () => {
 			this.connected = false;

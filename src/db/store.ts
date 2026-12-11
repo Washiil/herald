@@ -444,8 +444,17 @@ export class Store {
     return result.changes > 0;
   }
   /** Takes someone out of the court, and the powers granted them with them. False if they weren't in it. */
+  private readonly appointments = new Map<string, AbortController>();
+  appointmentSignal(id: string): AbortSignal {
+    if (!this.isCourtier(id)) return AbortSignal.abort();
+    if (!this.appointments.has(id)) this.appointments.set(id, new AbortController());
+    return this.appointments.get(id)!.signal;
+  }
   removeCourtier(userId: string): boolean {
-    return this.run("DELETE FROM courtiers WHERE user_id = ?", userId).changes > 0;
+    const changed = this.run("DELETE FROM courtiers WHERE user_id = ?", userId).changes > 0;
+    this.appointments.get(userId)?.abort();
+    this.appointments.delete(userId);
+    return changed;
   }
   isCourtier(userId: string): boolean {
     return !!this.one("SELECT 1 FROM courtiers WHERE user_id = ?", userId);

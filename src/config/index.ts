@@ -17,8 +17,7 @@ export interface Config {
   monarchId: string;
   model: string;
   effort: Effort;
-  /** The server that DM decrees act on. Optional when Herald is in a single server. */
-  guildId: string | undefined;
+  dataRoot: string;
   dbPath: string;
   /** The monarch's own system prompt, read once at startup. */
   promptPath: string;
@@ -174,7 +173,7 @@ export function parseConfig(toml: string, env: Env, root = ROOT): Config {
     monarchId: s.monarch_id,
     model: s.model,
     effort: s.effort,
-    guildId: s.guild_id || undefined,
+    dataRoot: resolve(root, s.data_root),
     dbPath: resolve(root, s.db),
     promptPath: resolve(root, s.prompt),
     safeMode: s.safe_mode || env.HERALD_SAFE_MODE === "1", // the env override is for recovering from a task that hangs boot

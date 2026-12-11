@@ -350,6 +350,8 @@ test("the court can be changed, but not to include or exclude the monarch; dismi
   expect((await call(`/api/users/${MONARCH}/court`, { method: "DELETE" })).status).toBe(400);
   expect((await call("/api/users/zed/court", { method: "POST", body: { name: "Zed" } })).status).toBe(400);
 
+  expect((await call(`/api/users/${STRANGER}/court`, { method: "POST", body: { name: "Zed" } })).status).toBe(400);
+  client.guilds.cache.get("g1").members.fetch = async () => ({ id: STRANGER });
   expect(await call<CourtChange>(`/api/users/${STRANGER}/court`, { method: "POST", body: { name: "Zed" } })).toEqual({
     status: 200,
     data: { inCourt: true, changed: true },
@@ -647,6 +649,7 @@ test("the monarch grants a courtier powers whole, from the registry's list, whic
     f.store.setCourtierPowers(COURTIER, ["ban"]);
     expect((await f.call(`/api/users/${COURTIER}/court`, { method: "DELETE" })).status).toBe(200);
     expect((await set(["kick"], ["ban"])).status).toBe(404);
+    f.client.guilds.cache.get("g1").members.fetch = async () => ({ id: COURTIER });
     expect((await f.call(`/api/users/${COURTIER}/court`, { method: "POST", body: { name: "Colden" } })).status).toBe(200);
     expect((await f.get<UserDetail>(`/api/users/${COURTIER}`)).powers).toEqual([]);
   } finally {

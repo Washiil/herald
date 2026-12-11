@@ -103,6 +103,10 @@ export async function runAgent(
   attachments: Anthropic.Beta.BetaContentBlockParam[] = [],
 ): Promise<Outcome> {
   const messages: Message[] = [];
+  const signal =
+    deps.requester.role === "courtier" && deps.store.isCourtier(deps.requester.id)
+      ? deps.store.appointmentSignal(deps.requester.id)
+      : undefined;
   try {
     await claude.runTools(
       {
@@ -113,7 +117,7 @@ export async function runAgent(
         tools: buildTools(deps),
         messages: [{ role: "user", content: userContent(command, context, deps, attachments) }],
       },
-      { onUsage: usageRecorder(deps.store, "decree", { commandId: deps.commandId }), after: watchReports(messages) },
+      { signal, onUsage: usageRecorder(deps.store, "decree", { commandId: deps.commandId }), after: watchReports(messages) },
     );
     return outcomeOf(messages, ranOutText(deps));
   } catch (err) {

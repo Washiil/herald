@@ -1,3 +1,4 @@
+import { guildId, type Guild } from "#lib/guild.ts";
 import { redirect } from "@sveltejs/kit";
 import type { SessionResponse } from "$api";
 import { loginPath } from "#lib/api.ts";
@@ -11,5 +12,9 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }) => {
 	const res = await fetch("/api/session", { credentials: "same-origin" });
 	if (res.status === 401) redirect(307, loginPath(untrack(() => url.pathname + url.search)));
 	const body = res.ok ? ((await res.json().catch(() => null)) as SessionResponse | null) : null;
-	return { user: body?.user ?? null };
+	if (!guildId) redirect(307, "/guilds");
+	const guilds: Guild[] = await (await fetch("/api/guilds")).json();
+	const guild = guilds.find((g) => g.id === guildId && g.online);
+	if (!guild) redirect(307, "/guilds?choose");
+	return { user: body?.user ?? null, guild };
 };

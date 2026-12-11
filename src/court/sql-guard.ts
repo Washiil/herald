@@ -40,10 +40,12 @@ function statementFor(st: Statement): object {
  * facade. query prepares a fresh statement rather than taking query's cached one, which Herald's own identical SQL
  * would share. A courtier may read sqlite_master and the pragma_* table functions, deliberately: schema, no data.
  */
-export function courtierDb(db: Database): Database {
+export function courtierDb(db: Database, monarch = false): Database {
   const checked = (sql: unknown) => {
     const text = String(sql); // once: what's checked is what runs, whatever the code's sql turns into a second time
-    checkCourtierSql(text);
+    if (!monarch) checkCourtierSql(text);
+    if (/\b(attach|detach|vacuum|pragma|load_extension|readfile|writefile)\b/i.test(text))
+      throw Error("SQL outside guild database refused");
     return text;
   };
   const prepared = (sql: unknown, ...p: Bindings) => statementFor(db.prepare(checked(sql), ...(p as [])));

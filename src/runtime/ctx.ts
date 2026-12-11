@@ -158,7 +158,7 @@ export async function buildCtx(input: CtxInput): Promise<HeraldCtx> {
     }),
     requester,
   };
-  return isCourtier(requester) ? restrictForCourtier(ctx) : ctx;
+  return isCourtier(requester) ? restrictForCourtier(ctx) : { ...ctx, db: courtierDb(ctx.db, true) };
 }
 
 /**

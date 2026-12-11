@@ -1,3 +1,4 @@
+import {localPath} from "./guild.ts";
 /** Every page of the panel, for the sidebar, the page headers and the ⌘K palette. */
 import type { Component } from "svelte";
 import type { OverviewResponse } from "$api";
@@ -93,5 +94,6 @@ export const PAGE_GROUPS: { group: Group; pages: Page[] }[] = GROUPS.map((group)
 
 /** The page `pathname` is on (its own or a parent's, like /tasks for /tasks/t1abc). */
 export function pageOf(pathname: string): Page | undefined {
-	return PAGES.find((p) => (p.href === "/" ? pathname === "/" : pathname === p.href || pathname.startsWith(`${p.href}/`)));
+	pathname=localPath(pathname);
+ return PAGES.find((p) => (p.href === "/" ? pathname === "/" : pathname === p.href || pathname.startsWith(`${p.href}/`)));
 }

@@ -42,6 +42,7 @@ export interface Refusal {
 export type Checked = { ok: true; user: SessionUser | null } | ({ ok: false } & Refusal);
 
 export interface AuthOptions {
+  forwarded?: (req: Request) => SessionUser | null;
   /** HERALD_ADMIN_TOKEN, the token login's password. It lives in createAuth's closure and nowhere else. */
   token: string;
   /** A second token that signs in as one courtier (admin.courtier_login), if set up. Kept in the closure as the first is. */
@@ -86,7 +87,7 @@ const lockout = (count: number) => (count < FREE_FAILURES ? 0 : Math.min(MAX_LOC
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
 
-export function createAuth({ token, courtier, roleOf }: AuthOptions): Auth {
+export function createAuth({ token, courtier, roleOf, forwarded }: AuthOptions): Auth {
   // Comparing digests keeps timingSafeEqual's lengths equal.
   const expected = digest(token);
   const courtierExpected = courtier && digest(courtier.token);
@@ -108,6 +109,7 @@ export function createAuth({ token, courtier, roleOf }: AuthOptions): Auth {
   const sessionOf = (req: Request) => cookieOf(req, COOKIE);
 
   function sessionUser(req: Request): SessionUser | null {
+    if (forwarded) return forwarded(req);
     const id = sessionOf(req);
     const session = id ? sessions.get(id) : undefined;
     if (!id || !session) return null;

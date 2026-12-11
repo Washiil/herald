@@ -38,9 +38,10 @@ export const settingsSchema = z
     monarch_id: snowflake,
     model: z.string().min(1).default("claude-opus-5-5"),
     effort: z.enum(EFFORTS).default("medium"),
-    /** The server DM decrees act on; only needed when Herald is in more than one. */
+    /** Accepted only to let legacy configurations migrate. Never used for routing. */
     guild_id: z.union([snowflake, z.literal("")]).default(""),
     /** SQLite file; relative paths resolve from the project root. */
+    data_root: z.string().min(1).default("data"),
     db: z.string().min(1).default("herald.db"),
     /** The monarch's own system prompt; relative paths resolve from the project root. */
     prompt: z.string().min(1).default("prompt.md"),

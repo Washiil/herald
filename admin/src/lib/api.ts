@@ -1,3 +1,4 @@
+import { guildApi } from "#lib/guild.ts";
 /** A typed fetch for Herald's admin API. A 401 sends the browser to the login page. */
 import { goto } from "$app/navigation";
 import type { ApiError as ApiErrorBody, LoginRequest } from "$api";
@@ -44,7 +45,7 @@ interface RequestOptions {
 function call(method: Method, path: string, body: unknown, opts: RequestOptions): Promise<Response> {
 	const payload = method === "GET" ? undefined : JSON.stringify(body ?? {});
 	const keepalive = !!opts.keepalive && new TextEncoder().encode(payload).length <= KEEPALIVE_MAX_BYTES;
-	return fetch(path, {
+	return fetch(guildApi(path), {
 		method,
 		signal: opts.signal,
 		keepalive,

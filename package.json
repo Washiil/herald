@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "migrate:guild": "bun src/fleet/migrate.ts",
     "start": "bun run admin:ensure && bun src/index.ts",
     "admin:build": "bun admin/scripts/build-if-stale.ts --force",
     "admin:ensure": "bun admin/scripts/build-if-stale.ts",
@@ -15,7 +16,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
-    "discord.js": "^14.28.1",
+    "discord.js": "14.28.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

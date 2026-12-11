@@ -183,7 +183,10 @@ export const userRoutes = [
     path: "/api/users/:id/court",
     params,
     body: takes<AppointRequest>()(z.object({ name: z.string().trim().min(1).max(100) })),
-    run: ({ herald, params: { id }, body }): CourtChange | Response => {
+    run: async ({ herald, params: { id }, body }): Promise<CourtChange | Response> => {
+      const guild = herald.homeGuild();
+      if (guild?.members?.fetch && !(await guild.members.fetch({ user: id, force: true }).catch(() => null)))
+        return apiError("Membership could not be verified.", 400);
       const bot = herald.client.users.cache.get(id)?.bot ?? false;
       const appointed = appointCourtier(herald.store, herald.monarchId, { id, name: body.name, bot });
       if (typeof appointed === "string") return apiError(appointed, 400);

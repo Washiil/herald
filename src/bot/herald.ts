@@ -17,7 +17,7 @@ export interface HeraldOptions {
   client: Client;
   store: Store;
   monarchId: string;
-  /** The server DM decrees act on, if configured (see homeGuild). */
+  /** The guild assigned by the host. */
   guildId?: string;
   /** How decrees are sent to Claude. */
   agent: AgentSetup;
@@ -99,16 +99,11 @@ export class Herald {
   }
 
   // --- where to act ---
-  /**
-   * The server a DM decree acts on: guild_id from herald.toml if set, else the only server Herald
-   * is in, else the server of the most recent decree.
-   */
+  /** The worker owns exactly one guild. Never infer it from recent activity. */
   homeGuild(): Guild | null {
     const guilds = this.client.guilds.cache;
     if (this.guildId) return guilds.get(this.guildId) ?? null;
-    if (guilds.size <= 1) return guilds.first() ?? null;
-    const latest = this.store.latestCommandGuildId();
-    return (latest ? guilds.get(latest) : undefined) ?? guilds.first() ?? null;
+    return guilds.size === 1 ? (guilds.first() ?? null) : null;
   }
 
   /**
@@ -152,6 +147,8 @@ export class Herald {
 
   /** Rebuilds a task's ctx at boot, pointing at the channel where it was created (and its own server, if it had none). */
   private async restoreCtx(row: TaskRow): Promise<HeraldCtx> {
+    if (this.guildId && (row.guild_id !== this.guildId || !this.homeGuild())) throw Error("Invalid task guild");
+    if (this.guildId && row.owner_id && !this.store.isCourtier(row.owner_id)) throw Error("Owner no longer appointed");
     const channelId = this.taskChannelId(row);
     const fetched = channelId ? await this.client.channels.fetch(channelId).catch(() => null) : null;
     const channel = fetched?.isTextBased() ? fetched : null;

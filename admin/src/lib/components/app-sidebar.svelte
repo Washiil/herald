@@ -24,6 +24,10 @@
 
 <Sidebar.Root collapsible="icon">
 	<Sidebar.Header class="gap-2 pb-1">
+		<a href="/guilds?choose" data-sveltekit-reload class="mx-1 flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent group-data-[collapsible=icon]:hidden" title="Switch server">
+			<span class="truncate">{page.data.guild?.name}</span>
+			<span aria-hidden="true">⇅</span>
+		</a>
 		<Sidebar.Menu>
 			<Sidebar.MenuItem>
 				<Sidebar.MenuButton tooltipContent={bot.data?.name ?? "Herald"} class="pr-24 group-data-[collapsible=icon]:pr-2">

@@ -1,3 +1,4 @@
+import { guildApi } from "#lib/guild.ts";
 /**
  * Monaco, set up for Herald's code. Only ever imported dynamically (see load.ts), so the editor (a few MB)
  * stays out of the pages that don't need it.
@@ -84,7 +85,7 @@ addEventListener("unhandledrejection", (event) => {
 
 /** Declares `ctx`, `task` and `discord` (Herald's /api/editor/types) for completion and checking. */
 export async function addHeraldTypes(): Promise<void> {
-	const res = await fetch("/api/editor/types", { credentials: "same-origin" });
+	const res = await fetch(guildApi("/api/editor/types"), { credentials: "same-origin" });
 	if (res.ok) js.addExtraLib(await res.text(), "file:///herald-env.d.ts");
 }
 

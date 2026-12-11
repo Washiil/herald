@@ -16,7 +16,7 @@ const signedIn = (user: SessionUser): SessionResponse => ({ authenticated: true,
 /** Someone as a token login shows them: a token comes with no Discord profile, so there's no avatar. */
 const tokenIdentity = (herald: Herald, id: string, fallback: string): Identity => ({
   id,
-  name: nameOf(herald, id) ?? fallback,
+  name: herald.store ? (nameOf(herald, id) ?? fallback) : fallback,
   avatar: null,
 });
 
@@ -95,7 +95,7 @@ export const sessionRoutes = [
   route({
     method: "GET",
     path: "/api/session",
-    run: ({ herald, user }) => signedIn({ ...user, name: nameOf(herald, user.id, undefined, user.name) }),
+    run: ({ herald, user }) => signedIn({ ...user, name: herald.store ? nameOf(herald, user.id, undefined, user.name) : user.name }),
   }),
   /** Which other ways to sign in there are, so the login page knows what to offer. */
   route({

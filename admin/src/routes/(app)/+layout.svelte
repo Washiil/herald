@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { afterNavigate, replaceState } from "$app/navigation";
+	import { guildId, localPath } from "#lib/guild.ts";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
 	import Search from "@lucide/svelte/icons/search";
 	import { useQueryClient } from "@tanstack/svelte-query";
@@ -17,11 +19,20 @@
 	import { session } from "#lib/session.ts";
 	import type { LayoutProps } from "./$types";
 
+	// Keep existing page links and programmatic navigation inside this document's guild.
+	afterNavigate(({ to }) => {
+		if (!to || !guildId) return;
+		const { pathname, search, hash } = to.url;
+		if (pathname.startsWith("/guilds") || pathname === "/login") return;
+		const path = pathname === "/" ? "/overview" : pathname;
+		replaceState(`/guilds/${guildId}${path}${search}${hash}`, page.state);
+	});
+
 	let { children }: LayoutProps = $props();
 	const client = useQueryClient();
 	const current = $derived(pageOf(page.url.pathname));
 	/** On a page under a section (/decrees/197), the section links back and the page's own name follows. */
-	const detail = $derived(current && page.url.pathname !== current.href ? (crumb.label ?? decodeURIComponent(page.url.pathname.split("/").at(-1)!)) : null);
+	const detail = $derived(current && localPath(page.url.pathname) !== current.href ? (crumb.label ?? decodeURIComponent(page.url.pathname.split("/").at(-1)!)) : null);
 	const frame = $derived(LAYOUTS[current?.layout ?? "page"]);
 	let searching = $state(false);
 

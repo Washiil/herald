@@ -10,7 +10,7 @@ test("a minimal herald.toml gets the defaults, with paths resolved from the root
     monarchId: "123456789012345678",
     model: "claude-opus-5-5",
     effort: "medium",
-    guildId: undefined,
+    dataRoot: "/srv/herald/data",
     dbPath: "/srv/herald/herald.db",
     promptPath: "/srv/herald/prompt.md",
     safeMode: false,
@@ -35,7 +35,6 @@ blocked_by_default = ["323456789012345678"]
   expect(config).toMatchObject({
     model: "claude-sonnet-5-5",
     effort: "high",
-    guildId: "223456789012345678",
     dbPath: "/data/herald.db",
     safeMode: true,
     logLevel: "debug",

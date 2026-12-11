@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
-	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import BrandMark from "#lib/components/brand-mark.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
@@ -33,7 +32,7 @@
 		error = "";
 		try {
 			await api.login(token);
-			await goto(next);
+			location.assign(next);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : "Herald didn't answer. Is it running?";
 		} finally {
