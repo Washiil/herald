@@ -282,6 +282,12 @@ const MIGRATIONS: Migration[] = [
   `
   ALTER TABLE inbound_messages ADD COLUMN task_id TEXT;
   `,
+  // The powers the monarch grants each courtier beyond every courtier's limits (court/powers.ts), as a JSON list of their
+  // keys: none, for every courtier, until granted. They're kept on the courtier's row, so dismissing them takes their powers
+  // too, and appointing them again starts with none.
+  `
+  ALTER TABLE courtiers ADD COLUMN powers TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */

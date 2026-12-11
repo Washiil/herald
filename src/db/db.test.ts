@@ -35,6 +35,8 @@ const BEFORE_NOTES = 24;
 const BEFORE_OWNERS = 25;
 /** The version just before tasks had commands. */
 const BEFORE_TASK_COMMANDS = 26;
+/** The version just before courtiers had powers. */
+const BEFORE_POWERS = 27;
 
 test("a database from before orders went loses its orders and order sessions, and an order cast reads as a decree", () => {
   const latest = versionOf(openDb(":memory:"));
@@ -356,6 +358,54 @@ test("a database from before tasks had commands keeps its inbox as it was, and n
     ["decree", 8, null],
   ]);
   expect(store.inbound({ handledAs: "task", limit: 10 }).map((m) => m.user_id)).toEqual(["x"]);
+});
+
+test("a database from before powers keeps its courtiers, granted none; a fresh one has them too", () => {
+  const latest = versionOf(openDb(":memory:"));
+  const db = new Database(":memory:");
+  migrate(db, NO_SEEDS, BEFORE_POWERS);
+  expect(columnsOf(db, "courtiers")).not.toContain("powers");
+  db.run("INSERT INTO courtiers (user_id, name, added_at) VALUES ('c1', 'Colden', 1)");
+
+  migrate(db);
+  expect(versionOf(db)).toBe(latest);
+  expect(columnsOf(db, "courtiers")).toEqual(["user_id", "name", "added_at", "powers"]);
+  const store = new Store(db);
+  expect([store.getCourtier("c1")?.name, store.courtierPowers("c1")]).toEqual(["Colden", []]);
+  expect(store.setCourtierPowers("c1", ["kick", "ban", "kick"])).toBe(true);
+  expect(store.courtierPowers("c1")).toEqual(["kick", "ban"]);
+  expect(columnsOf(openDb(":memory:"), "courtiers")).toEqual(["user_id", "name", "added_at", "powers"]);
+});
+
+test("a courtier's powers: set whole, kept through a rename, gone with them when dismissed, none when appointed again", () => {
+  const store = new Store(openDb(":memory:"));
+  store.addCourtier("c1", "Colden");
+  store.addCourtier("c2", "Viv");
+  expect(store.courtierPowers("c1")).toEqual([]);
+  store.setCourtierPowers("c1", ["kick", "pins"]);
+  store.setCourtierPowers("c2", ["roles"]);
+  expect(store.setCourtierPowers("c1", ["pins", "delete-messages"])).toBe(true); // the whole list, in place of the last
+  store.addCourtier("c1", "Colden the Bold"); // appointing them again only renames them
+  expect([store.courtierPowers("c1"), store.courtierPowers("c2")]).toEqual([["pins", "delete-messages"], ["roles"]]);
+  expect(store.setCourtierPowers("c1", [])).toBe(true);
+  expect(store.courtierPowers("c1")).toEqual([]);
+
+  store.setCourtierPowers("c1", ["kick"]);
+  expect(store.removeCourtier("c1")).toBe(true);
+  expect(store.courtierPowers("c1")).toEqual([]);
+  expect(store.setCourtierPowers("c1", ["kick"])).toBe(false); // nobody outside the court holds a power
+  store.addCourtier("c1", "Colden");
+  expect([store.courtierPowers("c1"), store.courtierPowers("c2")]).toEqual([[], ["roles"]]);
+
+  // Keys are kept as given (the registry decides which mean anything); a damaged list reads as none.
+  store.setCourtierPowers("c2", ["roles", "summon-dragons"]);
+  expect(store.courtierPowers("c2")).toEqual(["roles", "summon-dragons"]);
+  for (const damaged of ["{not json", '"kick"', '{"kick":true}', "null"]) {
+    store.db.run("UPDATE courtiers SET powers = ? WHERE user_id = 'c2'", [damaged]);
+    expect([damaged, store.courtierPowers("c2")]).toEqual([damaged, []]);
+  }
+  store.db.run(`UPDATE courtiers SET powers = '["kick", 7, null]' WHERE user_id = 'c2'`);
+  expect(store.courtierPowers("c2")).toEqual(["kick"]);
 });
 
 test("inbound messages are listed newest first by any mix of filters, and pruned by age", () => {

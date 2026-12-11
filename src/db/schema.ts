@@ -117,6 +117,8 @@ export interface CourtierRow {
   user_id: string;
   name: string;
   added_at: number;
+  /** The powers the monarch has granted them (court/powers.ts), as a JSON list of their keys: read it with Store.courtierPowers. */
+  powers: string;
 }
 
 export interface BlockedChannelRow {

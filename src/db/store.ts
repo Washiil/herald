@@ -443,6 +443,7 @@ export class Store {
     );
     return result.changes > 0;
   }
+  /** Takes someone out of the court, and the powers granted them with them. False if they weren't in it. */
   removeCourtier(userId: string): boolean {
     return this.run("DELETE FROM courtiers WHERE user_id = ?", userId).changes > 0;
   }
@@ -454,6 +455,25 @@ export class Store {
   }
   courtiers(): CourtierRow[] {
     return this.all<CourtierRow>("SELECT * FROM courtiers ORDER BY added_at");
+  }
+  /**
+   * The keys of the powers granted courtier `userId`, as stored (court/powers.ts says which mean anything): none if they
+   * have none, aren't in the court, or their list is damaged.
+   */
+  courtierPowers(userId: string): string[] {
+    const stored = this.one<{ powers: string }>("SELECT powers FROM courtiers WHERE user_id = ?", userId)?.powers;
+    if (!stored) return [];
+    let keys: unknown;
+    try {
+      keys = JSON.parse(stored);
+    } catch {
+      return [];
+    }
+    return Array.isArray(keys) ? keys.filter((key): key is string => typeof key === "string") : [];
+  }
+  /** Grants courtier `userId` exactly the powers `keys` (none, for []). False if they aren't in the court. */
+  setCourtierPowers(userId: string, keys: readonly string[]): boolean {
+    return this.run("UPDATE courtiers SET powers = ? WHERE user_id = ?", JSON.stringify([...new Set(keys)]), userId).changes > 0;
   }
 
   // --- blocked channels ---
