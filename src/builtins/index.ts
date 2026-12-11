@@ -49,14 +49,31 @@ export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<B
   return usageHint(c, env);
 }
 
+/** The built-ins whose usage `command` is the first word of, alone ("stop": `stop <task id>` and `stop all`). */
+function formsOf(command: string): Builtin[] {
+  const word = command.toLowerCase();
+  return BUILTINS.filter((b) => b.usage.split(" ")[0] === word && b.usage.includes(" "));
+}
+
+/**
+ * The built-in that takes `command` as typed (on one line, as handleBuiltin reads it), whoever sends it: one whose pattern
+ * matches it, or whose usage's first word it is, alone (usageHint), whether or not it then answers it (a word that only
+ * looks like a task id goes on to Claude). Undefined for anything else. Such a command is never a task's (task.command),
+ * from anyone, and no task may claim a phrase that is one (the TaskManager asks this): a task can't stand in for a
+ * built-in, not even for people outside the court, who get none.
+ */
+export function builtinTaking(command: string): Builtin | undefined {
+  const c = oneLine(command);
+  return BUILTINS.find((b) => b.pattern.test(c)) ?? formsOf(c)[0];
+}
+
 /**
  * A built-in's first word alone ("stop", "forget"), which none of them matched: what follows it, from the usage of each
  * built-in it starts, rather than a paid decree that has nothing to act on. Those the requester can't use are left out,
  * and the monarch's refusal stands if that leaves none. Null for anything else, so it goes to Claude.
  */
 function usageHint(command: string, env: BuiltinEnv): BuiltinReply | null {
-  const word = command.toLowerCase();
-  const forms = BUILTINS.filter((b) => b.usage.split(" ")[0] === word && b.usage.includes(" "));
+  const forms = formsOf(command);
   if (!forms.length) return null;
   const usable = forms.filter((b) => !b.monarchOnly || isMonarch(env.requester));
   if (!usable.length) return { text: MONARCH_ONLY };

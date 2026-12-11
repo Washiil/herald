@@ -13,6 +13,8 @@ export interface TaskSummary {
   guildId: string | null;
   /** How many of its runs in a row have failed (running tasks only; it's stopped after 5). */
   failures?: number;
+  /** The command phrases it claims (task.command), running tasks only. */
+  commands?: string[];
   /** The task and Herald events it listens to ("task:pet.fed"), running tasks only. */
   hears?: string[];
   /** The task events it has sent since it started, the latest few ("task:pet.died"); running tasks only. */
@@ -53,6 +55,11 @@ export interface TaskHandle {
    * { herald: true }, a messageCreate listener hears Herald's own posts too (never its own task's).
    */
   on(event: string, handler: (...args: any[]) => unknown, options?: { herald?: boolean }): void;
+  /**
+   * Answers "@herald <phrase>" in this task's server (see commands.ts): Herald runs `handler` with the discord.js Message
+   * that gave the command and what followed the phrase, instead of a decree.
+   */
+  command(phrase: string, handler: (message: any, rest: string) => unknown): void;
   /** Tells this server's other tasks that something happened: they hear it as "task:<name>" (see bus.ts). */
   emit(name: string, payload?: unknown): void;
   /** Names task.state keys other tasks may read (ctx.tasks.peek), as they're saved. Setup calls it on every start. */
@@ -105,6 +112,11 @@ export interface TaskManagerDeps<Ctx> {
    * stays a courtier's), and a task event's delivery has left its sender's. Left out (tests): every task's runs as is.
    */
   runAs?: <T>(row: TaskRow, fn: () => T) => T;
+  /**
+   * The built-in that takes `text` as typed, by its usage ("stop <task id>"), or null: a command one takes is never a
+   * task's, and no task may claim it. Left out (tests): none does.
+   */
+  builtinUsage?: (text: string) => string | null;
   /** Called when a task is shut off after repeated failures. */
   onFailure?: (row: TaskRow, error: string) => void;
 }

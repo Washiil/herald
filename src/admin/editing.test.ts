@@ -265,6 +265,7 @@ test("the editor's types need a session and declare every key of the real ctx an
     ignore: () => false,
     heraldPost: () => {},
     timerChain: () => START,
+    claim() {},
     save() {},
     done() {},
   }).handle;

@@ -5,7 +5,7 @@ import { openDb, Store } from "../db/index.ts";
 import { saveNote } from "../runtime/memory.ts";
 import { Statuses } from "../runtime/statuses.ts";
 import { TaskManager } from "../runtime/tasks/index.ts";
-import { BUILTINS, type BuiltinEnv, handleBuiltin } from "./index.ts";
+import { BUILTINS, type BuiltinEnv, builtinTaking, handleBuiltin } from "./index.ts";
 
 const MONARCH: Requester = { id: "m", role: "monarch", name: "Queen" };
 const COURTIER: Requester = { id: "c1", role: "courtier", name: "Colden" };
@@ -85,6 +85,14 @@ test("a built-in reads a command on one line, so a long run of spaces can't make
   expect(await handleBuiltin("add  Colden the\n Bold   to the   court", env)).toEqual({
     text: `I can't find anyone called "Colden the Bold".`,
   });
+});
+
+test("which built-in takes a command is read as handleBuiltin reads it, on one line, as quickly", () => {
+  const started = performance.now();
+  for (const text of SPACED) expect(builtinTaking(text)).toBeUndefined();
+  expect(performance.now() - started).toBeLessThan(250);
+  expect(builtinTaking("add  Colden the\n Bold   to the   court")?.usage).toBe("add <name> to the court");
+  expect(builtinTaking(" STOP ")?.usage).toBe("stop <task id>"); // a first word alone
 });
 
 test("tasks shows how often each ran, which are failing, and those that ended in the last day", async () => {

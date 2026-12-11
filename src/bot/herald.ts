@@ -1,5 +1,6 @@
 import type { Client, Guild, Message } from "discord.js";
 import type { AgentSetup } from "../agent/index.ts";
+import { builtinTaking } from "../builtins/index.ts";
 import { acting, channelLineage, fixedRequester, outsideActing, type Requester } from "../court/index.ts";
 import type { Store, TaskRow } from "../db/index.ts";
 import { Personas } from "../discord/personas.ts";
@@ -61,6 +62,7 @@ export class Herald {
       taskCtx: async (row, from) =>
         forTask(from ?? (await this.restoreCtx(row)), row.id, { claude: agent.claude, store, decree: this.taskDecrees.issuerFor(row.id) }),
       runAs: (row, fn) => (row.owner_id ? acting.run(this.courtier(row.owner_id), fn) : fn()),
+      builtinUsage: (text) => builtinTaking(text)?.usage ?? null,
       onFailure: (row, error) => {
         const text = `Task ${row.id} ("${row.description}") was switched off after repeated failures: ${error}`;
         void this.tellUser(this.monarchId, text);

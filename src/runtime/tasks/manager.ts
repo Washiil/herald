@@ -7,6 +7,7 @@ import { logger, workLogger, workScope } from "../../util/log.ts";
 import { type RunResult, runCode } from "../sandbox.ts";
 import { droppedLine, HERALD_EVENT, payloadJson, sentName, TaskBus } from "./bus.ts";
 import { decreed } from "./chain.ts";
+import { CommandClaims } from "./commands.ts";
 import { fromOtherGuild, involvesBot, sharesServer } from "./events.ts";
 import { hearHeraldPost, PostOrigins } from "./posts.ts";
 import type { TaskPulse } from "./pulse.ts";
@@ -29,7 +30,7 @@ const frozeAtBoot = (id: string) =>
 export const EMPTY_TASK_CODE = "The code is empty: a task needs setup code to do anything.";
 
 /** The deps with what only tests leave out filled in. */
-type Deps<Ctx> = TaskManagerDeps<Ctx> & Required<Pick<TaskManagerDeps<Ctx>, "ownsWebhook" | "posts" | "runAs">>;
+type Deps<Ctx> = TaskManagerDeps<Ctx> & Required<Pick<TaskManagerDeps<Ctx>, "ownsWebhook" | "posts" | "runAs" | "builtinUsage">>;
 
 /** Persistent tasks: creates, restores, updates and stops them, keeping the database in step. */
 export class TaskManager<Ctx = unknown> implements TaskApi {
@@ -44,6 +45,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   /** The handler or timer run the running code is part of; none in setup, a decree's code or Herald's work (handlerOf). */
   private readonly handling = new AsyncLocalStorage<HandlerRun>();
   private readonly heraldPost: ReturnType<typeof hearHeraldPost>;
+  /** The command phrases running tasks claim (task.command), and whose a command is. */
+  private readonly claims: CommandClaims;
 
   constructor(deps: TaskManagerDeps<Ctx>) {
     this.deps = {
@@ -51,12 +54,14 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       ownsWebhook: deps.ownsWebhook ?? (() => false),
       posts: deps.posts ?? new PostOrigins(), // knows no poster, so no post of Herald's is heard
       runAs: deps.runAs ?? ((_row, fn) => fn()),
+      builtinUsage: deps.builtinUsage ?? (() => null),
     };
     this.heraldPost = hearHeraldPost(this.deps.posts, {
       botId: deps.botId,
       ownsWebhook: this.deps.ownsWebhook,
       warn: (taskId, line) => this.warnFor(taskId, line),
     });
+    this.claims = new CommandClaims(this.deps.builtinUsage);
   }
 
   list(guildId?: string | null): TaskSummary[] {
@@ -83,6 +88,18 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     const event = { name: sentName(HERALD_EVENT, name), taskId: null, ownerId: null, guildId, at: Date.now() };
     const { task } = currentChain();
     if (this.taskBus.send(event, payloadJson(payload), task) === "dropped") this.warnFor(task, droppedLine(event.name));
+  }
+
+  /**
+   * The running task whose command `text` is (task.command), given in server `guildId`: its id, and how to have it answer
+   * `message`, the Discord message that gave it, in a run of its own that begins a chain, as a Discord event's does. Null
+   * if it's no task's command, a built-in's included (see commands.ts).
+   */
+  claimFor(text: string, guildId: string | null): { taskId: string; answer(message: unknown): Promise<void> } | null {
+    const found = this.claims.find(text, guildId);
+    if (!found) return null;
+    const { claim, rest } = found;
+    return { taskId: claim.taskId, answer: (message) => claim.answer(START, message, rest) };
   }
 
   /** What a running task waits on and how its latest runs went; null if it isn't running. */
@@ -236,6 +253,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     for (const r of runs) {
       this.saveOnLeaving(r);
       this.halt(r);
+      this.releaseCommands(r.row.id);
     }
     return runs.length;
   }
@@ -253,7 +271,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   /**
    * Swaps a running task's code, keeping its id, owner and progress, and runs the new setup with the ctx a restart would
    * get. If it fails, the previous code and state go back in, so a bad edit never loses a task. Null if it isn't running.
-   * Events that arrive during the swap are missed.
+   * Events and commands that arrive during the swap are missed, but its commands stay the task's throughout: no other
+   * task can take one while a setup runs, so the old code gets back what it had if the new fails.
    */
   async update(id: string, change: TaskChange): Promise<TaskUpdate | null> {
     const old = this.running.get(id);
@@ -273,20 +292,24 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     // one during the setup renames this one's.
     next.description = change.description ?? old.row.description;
     this.halt(old);
-
-    const { run, result } = await this.launch(next, ctx);
-    if (result.ok) {
-      this.deps.store.updateTask(id, { code: next.code, description: next.description, writtenByTask: next.written_by_task });
-      this.announceActive(run, null);
-      return { result, rolledBack: false };
+    try {
+      const { run, result } = await this.launch(next, ctx);
+      if (result.ok) {
+        this.deps.store.updateTask(id, { code: next.code, description: next.description, writtenByTask: next.written_by_task });
+        this.announceActive(run, null);
+        return { result, rolledBack: false };
+      }
+      // The failed setup may have finished the task or saved state: put the row back too (starting the previous code
+      // saves its state again; if even that fails, the dead row keeps what the failed setup saved).
+      this.halt(run);
+      this.deps.store.setTaskStatus(id, "active", previous.last_error);
+      // Its stored name, which a failed update never writes: the old one, or a rename's made meanwhile.
+      await this.start({ ...previous, description: this.deps.store.getTask(id)?.description ?? previous.description }, ctx);
+      return { result, rolledBack: true };
+    } finally {
+      // Once it has settled, what the code running now (the new, or the old put back) didn't claim again goes.
+      this.releaseCommands(id);
     }
-    // The failed setup may have finished the task or saved state: put the row back too (starting the previous code
-    // saves its state again; if even that fails, the dead row keeps what the failed setup saved).
-    this.halt(run);
-    this.deps.store.setTaskStatus(id, "active", previous.last_error);
-    // Its stored name, which a failed update never writes: the old one, or a rename's made meanwhile.
-    await this.start({ ...previous, description: this.deps.store.getTask(id)?.description ?? previous.description }, ctx);
-    return { result, rolledBack: true };
   }
 
   /** Runs a task's setup code and marks it errored if that fails. */
@@ -318,6 +341,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       ignore: (args) => involvesBot(args, this.deps.botId(), this.deps.ownsWebhook) || fromOtherGuild(args, row.guild_id),
       heraldPost: (args, deliver) => this.heraldPost(run, args, deliver),
       timerChain: () => (this.handling.getStore()?.run === run ? currentChain() : START),
+      claim: (phrase, answer) => this.claims.claim({ phrase, taskId: row.id, guildId: row.guild_id, run, answer }),
       save: () => {
         const unsaved = this.persistState(run);
         if (unsaved) throw new Error(unsaved);
@@ -423,6 +447,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   private stop(r: TaskRun, status: Exclude<TaskStatus, "active">, error: string | null = null, save = true): void {
     if (r.stopped) return;
     this.halt(r);
+    this.releaseCommands(r.row.id);
     if (save) this.saveOnLeaving(r);
     this.setStatus(r.row.id, status, error);
   }
@@ -433,10 +458,18 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     bus.emit("task.status", { id, status, error });
   }
 
-  /** Removes a task's listeners and timers and forgets it, without touching its database row. */
+  /**
+   * Removes a task's listeners and timers and forgets it, without touching its database row. Its commands stay the task's
+   * until releaseCommands, so an update can hold them across its swap.
+   */
   private halt(r: TaskRun): void {
     r.clear();
     if (this.running.get(r.row.id) === r) this.running.delete(r.row.id);
+  }
+
+  /** Lets go of task `id`'s commands, but those its running code claims (none once it has stopped). */
+  private releaseCommands(id: string): void {
+    this.claims.release(id, this.running.get(id));
   }
 
   private newId(): string {

@@ -2,6 +2,8 @@
 
 /** What a running task waits on and how its latest runs went: what the admin panel shows on its card. */
 export interface TaskPulse {
+  /** The command phrases it claims (task.command): what members type after @herald for it to answer. */
+  commands: string[];
   /** The events it listens to: Discord's ("messageCreate"), and other tasks' and Herald's ("task:pet.died"). */
   events: string[];
   /** Its repeating timers' periods, in ms. */

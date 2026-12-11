@@ -3,6 +3,7 @@ import { listenAsHerald, releaseListener } from "../../court/listener-guard.ts";
 import type { TaskRow } from "../../db/index.ts";
 import { formatError } from "../../util/errors.ts";
 import { droppedLine, heardName, onBus, payloadJson, sentName, TASK_EVENT, type TaskBus, type TaskEvent } from "./bus.ts";
+import { type Answer, commandPhrase, MAX_COMMANDS } from "./commands.ts";
 import { TaskConsole } from "./console.ts";
 import type { TaskPulse } from "./pulse.ts";
 import { scheduleAt } from "./schedule.ts";
@@ -29,6 +30,11 @@ export interface RunHooks {
    * start afresh), or START when the setup sets it, as what set the task up has no say over what it does later.
    */
   timerChain(): Chain;
+  /**
+   * Claims a command phrase for the task (see commands.ts), answered by `answer`, a guarded handler. Throws if a built-in
+   * takes the phrase, or it is, starts with or begins another task's.
+   */
+  claim(phrase: string, answer: Answer): void;
   save(): void;
   done(): void;
 }
@@ -104,6 +110,8 @@ export class TaskRun {
   private readonly sent = new Set<string>();
   /** The task.state keys other tasks may read (ctx.tasks.peek), as its code named them since it started. */
   private readonly exposed = new Set<string>();
+  /** The command phrases it claims (task.command), as its code claimed them since it started. */
+  private readonly commands = new Set<string>();
   private lastSaved: string;
   private failedInARow = 0;
   private cleared = false;
@@ -139,6 +147,14 @@ export class TaskRun {
         // context from its event, as the chain needs), and kept: code removing the client's listeners leaves it.
         listenAsHerald(run.client, event, fn);
         run.listeners.push({ event, herald, off: () => releaseListener(run.client, event, fn) });
+      },
+      command(phrase, handler) {
+        const claimed = commandPhrase(phrase);
+        if (run.stopped) return;
+        if (run.commands.has(claimed)) throw new Error(`This task claims "${claimed}" already.`);
+        if (run.commands.size >= MAX_COMMANDS) throw new Error(`A task claims at most ${MAX_COMMANDS} commands.`);
+        hooks.claim(claimed, hooks.guard(handler));
+        run.commands.add(claimed);
       },
       emit(name, payload = {}) {
         const full = sentName(TASK_EVENT, name);
@@ -238,6 +254,7 @@ export class TaskRun {
       ...[...this.due].filter((at) => at > now),
     ];
     return {
+      commands: [...this.commands],
       events: [...new Set(this.listeners.map((l) => l.event))],
       every: this.repeats.map((r) => r.ms),
       nextRunAt: next.length ? Math.min(...next) : null,
@@ -249,12 +266,13 @@ export class TaskRun {
   }
 
   /**
-   * What other tasks can build on: the task and Herald events it listens to and the task events it has sent lately, by
-   * their full names (as task.on takes them), the task.state keys it exposes, and whether it hears Herald's own posts.
+   * What other tasks can build on, or must keep clear of: the command phrases it claims, the task and Herald events it
+   * listens to and the task events it has sent lately, by their full names (as task.on takes them), the task.state keys it
+   * exposes, and whether it hears Herald's own posts.
    */
-  shared(): { hears: string[]; emits: string[]; exposes: string[]; hearsHerald: boolean } {
-    const { events, emits, exposes, hearsHerald } = this.pulse();
-    return { hears: events.filter(onBus), emits, exposes, hearsHerald };
+  shared(): { commands: string[]; hears: string[]; emits: string[]; exposes: string[]; hearsHerald: boolean } {
+    const { commands, events, emits, exposes, hearsHerald } = this.pulse();
+    return { commands, hears: events.filter(onBus), emits, exposes, hearsHerald };
   }
 
   /**
@@ -282,7 +300,10 @@ export class TaskRun {
     }
   }
 
-  /** Marks the run stopped and removes every listener and timer it registered. */
+  /**
+   * Marks the run stopped and removes every listener and timer it registered. Its commands are its manager's to let go
+   * (an update holds them for the task until its swap settles), and answer nothing once it has stopped.
+   */
   clear(): void {
     this.cleared = true;
     for (const { off } of this.listeners) off();

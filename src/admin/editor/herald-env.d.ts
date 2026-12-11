@@ -31,6 +31,8 @@ declare namespace Herald {
     guildId: string | null;
     /** How many of its runs in a row have failed (it's switched off after 5). */
     failures?: number;
+    /** The command phrases it claims (task.command): "@herald <phrase>". */
+    commands?: string[];
     /** The task and Herald events it listens to ("task:pet.fed"). */
     hears?: string[];
     /** The task events it has sent since it last started, the latest 16 ("task:pet.died"). */
@@ -182,7 +184,7 @@ declare namespace Herald {
       /** A person's notes, the most recent first ([] if none): `member` is a GuildMember, a User or a user id. */
       of(member: Discord | string): readonly Note[];
     };
-    /** This server's active tasks. */
+    /** This server's active tasks (a running one with the commands it claims, the events it hears and emits, and what it exposes). */
     tasks: {
       list(): TaskSummary[];
       /**
@@ -225,6 +227,20 @@ declare namespace Herald {
      * filtered out (only messageCreate can ask for Herald's own posts: see above).
      */
     on(event: string, handler: (...args: any[]) => unknown): void;
+    /**
+     * Answers "@herald <phrase>" in this task's server (from the court, by DM too, with the phrase alone): Herald runs
+     * `handler`, a run of this task like any handler's, instead of a decree, and says nothing itself, so the handler
+     * answers. Use it, not a messageCreate listener, for anything said to Herald; a reply that follows up a decree stays a
+     * decree. `message` is the discord.js Message that gave the command (message.author asked; in a DM, message.guild and
+     * message.member are null: use ctx.guild); `rest` is what follows the phrase, as typed ("" if nothing). Case, spacing
+     * and typographic apostrophes don't matter, and the longer of a task's phrases wins ("quote add" over "quote"). A
+     * phrase is 1 to 64 characters, words of letters, digits, ' - _ . ! or ?; a task claims at most 16. It throws for a
+     * phrase Herald's own commands take (help, tasks, stop, …), or one that is, starts with or begins another task's in
+     * this server (naming it). Anyone in the server may use it, strangers too, as often as they like: check message.author
+     * when it's for some people only, answer bad input rather than throw, and post their words with
+     * allowedMentions: { parse: [] } so they can't ping @everyone or roles.
+     */
+    command(phrase: string, handler: (message: Discord, rest: string) => unknown): void;
     /**
      * Tells this server's other tasks that something happened: task.emit("pet.died", { owner }) is heard by
      * task.on("task:pet.died", (payload, event) => …). `name` is 1 to 64 letters, digits, ".", "_" or "-"; the payload is
