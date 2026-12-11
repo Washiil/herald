@@ -25,6 +25,9 @@ interface HandlerRun {
 const frozeAtBoot = (id: string) =>
   `Herald froze while starting this task last time, so it wasn't restored (see its code with \`code ${id}\`).`;
 
+/** Why empty setup code fails, however it's given (the panel refuses it before this, in the same words). */
+export const EMPTY_TASK_CODE = "The code is empty: a task needs setup code to do anything.";
+
 /** The deps with what only tests leave out filled in. */
 type Deps<Ctx> = TaskManagerDeps<Ctx> & Required<Pick<TaskManagerDeps<Ctx>, "ownsWebhook" | "posts" | "runAs">>;
 
@@ -145,9 +148,12 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
           failed.push({ row, error: e.message });
           continue;
         }
-        const result = await this.start(row, ctx);
+        // Read again: the rows were read before any started, and a dormant one may have been renamed or cancelled since.
+        const current = this.deps.store.getTask(row.id);
+        if (current?.status !== "active") continue;
+        const result = await this.start(current, ctx);
         if (result.ok) restored++;
-        else failed.push({ row, error: result.error!.message });
+        else failed.push({ row: current, error: result.error!.message });
       }
       this.deps.store.setRestoringTask(null);
       return { restored, failed };
@@ -157,8 +163,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 
   /**
-   * Whether restoreAll is running now (the database's record outlives a boot that froze). It has read the active rows
-   * already, so a change to a dormant one meanwhile would be lost.
+   * Whether restoreAll is running now (the database's record outlives a boot that froze). It reads each row again just
+   * before starting it (so a rename holds); the panel still holds code saves to dormant tasks until it's done.
    */
   get restoring(): boolean {
     return this.restoreInProgress;
@@ -235,6 +241,16 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   }
 
   /**
+   * Renames an active task (running or dormant), and nothing runs. The running row is renamed with the stored one, as an
+   * update or restart builds on it: renaming only the store would see the old name written back.
+   */
+  rename(id: string, description: string): void {
+    this.deps.store.renameTask(id, description);
+    const run = this.running.get(id);
+    if (run) run.row.description = description;
+  }
+
+  /**
    * Swaps a running task's code, keeping its id, owner and progress, and runs the new setup with the ctx a restart would
    * get. If it fails, the previous code and state go back in, so a bad edit never loses a task. Null if it isn't running.
    * Events that arrive during the swap are missed.
@@ -248,12 +264,14 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     const next: TaskRow = {
       ...old.row,
       code: change.code,
-      description: change.description ?? old.row.description,
       state: JSON.stringify({ ...(isPlainObject(kept) ? kept : {}), ...change.state }),
       written_by_task: change.writtenByTask ?? old.row.written_by_task, // once written by a task's decree, always so
     };
     const ctx = await this.deps.taskCtx(next); // before halting, so a failure here changes nothing
     if (this.running.get(id) !== old) return null; // stopped (say, cancelled) or swapped meanwhile: it's not this one's to swap
+    // Named past the wait (nothing awaits from here until launch runs it): a rename during the wait renamed old's row, and
+    // one during the setup renames this one's.
+    next.description = change.description ?? old.row.description;
     this.halt(old);
 
     const { run, result } = await this.launch(next, ctx);
@@ -266,7 +284,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
     // saves its state again; if even that fails, the dead row keeps what the failed setup saved).
     this.halt(run);
     this.deps.store.setTaskStatus(id, "active", previous.last_error);
-    await this.start(previous, ctx);
+    // Its stored name, which a failed update never writes: the old one, or a rename's made meanwhile.
+    await this.start({ ...previous, description: this.deps.store.getTask(id)?.description ?? previous.description }, ctx);
     return { result, rolledBack: true };
   }
 
@@ -306,6 +325,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
       done: () => this.stop(run, "done"),
     });
     this.running.set(row.id, run);
+    // Empty code parses and runs, but a task of it would do nothing: its setup fails, whoever gave it (Claude, a restore).
+    if (!row.code.trim()) return { run, result: { ok: false, logs: [], ms: 0, error: { name: "Error", message: EMPTY_TASK_CODE } } };
     // Setup runs on the chain it's set up in, so setting up a task is no way round the hop limit nor the decree rule, and
     // is never a handler run (handlerOf).
     const result = await this.handling.exit(() =>

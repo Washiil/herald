@@ -22,14 +22,21 @@ const ISSUED_DECREES = 10;
 /** The routes on one task. */
 const params = z.object({ id: taskId });
 
+/** What each route does to an active task, as its refusal says it can't be done to an ended one. */
+const ENDED_REFUSAL = {
+  change: "so it can't be changed",
+  restart: "so it can't be restarted: start it again from the Studio",
+  cancel: "so there's nothing to cancel",
+} as const;
+
 /**
- * An active task's row that `requester` may change, or the response saying why not: there's no such task (404), it has
- * ended (409), or it's someone else's and they're a courtier (403).
+ * An active task's row that `requester` may change (`what`, say restart, as ENDED_REFUSAL names it), or the response
+ * saying why not: there's no such task (404), it has ended (409), or it's someone else's and they're a courtier (403).
  */
-function editable(herald: Herald, id: string, requester: Requester): TaskRow | Response {
+function editable(herald: Herald, id: string, requester: Requester, what: keyof typeof ENDED_REFUSAL = "change"): TaskRow | Response {
   const row = taskOr404(herald, id);
   if (row instanceof Response) return row;
-  if (row.status !== "active") return apiError(`Task ${id} has ended (${row.status}), so it can't be changed.`, 409);
+  if (row.status !== "active") return apiError(`Task ${id} has ended (${row.status}), ${ENDED_REFUSAL[what]}.`, 409);
   return changeRefusal(herald, id, requester) ?? row;
 }
 
@@ -108,7 +115,7 @@ export const taskRoutes = [
       const row = editable(herald, params.id, requester);
       if (row instanceof Response) return row;
       if (body.code === undefined && body.state === undefined) {
-        herald.store.renameTask(row.id, body.description!);
+        herald.tasks.rename(row.id, body.description!);
         return { applied: "renamed", rolledBack: false, result: null, running: herald.tasks.has(row.id) };
       }
       const refused = body.code === undefined ? null : codeRefusal(body.code);
@@ -138,7 +145,7 @@ export const taskRoutes = [
     access: "court",
     run: async ({ herald, params, user }): Promise<TaskEditResponse | Response> => {
       const requester = requesterOf(herald, user);
-      const row = editable(herald, params.id, requester);
+      const row = editable(herald, params.id, requester, "restart");
       if (row instanceof Response) return row;
       const restarted = await applyLive(herald, row.id, { code: row.code });
       return restarted ?? apiError(`Task ${row.id} isn't running (Herald may be in safe mode), so it can't be restarted.`, 409);
@@ -151,7 +158,7 @@ export const taskRoutes = [
     access: "court",
     // As the other changes are: missing (404), ended (409) and someone else's (403) alike.
     run: ({ herald, params, user }): TaskCancelled | Response => {
-      const row = editable(herald, params.id, requesterOf(herald, user));
+      const row = editable(herald, params.id, requesterOf(herald, user), "cancel");
       if (row instanceof Response) return row;
       herald.tasks.cancel(row.id);
       return { cancelled: true };

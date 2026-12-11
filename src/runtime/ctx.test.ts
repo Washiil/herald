@@ -119,7 +119,7 @@ test("code's ctx.tasks.ownerOf and cancel see only its own server's tasks: anoth
   const store = new Store(openDb(":memory:"));
   const tasks = new TaskManager({ client: new EventEmitter(), store, botId: () => "bot", taskCtx: async (_row, from) => from ?? {} });
   const start = async (guildId: string) =>
-    (await tasks.create({ description: guildId, code: "", commandId: null, ctx: {}, ownerId: COURTIER.id, guildId })).id;
+    (await tasks.create({ description: guildId, code: "1", commandId: null, ctx: {}, ownerId: COURTIER.id, guildId })).id;
   const guild = { id: "g1", members: { fetch: async () => null } } as never;
   for (const requester of [MONARCH, COURTIER]) {
     const here = await start("g1");

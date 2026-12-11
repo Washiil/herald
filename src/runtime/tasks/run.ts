@@ -119,7 +119,9 @@ export class TaskRun {
     const run = this;
     this.handle = {
       id: row.id,
-      description: row.description,
+      get description() {
+        return row.description; // as it's now: a rename changes the running row (TaskManager.rename)
+      },
       state: JSON.parse(row.state) as Record<string, any>,
       on(event, handler, options) {
         // Only a name: anything else would be kept, and listed (pulses, task lists), with code of its own in it.

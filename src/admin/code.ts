@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { blockedCode, blockedMessage } from "../court/index.ts";
 import { syntaxProblem } from "../runtime/sandbox.ts";
+import { EMPTY_TASK_CODE } from "../runtime/tasks/index.ts";
 import type { CodeProblem } from "./api.ts";
 import { apiError } from "./registry.ts";
 
@@ -26,8 +27,13 @@ export function validateCode(code: string): CodeProblem[] {
   return problems;
 }
 
-/** A 400 listing what stops `code` from running, or null if nothing does. */
+/**
+ * A 400 listing what stops `code` from running as a task, or null if nothing does. Empty code parses, but its setup
+ * would fail (TaskManager), so it's refused before anything runs (a draft may be empty: only what's started or saved to
+ * a task comes here).
+ */
 export function codeRefusal(code: string): Response | null {
+  if (!code.trim()) return apiError(EMPTY_TASK_CODE, 400);
   const problems = validateCode(code);
   return problems.length ? apiError("The code can't run.", 400, { problems }) : null;
 }

@@ -4,7 +4,7 @@ import * as discord from "discord.js";
 import { openDb, Store } from "../../db/index.ts";
 import { bus } from "../../util/events.ts";
 import { fromOtherGuild, guildsInEvent, involvesBot } from "./events.ts";
-import { TaskManager } from "./index.ts";
+import { EMPTY_TASK_CODE, TaskManager } from "./index.ts";
 
 function setup(dbStore = new Store(openDb(":memory:"))) {
   const client = new EventEmitter();
@@ -73,6 +73,36 @@ test("restoring after a restart continues from saved state", async () => {
   await tick();
   expect(ctx2.deleted).toEqual(["2", "3"]);
   expect(second.store.getTask(id)!.status).toBe("done");
+});
+
+test("a restore starts each task as its row is when it starts: renamed meanwhile, or cancelled", async () => {
+  const first = setup();
+  const code = `task.on("messageCreate", () => {})`;
+  const { id: early } = await first.manager.create({ description: "early", code, commandId: null, ctx: {} });
+  const { id: late } = await first.manager.create({ description: "late", code, commandId: null, ctx: {} });
+  const { id: gone } = await first.manager.create({ description: "gone", code, commandId: null, ctx: {} });
+
+  const second = setup(first.store);
+  // While the first is being set up, the others (still dormant) are renamed and cancelled.
+  (second.manager as any).deps.taskCtx = async (row: { id: string }) => {
+    if (row.id === early) {
+      second.manager.rename(late, "renamed");
+      second.manager.cancel(gone);
+    }
+    return {};
+  };
+  expect(await second.manager.restoreAll()).toEqual({ restored: 2, failed: [] });
+  expect(second.manager.list().map((t) => t.description)).toEqual(["early", "renamed"]);
+  expect([second.store.getTask(late)!.description, second.store.getTask(gone)!.status]).toEqual(["renamed", "cancelled"]);
+});
+
+test("a task of empty code fails its setup, however it's made or changed", async () => {
+  const { store, manager } = setup();
+  const { id, result } = await manager.create({ description: "nothing", code: " \n", commandId: null, ctx: {} });
+  expect([result.error?.message, store.getTask(id)!.status]).toEqual([EMPTY_TASK_CODE, "error"]);
+  const { id: kept } = await manager.create({ description: "kept", code: `task.on("x", () => {})`, commandId: null, ctx: {} });
+  expect(await manager.update(kept, { code: "" })).toMatchObject({ rolledBack: true, result: { error: { message: EMPTY_TASK_CODE } } });
+  expect(manager.has(kept)).toBe(true);
 });
 
 test("a task Herald froze on while restoring is skipped on the next boot; the others still restore", async () => {

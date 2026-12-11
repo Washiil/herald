@@ -124,6 +124,23 @@ test("code that can't run is refused before anything changes", async () => {
   expect(data.problems[0]!.kind).toBe("blocked");
   expect(store.getTask(id)!.code).toBe(tagging("safe"));
   expect((await put(id, { code: "1", state: [1, 2] })).status).toBe(400); // state must be an object
+  // Empty code parses, but a task of it would do nothing.
+  for (const code of ["", " \n\t"]) {
+    const empty = await call<ApiError>(`/api/tasks/${id}`, { method: "PUT", body: { code } });
+    expect([empty.status, empty.data.error]).toEqual([400, "The code is empty: a task needs setup code to do anything."]);
+  }
+  expect(store.getTask(id)!.code).toBe(tagging("safe"));
+  expect(herald.tasks.has(id)).toBe(true);
+});
+
+test("a renamed running task keeps its new name through a restart and a code save", async () => {
+  const id = await newTask(tagging("named"));
+  expect((await put(id, { description: "renamed" })).data).toMatchObject({ applied: "renamed", running: true });
+  expect((await call(`/api/tasks/${id}/restart`, { method: "POST", body: {} })).status).toBe(200);
+  expect(store.getTask(id)!.description).toBe("renamed");
+  expect((await put(id, { code: tagging("saved") })).data).toMatchObject({ applied: "live", rolledBack: false });
+  expect(store.getTask(id)!.description).toBe("renamed");
+  expect(herald.tasks.list().find((t) => t.id === id)?.description).toBe("renamed");
 });
 
 test("a dormant task is saved for the next start; an ended or unknown one can't be changed", async () => {
@@ -185,7 +202,9 @@ test("restart reruns the same code keeping progress; cancel stops it, once", asy
   expect(statuses).toEqual(["cancelled"]);
   expect(store.getTask(id)!.status).toBe("cancelled");
   const again = await call<{ error: string }>(`/api/tasks/${id}/cancel`, { method: "POST", body: {} });
-  expect(again).toEqual({ status: 409, data: { error: `Task ${id} has ended (cancelled), so it can't be changed.` } });
+  expect(again).toEqual({ status: 409, data: { error: `Task ${id} has ended (cancelled), so there's nothing to cancel.` } });
+  const restart = await call<{ error: string }>(`/api/tasks/${id}/restart`, { method: "POST", body: {} });
+  expect(restart.data.error).toBe(`Task ${id} has ended (cancelled), so it can't be restarted: start it again from the Studio.`);
   expect((await call("/api/tasks/tnone/cancel", { method: "POST", body: {} })).status).toBe(404);
 });
 
