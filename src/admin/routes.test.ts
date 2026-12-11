@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
+import { POWERS } from "../court/index.ts";
 import { saveNote } from "../runtime/memory.ts";
 import type {
   BlockedChannelsResponse,
@@ -9,6 +10,8 @@ import type {
   MemberMatch,
   ModelSettings,
   OverviewResponse,
+  PowersChange,
+  PowersResponse,
   TaskDetail,
   TaskSummary,
   UsageResponse,
@@ -577,6 +580,75 @@ test("someone Herald knows only from its notes on them has a page", async () => 
     const page = await f.call<UserDetail>(`/api/users/${STRANGER}`);
     expect([page.status, page.data.role, page.data.notes.map((n) => n.text)]).toEqual([200, "stranger", ["Likes coffee."]]);
     expect((await f.get<UsersResponse>("/api/users")).users.map((u) => u.id)).toContain(STRANGER);
+  } finally {
+    await f.stop();
+  }
+});
+
+test("the monarch grants a courtier powers whole, from the registry's list, which the court may read; no courtier sets any, theirs included", async () => {
+  const f = await startFixture();
+  const asCourtier = (path: string, method = "GET", body?: unknown) =>
+    fetch(f.admin.url + path, {
+      method,
+      headers: { cookie: f.cookieFor(COURTIER), "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  /** Sets `id`'s powers to `powers`, as the panel does, having last seen them with `seen`. */
+  const set = (powers: string[], seen: string[], id = COURTIER) =>
+    f.call<Partial<PowersChange> & { error?: string }>(`/api/users/${id}/powers`, { method: "PUT", body: { powers, seen } });
+  try {
+    // What the panel offers is the registry's, so a new power needs no change to the panel; the court reads it too.
+    const offered = await f.get<PowersResponse>("/api/powers");
+    const kick = POWERS.find((p) => p.key === "kick")!;
+    expect(offered.powers.map((p) => p.key)).toEqual(POWERS.map((p) => p.key));
+    expect(offered.powers.find((p) => p.key === "kick")).toEqual({
+      key: "kick",
+      label: kick.label,
+      summary: kick.summary,
+      about: kick.about,
+      warning: null,
+    });
+    expect(offered.powers.find((p) => p.key === "roles")).toMatchObject({
+      label: "Manage roles",
+      warning: expect.stringContaining("no ceiling"),
+    });
+    expect(await (await asCourtier("/api/powers")).json()).toEqual(offered);
+
+    // Set whole, each once, and sent back in the registry's order.
+    expect(await set(["roles", "kick", "kick"], [])).toEqual({ status: 200, data: { powers: ["kick", "roles"] } });
+    expect(f.store.courtierPowers(COURTIER)).toEqual(["roles", "kick"]);
+    // Each courtier is sent with theirs; anyone else with none.
+    const users = (await f.get<UsersResponse>("/api/users")).users;
+    expect([users.find((u) => u.id === COURTIER)!.powers, users.find((u) => u.id === MONARCH)!.powers]).toEqual([["kick", "roles"], []]);
+    expect((await f.get<UserDetail>(`/api/users/${COURTIER}`)).powers).toEqual(["kick", "roles"]);
+
+    // A page that saw them otherwise (left open in another tab) saves nothing: it's told to look again.
+    const stale = await set(["kick", "ban"], ["kick"]);
+    expect([stale.status, stale.data.error]).toEqual([409, expect.stringContaining("Their powers changed since this page read them")]);
+    expect(f.store.courtierPowers(COURTIER)).toEqual(["roles", "kick"]);
+    expect(await set(["kick", "ban"], ["roles", "kick"])).toEqual({ status: 200, data: { powers: ["kick", "ban"] } }); // in any order
+
+    // No courtier sets powers, their own included.
+    const theirs = await asCourtier(`/api/users/${COURTIER}/powers`, "PUT", { powers: [], seen: ["kick", "ban"] });
+    expect([theirs.status, f.store.courtierPowers(COURTIER)]).toEqual([403, ["kick", "ban"]]);
+    // Only the registry's keys, at most one of each, and only for someone in the court.
+    const unknown = await set(["kick", "summon-dragons"], ["kick", "ban"]);
+    expect([unknown.status, unknown.data.error]).toEqual([400, expect.stringContaining("powers.1:")]);
+    const tooMany = await set([...POWERS.map((p) => p.key), "kick"], ["kick", "ban"]);
+    expect([tooMany.status, tooMany.data.error]).toEqual([400, `The body isn't valid: powers: must be at most ${POWERS.length} items.`]);
+    expect((await set([], [])).status).toBe(409); // and seen is required to match, empty or not
+    for (const outside of [MONARCH, STRANGER]) {
+      expect(await set(["kick"], [], outside)).toEqual({ status: 404, data: { error: "They aren't in the court." } });
+    }
+    expect(f.store.courtierPowers(MONARCH)).toEqual([]);
+
+    // Taken away whole; and dismissal takes them, appointing them again starts with none.
+    expect(await set([], ["ban", "kick"])).toEqual({ status: 200, data: { powers: [] } });
+    f.store.setCourtierPowers(COURTIER, ["ban"]);
+    expect((await f.call(`/api/users/${COURTIER}/court`, { method: "DELETE" })).status).toBe(200);
+    expect((await set(["kick"], ["ban"])).status).toBe(404);
+    expect((await f.call(`/api/users/${COURTIER}/court`, { method: "POST", body: { name: "Colden" } })).status).toBe(200);
+    expect((await f.get<UserDetail>(`/api/users/${COURTIER}`)).powers).toEqual([]);
   } finally {
     await f.stop();
   }

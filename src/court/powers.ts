@@ -36,6 +36,8 @@ export interface Power {
   key: string;
   /** Its checkbox in the panel. */
   label: string;
+  /** What it lets the courtier do, in one plain line, without code: under its checkbox in the panel. */
+  summary: string;
   /** What Claude is told it lets the courtier do, and what it doesn't, so Claude neither declines the one nor tries the other. */
   about: string;
   /** Shown beside its checkbox: what granting it risks beyond what it says. */
@@ -56,6 +58,7 @@ export const POWERS: readonly Power[] = [
   {
     key: "delete-messages",
     label: "Delete messages",
+    summary: "Delete anyone's messages in the server's channels and threads, one at a time or in bulk.",
     about:
       "Delete anyone's messages, the monarch's included, one at a time or in bulk (message.delete(), channel.bulkDelete()), in the server's channels and threads, never in a DM; an interaction's reply too, unless it's ephemeral, through (await interaction.fetchReply()).delete(), never interaction.deleteReply().",
     routes: [
@@ -66,6 +69,7 @@ export const POWERS: readonly Power[] = [
   {
     key: "pins",
     label: "Pin messages",
+    summary: "Pin and unpin messages.",
     about: "Pin and unpin messages (message.pin(), message.unpin()).",
     routes: [
       ["PUT", PIN],
@@ -75,6 +79,7 @@ export const POWERS: readonly Power[] = [
   {
     key: "kick",
     label: "Kick members",
+    summary: "Kick members one at a time, but never the monarch.",
     about: "Kick members, one at a time (member.kick(); not guild.members.prune()), but never the monarch, nor Herald.",
     routes: [["DELETE", anchored(`/guilds/${ID}/members/${ACTED_ON}`)]],
     sparesMonarch: true,
@@ -82,6 +87,7 @@ export const POWERS: readonly Power[] = [
   {
     key: "ban",
     label: "Ban members",
+    summary: "Ban and unban members one at a time, but never the monarch.",
     about:
       "Ban and unban members, one at a time (member.ban(), guild.bans.create() and remove(); not guild.bans.bulkCreate()), but never the monarch, nor Herald.",
     routes: [
@@ -93,6 +99,7 @@ export const POWERS: readonly Power[] = [
   {
     key: "roles",
     label: "Manage roles",
+    summary: "Make, edit and delete roles, and give members roles or take them away.",
     about:
       "Create, edit and delete roles, and give members roles and take them away (guild.roles.create(), role.edit(), role.delete(), member.roles.add() and remove(), member.edit({ roles })), but never give Herald a role or take one from it, nor edit or delete a role Herald has, nor reorder roles: role.setPosition() and a position in role.edit() are refused, and so is a position in guild.roles.create(), after the role is made, so create one without a position.",
     warning:
@@ -112,6 +119,7 @@ export const POWERS: readonly Power[] = [
   {
     key: "channels",
     label: "Manage channels",
+    summary: "Make, edit and delete channels and threads, and set who may see and use them.",
     about:
       "Create, edit and delete channels and threads, and their permission overwrites (guild.channels.create(), channel.edit(), channel.delete(), channel.permissionOverwrites.edit() and delete()), but not reorder them: channel.setPosition(), and a position in channel.edit(), are refused.",
     // Not reordering (PATCH /guilds/:id/channels): its body moves channels the blocked-channel guard can't see.
@@ -126,6 +134,7 @@ export const POWERS: readonly Power[] = [
   {
     key: "server",
     label: "Edit the server",
+    summary: "Change the server's settings, safety settings included, and its emoji, stickers and sounds.",
     about:
       "Change every setting guild.edit() changes (the server's name, icon, banner, splash, description, verification level, explicit content filter, default notifications, locale, its system, rules, public updates, safety alerts and AFK channels and AFK timeout, and its features, pausing invites among them), and create, edit and delete its emoji, stickers and soundboard sounds; nothing else about the server: not its welcome screen, onboarding, widget, MFA level, incident actions (guild.setIncidentActions()), scheduled events, invites, templates, vanity URL, auto-moderation rules or integrations, nor deleting it.",
     routes: [

@@ -214,6 +214,8 @@ export interface UserSummary {
   role: Role;
   /** When they joined the court (courtiers only). */
   courtSince: number | null;
+  /** The powers the monarch has granted them, by key, in the registry's order (courtiers only: none for anyone else). */
+  powers: string[];
   decrees: number;
   /** How many of their decrees failed. */
   failedDecrees: number;
@@ -348,6 +350,40 @@ export interface CourtChange {
   changed: boolean;
   /** For a dismissal: how many of their tasks were cancelled. */
   cancelledTasks?: number;
+}
+
+/** A power the monarch may grant a courtier (court/powers.ts), as the panel offers it. */
+export interface PowerInfo {
+  /** How it's named everywhere it's stored or sent. */
+  key: string;
+  /** Its checkbox's label. */
+  label: string;
+  /** What it lets the courtier do, in one plain line: under its checkbox. */
+  summary: string;
+  /** What Claude is told it lets the courtier do, and what it doesn't, word for word. */
+  about: string;
+  /** What granting it risks beyond what it says, shown beside its checkbox; null for most. */
+  warning: string | null;
+}
+
+/** GET /api/powers: every power the monarch may grant, in the registry's order: a new one needs no change to the panel. */
+export interface PowersResponse {
+  powers: PowerInfo[];
+}
+
+/** PUT /api/users/:id/powers: every power a courtier is to have from now on, by key (none for []). The monarch's alone. */
+export interface PowersRequest {
+  powers: string[];
+  /**
+   * The powers the panel last saw them with: if they've changed since (in another tab, say), nothing is saved, and the
+   * answer is a 409, so a page left open can't undo what was granted elsewhere.
+   */
+  seen: string[];
+}
+
+/** PUT /api/users/:id/powers: the powers they have now, by key, in the registry's order. */
+export interface PowersChange {
+  powers: string[];
 }
 
 /** A message addressed to Herald, as it was logged, with its channel's name. */

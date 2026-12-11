@@ -1,5 +1,6 @@
 /** Turns rows into the shapes the API sends (see api.ts). */
 import type { Herald } from "../bot/herald.ts";
+import { grantedTo } from "../court/index.ts";
 import type { CommandRow, InboundRow, TaskRow } from "../db/index.ts";
 import type { DecreeSummary, InboxMessage, Person, Role, TaskSummary, UserSummary } from "./api.ts";
 import type { KnownPerson, UserFacts } from "./queries.ts";
@@ -89,6 +90,7 @@ export function userSummary(herald: Herald, f: UserFacts): UserSummary {
   return {
     ...knownPerson(herald, f),
     courtSince: f.court_since,
+    powers: f.courtier_name === null ? [] : grantedTo(herald.store, f.id).map((power) => power.key),
     decrees: f.decrees,
     failedDecrees: f.failed,
     activeTasks: f.active_tasks,

@@ -1,10 +1,11 @@
 import { z } from "zod";
 import type { Herald } from "../../bot/herald.ts";
-import { appointCourtier, dismissCourtier } from "../../court/index.ts";
+import { appointCourtier, dismissCourtier, grantedTo, POWERS } from "../../court/index.ts";
 import type { NoteRow } from "../../db/index.ts";
 import { findMember } from "../../discord/members.ts";
 import { noteText, noteWithWords, saveNote } from "../../runtime/memory.ts";
 import { isStatusName } from "../../runtime/statuses.ts";
+import { logger } from "../../util/log.ts";
 import { userIdFrom } from "../../util/snowflake.ts";
 import type {
   AppointRequest,
@@ -13,6 +14,9 @@ import type {
   NoteDeleted,
   NoteRequest,
   Person,
+  PowersChange,
+  PowersRequest,
+  PowersResponse,
   StatusCleared,
   UserDetail,
   UserHistory,
@@ -113,6 +117,22 @@ const keptAlready = (note: NoteRow) => apiError(`They have that note already (#$
 /** How much of each list of a user's history a page of it reads. */
 const RECENT = 50;
 const CHART_DAYS = 30;
+
+const log = logger("admin");
+
+/** The registry's powers as the panel offers them, so a new one needs no change to the panel. */
+const OFFERED: PowersResponse = {
+  powers: POWERS.map(({ key, label, summary, about, warning }) => ({ key, label, summary, about, warning: warning ?? null })),
+};
+/** Powers by key, as the panel sends them: only keys the registry knows, at most one of each. */
+const powerKeys = z.array(z.enum(POWERS.map((power) => power.key) as [string, ...string[]])).max(POWERS.length);
+const powersRequest = takes<PowersRequest>()(z.object({ powers: powerKeys, seen: powerKeys }));
+
+/** Whether `seen` holds exactly the powers in `now`, whatever its order. */
+function sameKeys(now: string[], seen: string[]): boolean {
+  const asSeen = new Set(seen);
+  return now.length === asSeen.size && now.every((key) => asSeen.has(key));
+}
 
 /** Everyone Herald has heard from, and the court. */
 export const userRoutes = [
@@ -234,6 +254,28 @@ export const userRoutes = [
       const cancelledTasks = dismissCourtier(herald, id);
       if (cancelledTasks === null) return apiError("They aren't in the court.", 404);
       return { inCourt: false, changed: true, cancelledTasks };
+    },
+  }),
+  route({
+    method: "GET",
+    path: "/api/powers",
+    run: (): PowersResponse => OFFERED,
+  }),
+  // A change, so the monarch's alone (the registry's default): no courtier sets powers, their own included.
+  route({
+    method: "PUT",
+    path: "/api/users/:id/powers",
+    params,
+    body: powersRequest,
+    run: ({ herald, params: { id }, body }): PowersChange | Response => {
+      if (!herald.store.isCourtier(id)) return apiError("They aren't in the court.", 404);
+      const now = grantedTo(herald.store, id).map((power) => power.key);
+      if (!sameKeys(now, body.seen))
+        return apiError("Their powers changed since this page read them (in another tab, say): here they are now, to choose again.", 409);
+      herald.store.setCourtierPowers(id, body.powers);
+      const powers = grantedTo(herald.store, id).map((power) => power.key);
+      log.info(`${herald.store.getCourtier(id)?.name ?? id}'s powers, set in the admin panel: ${powers.join(", ") || "none"}.`);
+      return { powers };
     },
   }),
 ];
