@@ -1,7 +1,7 @@
 import { log } from "../util/log.ts";
 
 /** USD per million tokens. Cache writes use the 5-minute rate (1.25x input). */
-export interface Price {
+interface Price {
   input: number;
   output: number;
   cacheRead: number;

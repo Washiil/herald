@@ -12,7 +12,7 @@ import { type Builtin, type BuiltinEnv, type BuiltinReply, MONARCH_ONLY } from "
 export type { Builtin, BuiltinEnv, BuiltinReply } from "./types.ts";
 
 /**
- * Every built-in command, tried in order. To add one, write a Builtin (its usage line, pattern
+ * Every built-in command, tried in order. To add one, write a Builtin (its usage, about, pattern
  * and run) in the module for its topic, or a new module listed here. The help text is derived
  * from this list.
  */

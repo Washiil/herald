@@ -166,7 +166,7 @@ const messageId = (message: unknown): string => {
 };
 
 /** What hearing Herald's own posts needs from the task manager. */
-export interface HeraldPostHooks {
+interface HeraldPostHooks {
   /** The bot's own user id. */
   botId: () => string | undefined;
   /** Whether a webhook is one of Herald's (its personas post through them). */

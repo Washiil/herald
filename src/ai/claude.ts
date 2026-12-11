@@ -30,7 +30,7 @@ function throwIfDeclined(message: Anthropic.Beta.BetaMessage): void {
 }
 
 /** How every Claude call reports its usage and is stopped. */
-export interface CallOptions {
+interface CallOptions {
   /** Each round's usage, when it ends. */
   onUsage?: UsageCallback;
   /** Stops the call, and its billing. */
@@ -38,12 +38,12 @@ export interface CallOptions {
 }
 
 /** What Claude.create takes: a message request, with the model left to the connection. */
-export type CreateParams = Omit<Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, "model">;
+type CreateParams = Omit<Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, "model">;
 /**
  * How Claude.streamTools reports as it goes, and what it's stopped by. A round stopped part way reports its usage too, as
  * partialUsage guesses it.
  */
-export interface StreamOptions extends CallOptions {
+interface StreamOptions extends CallOptions {
   /** Each piece of the reply's text as it's written. */
   onText?: (delta: string) => void;
   /** A model or effort for this call only, over the connection's. */
@@ -70,7 +70,7 @@ function writtenChars(message: Anthropic.Beta.BetaMessage): number {
 }
 
 /** What Claude.runTools takes: a tool-runner request, with the model left to the connection. */
-export type ToolRunParams = Omit<Parameters<Anthropic["beta"]["messages"]["toolRunner"]>[0], "model" | "stream">;
+type ToolRunParams = Omit<Parameters<Anthropic["beta"]["messages"]["toolRunner"]>[0], "model" | "stream">;
 
 /**
  * What Claude.runTools does after one of Claude's messages: "stop" ends the run there, before the message's tool calls

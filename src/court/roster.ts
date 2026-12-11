@@ -25,7 +25,7 @@ export const courtNews = {
 };
 
 /** What dismissing a courtier needs of the tasks: cancelling theirs (the TaskManager does). */
-export interface CourtierTasks {
+interface CourtierTasks {
   cancelOwnedBy(userId: string): number;
 }
 

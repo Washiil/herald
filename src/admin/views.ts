@@ -43,7 +43,7 @@ export function nameOf(herald: Herald, userId: string, facts?: Names, discordNam
 }
 
 /** Looks names up as nameOf does, each user once: a list names the same few people over and over. */
-export function namer(herald: Herald): (userId: string) => string | null {
+function namer(herald: Herald): (userId: string) => string | null {
   const known = new Map<string, string | null>();
   return (userId) => {
     if (!known.has(userId)) known.set(userId, nameOf(herald, userId));
@@ -70,7 +70,7 @@ export function inboxMessages(herald: Herald, rows: InboundRow[]): InboxMessage[
 }
 
 /** A user's Discord picture, if Discord's cache has them. */
-export function avatarOf(herald: Herald, userId: string): string | null {
+function avatarOf(herald: Herald, userId: string): string | null {
   return herald.client.users.cache.get(userId)?.displayAvatarURL({ size: 64 }) ?? null;
 }
 

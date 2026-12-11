@@ -39,11 +39,11 @@ export function escapeFenceTags(text: string): string {
 }
 
 /**
- * Undoes escapeFenceTags, and only that: for code Herald fenced that Claude hands back with the escapes copied in (the
- * panel's code features), so `i < data.length` is code again. Any other `&lt;` and `&gt;` stay as they are. It can't tell
- * an escape of Herald's from the same characters the code held itself: a literal `&lt;data` (or `&lt;context`, `&lt;command`,
- * `&lt;notes`, `&lt;attachment`), say HTML-escaped text in a string, comes back as `<data`, which shows in the diff before
- * the code is used.
+ * Undoes escapeFenceTags, and only that: for code Herald fenced that Claude hands back with the escapes copied in (a
+ * decree's run_code, create_task and update_task, and the panel's code features, alike), so `i < data.length` is code
+ * again. Any other `&lt;` and `&gt;` stay as they are. It can't tell an escape of Herald's from the same characters the
+ * code held itself: a literal `&lt;data` (or `&lt;context`, `&lt;command`, `&lt;notes`, `&lt;attachment`), say
+ * HTML-escaped text in a string, comes back as `<data`, which shows in the diff before the code is used.
  */
 export function unescapeFenceTags(text: string): string {
   return text.replace(ESCAPED_FENCE_TAG, (_tag, inside: string, close: string | undefined) => `<${inside}${close ? ">" : ""}`);
