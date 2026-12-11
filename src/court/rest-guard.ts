@@ -225,8 +225,18 @@ export class RouteRefusedError extends Error {
   }
 }
 
-/** Why a request whose body is sent as given (passThroughBody) is refused: no guard can read what it says. */
-const UNREAD_BODY = "its body would be sent as given (passThroughBody), which Herald can't read. Send it as discord.js does.";
+/**
+ * Why a request is refused whose body would reach Discord other than as the guards read it, or null if none would: one sent
+ * as given (passThroughBody), or one naming payload_json, which a body sent as form fields (appendToFormData, with files)
+ * would hand Discord as the whole of what it reads. discord.js puts neither in a body: @discordjs/rest builds payload_json
+ * itself, from the body.
+ */
+function unreadBody({ body, passThroughBody }: GuardedRequest): string | null {
+  if (passThroughBody) return "its body would be sent as given (passThroughBody), which Herald can't read. Send it as discord.js does.";
+  if (body && typeof body === "object" && Object.hasOwn(body, "payload_json"))
+    return "its body names payload_json, which Discord could read in place of the body Herald checks. Send the body as discord.js does.";
+  return null;
+}
 
 /**
  * Patches discord.js's REST layer so every API request made while a courtier is acting is checked
@@ -254,7 +264,8 @@ export function installRestGuard(
   patchOnce(proto, "__heraldGuarded", () =>
     wrapMethod(proto, "queueRequest", function (this: unknown, original: (request: CourtierRequest) => Promise<unknown>, request) {
       if (!routeAsWritten(request.fullRoute)) return Promise.reject(new RouteRefusedError(request.fullRoute));
-      if (request.passThroughBody) return Promise.reject(new RouteRefusedError(request.fullRoute, UNREAD_BODY));
+      const unread = unreadBody(request);
+      if (unread) return Promise.reject(new RouteRefusedError(request.fullRoute, unread));
       const blocked = opts.isBlockedChannel ? blockedChannelIn(request, opts.isBlockedChannel, opts.webhooks) : null;
       if (blocked) return Promise.reject(new ChannelBlockedError(blocked));
       const courtier = acting.getStore();

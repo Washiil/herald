@@ -124,6 +124,41 @@ test("an invite's or a template's code led by a zero is no id: discord.js's call
   await disconnect(client);
 });
 
+test("a body naming payload_json is refused for everyone, as Discord could read it in place of the body checked; uploads go out as ever", async () => {
+  class UploadRest extends REST {}
+  const seen: string[] = [];
+  const makeRequest = async (url: string, init: { method?: string; body?: unknown }) => {
+    const sent = init.body instanceof FormData ? [...init.body.keys()].join(", ") : "json";
+    seen.push(`${init.method} ${new URL(url).pathname.replace("/api/v10", "")} ${sent}`);
+    return new Response(JSON.stringify({ id: "1" }), { headers: { "content-type": "application/json" } });
+  };
+  const rest = new UploadRest({ makeRequest: makeRequest as never, retries: 0 }).setToken("x");
+  installRestGuard(rest, { isBlockedChannel: isBlocked });
+  const file = { name: "a.png", data: Buffer.from("png") };
+  // A channel edit sent as form fields, one of them payload_json, which would move it into blocked category 12.
+  const moved = { files: [file], appendToFormData: true, body: { payload_json: JSON.stringify({ parent_id: "12" }) } };
+  await expect(acting.run(MONARCH, () => rest.patch(Routes.channel("30"), moved))).rejects.toThrow(
+    'Herald refuses the Discord route "/channels/30": its body names payload_json',
+  );
+  await expect(rest.post(Routes.channelMessages("30"), { body: { content: "x", payload_json: "{}" } })).rejects.toBeInstanceOf(
+    RouteRefusedError,
+  );
+  // As discord.js sends them: a sticker's fields as form fields, an emoji's image in JSON, a message's files with the
+  // payload_json @discordjs/rest builds from the body.
+  await rest.post(Routes.guildStickers("1"), {
+    appendToFormData: true,
+    body: { name: "s", tags: "x", description: "" },
+    files: [{ ...file, key: "file" }],
+  });
+  await rest.post(Routes.guildEmojis("1"), { body: { name: "e", image: "data:image/png;base64,cG5n" } });
+  await rest.post(Routes.channelMessages("30"), { body: { content: "hear ye" }, files: [file] });
+  expect(seen).toEqual([
+    "POST /guilds/1/stickers file, name, tags, description",
+    "POST /guilds/1/emojis json",
+    "POST /channels/30/messages files[0], payload_json",
+  ]);
+});
+
 test("a guard installed on a class doesn't stand in for one on its subclass", async () => {
   class BaseRest {
     async queueRequest(_req: { method: string; fullRoute: string }) {
