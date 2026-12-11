@@ -58,7 +58,7 @@ export const taskBuiltins: Builtin[] = [
   },
   {
     usage: "stop <task id>",
-    about: "cancel a task",
+    about: "cancel a task (a courtier: only their own)",
     pattern: new RegExp(`^stop\\s+${TASK_ID}$`, "i"),
     run: (m, { tasks, store, requester }) => {
       const target = m[1]!.toLowerCase();

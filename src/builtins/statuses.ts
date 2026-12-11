@@ -1,16 +1,18 @@
 import { relTime } from "../discord/messages.ts";
-import { ID_DIGITS } from "../util/snowflake.ts";
-import type { Builtin } from "./types.ts";
+import { type Builtin, MEMBER, memberId } from "./types.ts";
 
 export const statusBuiltins: Builtin[] = [
   {
     usage: "status [@member]",
-    about: "the statuses on you in this server, or on someone",
-    // Only a bare `status`, or one with a mention or an id, so "status report on the server" still goes to Claude.
-    pattern: new RegExp(String.raw`^status(?:\s+(?:<@!?(${ID_DIGITS})>|(${ID_DIGITS})))?$`, "i"),
-    run: (m, { statuses, requester, guildId }) => {
+    about: "the statuses on you in this server, or on someone (a mention, an id, @name, or their exact name)",
+    // Only a bare `status`, or one naming someone (MEMBER), so "status report on the server" still goes to Claude.
+    pattern: new RegExp(`^status(?:\\s+${MEMBER})?$`, "i"),
+    run: async (m, env) => {
+      const { statuses, requester, guildId } = env;
+      // Whom first: a word that's nobody's name is a decree ("status report"), with a server or without one.
+      const userId = m[1] === undefined ? requester.id : await memberId(m[1], env);
+      if (typeof userId !== "string") return userId?.reply ?? null;
       if (!guildId) return "Statuses belong to a server, and there's none to look in.";
-      const userId = m[1] ?? m[2] ?? requester.id;
       const yours = userId === requester.id;
       const list = statuses.list(guildId, userId);
       if (!list.length) return `${yours ? "You have" : `<@${userId}> has`} no statuses here.`;

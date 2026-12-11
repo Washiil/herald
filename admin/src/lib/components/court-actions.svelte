@@ -23,12 +23,13 @@
 	const appoint = action({
 		run: (courtName: string) => api.send<CourtChange>("POST", `/api/users/${user.id}/court`, { name: courtName } satisfies AppointRequest),
 		affects: ["users", "overview"],
-		done: (change, courtName) => (change.changed ? `${courtName} joins the court.` : `Renamed them ${courtName}.`),
+		// Worded as court/roster.ts's courtNews words it in Discord.
+		done: (change, courtName) => (change.changed ? `${courtName} is now in the court.` : `Renamed them ${courtName}.`),
 	});
 	const dismiss = action({
 		run: () => api.send<CourtChange>("DELETE", `/api/users/${user.id}/court`),
 		affects: ["users", "tasks", "overview"],
-		done: (change) => `${who} left the court${change.cancelledTasks ? `, and ${change.cancelledTasks} of their tasks were cancelled` : ""}.`,
+		done: (change) => `${who} is no longer in the court.${change.cancelledTasks ? ` Cancelled ${change.cancelledTasks} of their task(s).` : ""}`,
 	});
 
 	function openNaming() {

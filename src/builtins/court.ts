@@ -1,4 +1,4 @@
-import { appointCourtier, dismissCourtier } from "../court/index.ts";
+import { appointCourtier, type CourtPerson, courtNews, dismissCourtier } from "../court/index.ts";
 import { resolveMember } from "../discord/members.ts";
 import { userIdFrom } from "../util/snowflake.ts";
 import type { Builtin, BuiltinEnv } from "./types.ts";
@@ -7,7 +7,7 @@ import type { Builtin, BuiltinEnv } from "./types.ts";
  * A courtier to remove: by mention or id if that's someone in the court (who may have left the server), else by their
  * name in the court list, else by member lookup.
  */
-async function findCourtier(query: string, env: BuiltinEnv): Promise<{ id: string; name: string } | string> {
+async function findCourtier(query: string, env: BuiltinEnv): Promise<CourtPerson | string> {
   const id = userIdFrom(query);
   const listed = id ? env.store.getCourtier(id) : null;
   if (listed) return { id: listed.user_id, name: listed.name };
@@ -36,11 +36,10 @@ export const courtBuiltins: Builtin[] = [
     run: async (m, env) => {
       const target = await resolveMember(m[1]!, env.findMember);
       if (typeof target === "string") return target;
-      const appointed = appointCourtier(env.store, env.monarchId, { id: target.id, name: target.displayName, bot: target.user.bot });
+      const person = { id: target.id, name: target.displayName };
+      const appointed = appointCourtier(env.store, env.monarchId, { ...person, bot: target.user.bot });
       if (typeof appointed === "string") return appointed;
-      return appointed.changed
-        ? `${target.displayName} (<@${target.id}>) joins the court.`
-        : `${target.displayName} is already in the court.`;
+      return appointed.changed ? courtNews.appointed(person) : courtNews.already(person, appointed.renamedFrom);
     },
   },
   {
@@ -52,8 +51,7 @@ export const courtBuiltins: Builtin[] = [
       const courtier = await findCourtier(m[1]!.trim().replace(/^@/, ""), env);
       if (typeof courtier === "string") return courtier;
       const cancelled = dismissCourtier(env, courtier.id);
-      if (cancelled === null) return `${courtier.name} isn't in the court.`;
-      return `${courtier.name} has been removed from the court.${cancelled ? ` Cancelled ${cancelled} of their task(s).` : ""}`;
+      return cancelled === null ? courtNews.notIn(courtier) : courtNews.dismissed(courtier, cancelled);
     },
   },
 ];

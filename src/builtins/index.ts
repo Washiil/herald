@@ -33,10 +33,25 @@ export async function handleBuiltin(command: string, env: BuiltinEnv): Promise<B
   for (const builtin of BUILTINS) {
     const match = c.match(builtin.pattern);
     if (!match) continue;
-    if (builtin.monarchOnly && !isMonarch(env.requester)) return { text: MONARCH_ONLY };
+    // A bare word that's also a form they may use (a courtier's `code`, for `code <task id>`) says how, rather than refusing.
+    if (builtin.monarchOnly && !isMonarch(env.requester)) return usageHint(c, env) ?? { text: MONARCH_ONLY };
     const reply = await builtin.run(match, env);
     if (reply === null) continue;
     return typeof reply === "string" ? { text: reply } : reply;
   }
-  return null;
+  return usageHint(c, env);
+}
+
+/**
+ * A built-in's first word alone ("stop", "forget"), which none of them matched: what follows it, from the usage of each
+ * built-in it starts, rather than a paid decree that has nothing to act on. Those the requester can't use are left out,
+ * and the monarch's refusal stands if that leaves none. Null for anything else, so it goes to Claude.
+ */
+function usageHint(command: string, env: BuiltinEnv): BuiltinReply | null {
+  const word = command.toLowerCase();
+  const forms = BUILTINS.filter((b) => b.usage.split(" ")[0] === word && b.usage.includes(" "));
+  if (!forms.length) return null;
+  const usable = forms.filter((b) => !b.monarchOnly || isMonarch(env.requester));
+  if (!usable.length) return { text: MONARCH_ONLY };
+  return { text: `Usage: ${usable.map((b) => `\`${b.usage}\``).join(" or ")}` };
 }

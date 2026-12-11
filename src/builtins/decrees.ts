@@ -1,5 +1,5 @@
 import { formatUsd } from "../ai/index.ts";
-import type { CommandStatus } from "../db/index.ts";
+import type { CommandRow, CommandStatus, Store } from "../db/index.ts";
 import { commandCode, formatCode } from "../db/index.ts";
 import { relTime } from "../discord/messages.ts";
 import { END_ICON } from "../util/outcome.ts";
@@ -31,9 +31,20 @@ function taskCode(id: string, { store }: BuiltinEnv): BuiltinReply | string | nu
   return codeReply(`Task \`${task.id}\` (${task.status}): ${clip(task.description, HEADER_TEXT)}`, `task-${task.id}.js`, task.code);
 }
 
+/** The latest decree in server `guildId` that ran code, or why there's none to show. */
+function latestWithCode(store: Store, guildId: string | undefined): CommandRow | string {
+  const recent = store.recentCommands(LATEST_WITH_CODE, guildId);
+  const latest = recent.find((r) => commandCode(r).length);
+  if (latest) return latest;
+  return recent.length < LATEST_WITH_CODE
+    ? "No decree here has run code yet."
+    : `None of the last ${LATEST_WITH_CODE} decrees here ran code.`;
+}
+
 /** The code decree `ref` ran, if it was given in this server; else the latest decree here that ran code. */
 function decreeCode(ref: string | undefined, { store, guildId }: BuiltinEnv): BuiltinReply | string {
-  const row = ref ? store.getCommand(Number(ref)) : store.recentCommands(LATEST_WITH_CODE, guildId).find((r) => commandCode(r).length);
+  const row = ref ? store.getCommand(Number(ref)) : latestWithCode(store, guildId);
+  if (typeof row === "string") return row;
   // Decree history is per server (as `history` lists it), so another server's decree isn't found from here.
   if (!row || (guildId && row.guild_id !== guildId)) return "No such decree.";
   const snippets = commandCode(row);

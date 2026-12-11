@@ -97,16 +97,16 @@ DM decrees act on `guild_id` from `herald.toml` if set. Otherwise they act on th
 | `block #channel` / `unblock #channel` | monarch | block or unblock a channel or category (a #mention, an id, or `channel <name>`) |
 | `court` | everyone | list the courtiers |
 | `add <name> to the court` / `remove <name> from the court` | monarch | manage the court (a mention, username or display name; a courtier who left the server is removed by mention or id) |
-| `status [@member]` | everyone | the statuses on you in this server, or on someone (a mention or an id), and when each ends |
+| `status [@member]` | everyone | the statuses on you in this server, or on someone (a mention, an id, `@name` as `add … to the court` finds them, or a word that's exactly one of someone's names; any other word, as in "status report", is a decree), and when each ends |
 | `memory` | everyone | what Herald remembers about you: each note, with its id and when it was saved |
-| `memory <@member>` | everyone | what Herald remembers about someone (a mention or an id) |
+| `memory <@member>` | everyone | what Herald remembers about someone (named as for `status`) |
 | `forget <note id>` (also `forget #12`) | everyone | drop a note Herald keeps on anyone (one on the monarch: the monarch only); "forget that" goes to Claude |
 | `code <task id>` | everyone | show the code a task runs now (or ran, if it has ended); a word no task ever had as its id ("code toast") is a decree |
 | `code [decree #]` | monarch | show the code a decree of this server ran (default: the latest decree); any other word after `code` ("code snake") is a decree |
 | `history` | monarch | this server's last 10 decrees, who gave them, and their cost |
 | `cost` | monarch | estimated Claude spend: today, the last 7 days, all time, and the priciest items |
 
-In a server, prefix them with `@herald`; in a DM, type them as-is.
+In a server, prefix them with `@herald`; in a DM, type them as-is. A command's first word alone (`stop`, `forget`, `block`) answers with how to type it rather than going to Claude.
 
 ## Setup
 

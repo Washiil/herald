@@ -1,6 +1,6 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { appointCourtier, dismissCourtier } from "../../court/index.ts";
+import { appointCourtier, courtNews, dismissCourtier } from "../../court/index.ts";
 import { userIdFrom } from "../../util/snowflake.ts";
 import type { ToolDef } from "../types.ts";
 
@@ -20,17 +20,14 @@ export const manageCourtTool: ToolDef = {
         name: z.string().describe("Their display name, for the court list."),
       }),
       run: async ({ action, user_id, name }) => {
-        const id = userIdFrom(user_id.trim()) ?? user_id;
+        const person = { id: userIdFrom(user_id.trim()) ?? user_id, name };
         if (action === "add") {
-          const appointed = appointCourtier(store, monarchId, { id, name, bot: users?.cache.get(id)?.bot ?? false });
+          const appointed = appointCourtier(store, monarchId, { ...person, bot: users?.cache.get(person.id)?.bot ?? false });
           if (typeof appointed === "string") return `Not added: ${appointed}`;
-          return appointed.changed
-            ? `${name} (${id}) is now in the court.`
-            : `${name} (${id}) was already in the court (now listed as ${name}).`;
+          return appointed.changed ? courtNews.appointed(person) : courtNews.already(person, appointed.renamedFrom);
         }
-        const cancelled = dismissCourtier({ store, tasks }, id);
-        if (cancelled === null) return `${name} was not in the court.`;
-        return `${name} removed from the court; cancelled ${cancelled} of their task(s).`;
+        const cancelled = dismissCourtier({ store, tasks }, person.id);
+        return cancelled === null ? courtNews.notIn(person) : courtNews.dismissed(person, cancelled);
       },
     });
   },

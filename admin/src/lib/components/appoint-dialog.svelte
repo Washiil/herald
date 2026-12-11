@@ -33,7 +33,7 @@
 	const appoint = action({
 		run: (m: MemberMatch) => api.send<CourtChange>("POST", `/api/users/${m.id}/court`, { name: name.trim() } satisfies AppointRequest),
 		affects: ["users", "members", "overview"],
-		done: () => `${name.trim()} joins the court.`,
+		done: () => `${name.trim()} is now in the court.`,
 	});
 
 	function choose(m: MemberMatch) {

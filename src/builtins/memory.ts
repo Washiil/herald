@@ -1,7 +1,6 @@
 import { relTime } from "../discord/messages.ts";
 import { forgetNoteFor, noteRefusal } from "../runtime/memory.ts";
-import { ID_DIGITS } from "../util/snowflake.ts";
-import type { Builtin, BuiltinEnv } from "./types.ts";
+import { type Builtin, type BuiltinEnv, MEMBER, memberId } from "./types.ts";
 
 /**
  * What Herald remembers about `userId`, the most recent first: each note with its id, its age, and who said it if not
@@ -16,7 +15,7 @@ function memoryOf(userId: string, { store, requester, monarchId }: Pick<BuiltinE
   return [`**What I remember about ${whom}**`, ...lines, ...(mayForget ? ["Drop one with `forget <note id>`."] : [])].join("\n");
 }
 
-// Only a bare `memory`, or one with a mention or an id, and `forget` with a note's id, are built-ins: "forget that" and
+// Only a bare `memory`, or one naming someone (MEMBER), and `forget` with a note's id, are built-ins: "forget that" and
 // "memory game please" still go to Claude. Who may forget what is runtime/memory.ts's to decide.
 export const memoryBuiltins: Builtin[] = [
   {
@@ -27,9 +26,12 @@ export const memoryBuiltins: Builtin[] = [
   },
   {
     usage: "memory <@member>",
-    about: "what Herald remembers about someone (a mention or an id)",
-    pattern: new RegExp(String.raw`^memory\s+(?:<@!?(${ID_DIGITS})>|(${ID_DIGITS}))$`, "i"),
-    run: (m, env) => memoryOf(m[1] ?? m[2]!, env),
+    about: "what Herald remembers about someone (a mention, an id, @name, or their exact name)",
+    pattern: new RegExp(`^memory\\s+${MEMBER}$`, "i"),
+    run: async (m, env) => {
+      const id = await memberId(m[1]!, env);
+      return typeof id === "string" ? memoryOf(id, env) : (id?.reply ?? null);
+    },
   },
   {
     usage: "forget <note id>",
