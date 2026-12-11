@@ -18,7 +18,7 @@ export const createTaskTool: ToolDef = {
     betaZodTool({
       name: "create_task",
       description:
-        "Save and start a persistent task. `code` is a setup script with `ctx`, `task` and `discord` in scope that registers behavior via task.on / task.every / task.at and keeps progress in task.state. It runs now and again on every restart. Returns the task id, or the error if setup failed (then nothing was saved as active).",
+        "Save and start a persistent task. `code` is a setup script with `ctx`, `task` and `discord` in scope that registers behavior via task.on / task.command / task.every / task.at and keeps progress in task.state. It runs now and again on every restart. Returns the task id, or the error if setup failed (then nothing was saved as active).",
       inputSchema: z.object({
         description: z.string().describe("A short description shown in the task list, e.g. 'React 🔔 to Z's messages'."),
         code: z.string().describe("The setup script."),

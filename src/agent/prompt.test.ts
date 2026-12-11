@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { BASE_PROMPT, COURTIER_LIMITS } from "./prompt.ts";
+import { BASE_PROMPT, COURTIER_LIMITS, TASK_DOCS } from "./prompt.ts";
 
 /**
  * The decree prompt's Courtiers section, word for word: sharing its limits with the admin panel's Studio (COURTIER_LIMITS)
@@ -15,4 +15,29 @@ test("the decree prompt's Courtiers section reads as it did, the limits the Stud
   expect(COURTIERS).toContain(` ${COURTIER_LIMITS} `);
   expect(COURTIER_LIMITS).toStartWith("A courtier's decree may only do mild things:");
   expect(COURTIER_LIMITS).toEndWith("member.edit({ roles, ... }) is blocked.");
+});
+
+test("the task docs, which decrees, the Studio and the copilot share, teach task.command for what's said to Herald, and where to see the phrases taken", () => {
+  expect(BASE_PROMPT).toContain(TASK_DOCS);
+  expect(TASK_DOCS).toContain(
+    '- task.command(phrase, async (message, rest) => { ... }): answers "@herald <phrase>" in this task\'s server',
+  );
+  expect(TASK_DOCS).toContain("use task.command, never a messageCreate listener watching for the words");
+  expect(TASK_DOCS).toContain("The active tasks in the context say which commands each claims");
+  expect(TASK_DOCS).toContain("A reply that follows up a decree");
+  expect(TASK_DOCS).toContain("in a DM, message.guild and message.member are null: use ctx.guild");
+});
+
+test("the task docs tell Claude a command answers anyone, so its code must hold up to strangers: their input, their spend, their words", () => {
+  for (const rule of [
+    "never a word a decree might start with",
+    "Answer bad input with a reply rather than throwing",
+    "keep a cooldown in task.state",
+    "await ctx.decree(rest, { as: message.author }), never as the task's owner by default",
+    "post them with allowedMentions: { parse: [] }",
+  ])
+    expect(TASK_DOCS).toContain(rule);
+  // The example that posts people's words back does so unable to ping anyone, and keeps a bounded list.
+  expect(TASK_DOCS).toContain("await message.reply({ content: quote, allowedMentions: { parse: [] } });");
+  expect(TASK_DOCS).toContain("task.state.quotes = [...task.state.quotes, rest.slice(0, 300)].slice(-100);");
 });

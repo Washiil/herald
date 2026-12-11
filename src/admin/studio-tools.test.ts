@@ -49,7 +49,7 @@ store.db.exec("CREATE TABLE x_rings (user_id TEXT, at INTEGER)");
 const runTask = async (code: string, guildId: string, ownerId?: string) =>
   (await herald.tasks.create({ description: `pet in ${guildId}`, code, commandId: null, ctx: {} as any, guildId, ownerId })).id;
 const pet = await runTask(
-  `task.state.hunger = 3; task.expose("hunger"); task.on("task:pet.fed", () => {}); task.on("messageCreate", () => {}); task.emit("pet.born");`,
+  `task.state.hunger = 3; task.expose("hunger"); task.on("task:pet.fed", () => {}); task.on("messageCreate", () => {}); task.emit("pet.born"); task.command("pet", () => {});`,
   "g1",
   COURTIER,
 );
@@ -168,6 +168,7 @@ test("Claude looks up channels, roles, members, kv keys, tables, tasks and statu
       id: pet,
       description: "pet in g1",
       owner: `courtier Colden (${COURTIER})`,
+      commands: ["pet"],
       hears: ["task:pet.fed"],
       emits: ["task:pet.born"],
       exposes: ["hunger"],

@@ -69,7 +69,7 @@ Notes:
 - commands holds every decree. Its status is running, ok, error (it failed) or declined (refused by rule: courtier limits, blocked channels or code, the monarch's standing instructions, or something Claude won't do). Failed means status = 'error' only: a declined decree didn't fail. outcome is how it ended, in words.
 - A decree a task issued (ctx.decree) names it in commands.task_id; its user_id is whom it ran as, and who it's charged to. tasks.written_by_task names the task whose decree wrote a task's code (that task can then issue none).
 - herald_notes holds what Herald remembers about people (user_id is who a note is about, by_user who said it, command_id the decree that saved it, null if saved in the panel); herald_statuses holds the statuses code puts on members, per server.
-- inbound_messages logs every DM and @mention Herald got; handled_as is ignored, builtin or decree.
+- inbound_messages logs every DM and @mention Herald got; handled_as is ignored, builtin, decree or task (a task's command, task.command, which the task answered: task_id names it, and the sender may be anyone, strangers too).
 - outbound_dms logs every DM Herald sent (user_id is who it went to; files counts its attachments). Both are pruned after a while.
 - ${studio}
 - Tables starting x_ were made by the bot's generated code.

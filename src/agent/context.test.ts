@@ -68,6 +68,15 @@ test("an active task's line says whose it is, the task events it hears and sends
   expect(taskLine(pet)).toBe("- t1ab: Pet"); // a dormant task, or one that shares nothing
 });
 
+test("an active task's line says the commands it claims first, quoted, so a new task picks a phrase that's free", () => {
+  const quotes = { id: "t2cd", description: "Quotes", ownerId: null, guildId: "g", commands: ["quote", "quote add"] };
+  expect(taskLine(quotes)).toBe('- t2cd: Quotes (commands "quote", "quote add")');
+  expect(taskLine({ ...quotes, commands: ["quote"], hears: ["task:pet.fed"], exposes: ["count"] })).toBe(
+    '- t2cd: Quotes (commands "quote"; hears task:pet.fed; exposes count)',
+  );
+  expect(taskLine({ ...quotes, commands: [] })).toBe("- t2cd: Quotes");
+});
+
 test("the statuses in use in the server get one line, name and how many have each; none, no line", () => {
   expect(statusLines([])).toEqual([]);
   expect(

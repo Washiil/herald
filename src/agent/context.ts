@@ -137,22 +137,32 @@ export function ownerNote(ownerId: string | null): string {
   return ownerId ? ` (courtier ${ownerId}'s)` : "";
 }
 
-/** What a task shares with other tasks, in the order its line says it: the events it hears and sends, the state keys it exposes. */
-const SHARED = ["hears", "emits", "exposes"] as const satisfies readonly (keyof TaskSummary)[];
+/**
+ * What a task offers other tasks, or keeps from them, in the order its line says it, and how each of its values reads:
+ * the command phrases it claims (quoted, as they hold spaces), the events it hears and sends, the state keys it exposes.
+ */
+const SHARED = {
+  commands: (phrase: string) => `"${inert(phrase)}"`,
+  hears: inert,
+  emits: inert,
+  exposes: inert,
+} satisfies Partial<Record<keyof TaskSummary, (value: string) => string>>;
 
 /**
- * " (hears Herald's posts, task:pet.fed; emits task:pet.died; exposes hunger)" for a task that shares any of SHARED (or
- * hears Herald's own posts), "" for one that doesn't.
+ * ' (commands "quote", "quote add"; hears Herald's posts, task:pet.fed; emits task:pet.died; exposes hunger)' for a task
+ * that has any of SHARED (or hears Herald's own posts), "" for one that doesn't.
  */
 function sharedNote(t: TaskSummary): string {
   const listed = { ...t, hears: [...(t.hearsHerald ? ["Herald's posts"] : []), ...(t.hears ?? [])] };
-  const parts = SHARED.flatMap((key) => (listed[key]?.length ? [`${key} ${listed[key].map(inert).join(", ")}`] : []));
+  const parts = (Object.keys(SHARED) as (keyof typeof SHARED)[]).flatMap((key) =>
+    listed[key]?.length ? [`${key} ${listed[key].map(SHARED[key]).join(", ")}`] : [],
+  );
   return parts.length ? ` (${parts.join("; ")})` : "";
 }
 
 /**
- * An active task as Claude is shown it: its id, what it does, whose it is, and what it shares with other tasks. Its
- * description and what it shares were written by code or a decree, so they're inert.
+ * An active task as Claude is shown it: its id, what it does, whose it is, the commands it claims and what it shares with
+ * other tasks. Its description and the rest were written by code or a decree, so they're inert.
  */
 export function taskLine(t: TaskSummary): string {
   return `- ${t.id}: ${inert(t.description)}${ownerNote(t.ownerId)}${sharedNote(t)}`;
