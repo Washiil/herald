@@ -7,7 +7,7 @@ export const SECTION_GROUPS = ["Herald", "You", "About"] as const;
 
 export const SECTIONS = [
 	{ id: "general", group: "Herald", title: "General", description: "How Herald thinks. Changes apply to its next Claude call, without a restart.", anchors: ["model"] },
-	{ id: "court", group: "Herald", title: "Court", description: "Who may command Herald besides the monarch. Removing a courtier cancels their tasks." },
+	{ id: "court", group: "Herald", title: "Court", description: "Who may command Herald besides the monarch, and the powers granted each. Removing a courtier cancels their tasks and takes their powers." },
 	{
 		id: "channels",
 		group: "Herald",

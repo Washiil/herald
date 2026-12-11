@@ -87,8 +87,8 @@
 		bind:open={dismissing}
 		title={`Remove ${who} from the court?`}
 		description={user.activeTasks
-			? `Their ${user.activeTasks} active task${user.activeTasks === 1 ? "" : "s"} will be cancelled, and they lose a courtier's powers.`
-			: "They lose a courtier's powers. They have no active tasks."}
+			? `Their ${user.activeTasks} active task${user.activeTasks === 1 ? "" : "s"} will be cancelled; they can no longer command Herald, and lose any powers you granted them.`
+			: "They can no longer command Herald, and lose any powers you granted them. They have no active tasks."}
 		confirm="Remove"
 		onconfirm={() => dismiss.mutate(undefined)}
 	/>

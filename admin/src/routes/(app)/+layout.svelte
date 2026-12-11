@@ -13,7 +13,7 @@
 	import { crumb } from "#lib/crumb.svelte.ts";
 	import { live } from "#lib/live.svelte.ts";
 	import { LAYOUTS, pageOf } from "#lib/nav.ts";
-	import { COURTIER_POWERS } from "#lib/people.ts";
+	import { COURTIER_PANEL } from "#lib/people.ts";
 	import { session } from "#lib/session.ts";
 	import type { LayoutProps } from "./$types";
 
@@ -52,7 +52,7 @@
 				{/if}
 			</nav>
 			{#if session.user && !session.isMonarch}
-				<Badge variant="outline" title={`You're signed in as a courtier. ${COURTIER_POWERS}`}>Your own tasks</Badge>
+				<Badge variant="outline" title={`You're signed in as a courtier. ${COURTIER_PANEL}`}>Your own tasks</Badge>
 			{/if}
 			<!-- The sidebar has Herald's status and search; on a phone, where it's tucked away, they're here too. -->
 			<div class="ml-auto md:hidden"><OnlineStatus /></div>

@@ -26,11 +26,15 @@
 	import { nameDetail } from "#lib/crumb.svelte.ts";
 	import { lastDays } from "#lib/days.ts";
 	import { ago, count, usd } from "#lib/format.ts";
+	import { powerLabels } from "#lib/powers.ts";
 	import { queries } from "#lib/queries.ts";
 
 	const user = createQuery(() => queries.user(page.params.id!));
 	const u = $derived(user.data);
 	nameDetail(() => u?.name);
+	/** A courtier's powers, read only: the monarch grants them in Settings › Court. */
+	const offered = createQuery(() => queries.powers());
+	const powers = $derived(u && offered.data ? powerLabels(offered.data, u.powers) : []);
 
 	/** Where the latest stretch ends: a value of its own, so a refetch that leaves it where it was changes nothing below. */
 	const latestEnd = $derived(u?.older);
@@ -68,6 +72,9 @@
 		{#snippet meta()}
 			<StatusBadge kind="role" status={u.role} />
 			<span class="w-full font-mono text-xs text-muted-foreground">{u.id}</span>
+			{#if u.role === "courtier" && offered.data}
+				<span class="w-full text-xs text-muted-foreground">{powers.length ? `Powers: ${powers.join(", ")}` : "No extra powers"}</span>
+			{/if}
 		{/snippet}
 		{#snippet actions()}<CourtActions user={u} />{/snippet}
 	</PageHeader>

@@ -59,7 +59,7 @@
 		<form class="grid gap-4" onsubmit={submit}>
 			<Dialog.Header>
 				<Dialog.Title>Appoint a courtier</Dialog.Title>
-				<Dialog.Description>Courtiers can give mild decrees; Herald enforces the limits.</Dialog.Description>
+				<Dialog.Description>Courtiers can give mild decrees, and use any powers you grant them in Settings › Court; Herald enforces both.</Dialog.Description>
 			</Dialog.Header>
 			<div class="relative">
 				<Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />

@@ -14,7 +14,7 @@ export function mayChange(user: Pick<SessionUser, "id" | "role"> | null | undefi
 }
 
 /** What a courtier may do in the panel, for wherever it says so. */
-export const COURTIER_POWERS = "You can build and change your own tasks and Studio sessions, and ask Claude about anything you can see; everything else here is read-only.";
+export const COURTIER_PANEL = "You can build and change your own tasks and Studio sessions, and ask Claude about anything you can see; everything else here is read-only.";
 
 /** Up to two letters standing for a name, for a picture that's missing: "The Queen" is "TQ", "colden_" is "C". */
 export function initials(name: string): string {

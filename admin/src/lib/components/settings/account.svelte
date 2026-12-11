@@ -4,7 +4,7 @@
 	import StatusBadge from "#lib/components/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import UserAvatar from "#lib/components/user-avatar.svelte";
-	import { COURTIER_POWERS } from "#lib/people.ts";
+	import { COURTIER_PANEL } from "#lib/people.ts";
 	import { logout, session } from "#lib/session.ts";
 	import SettingsGroup from "./settings-group.svelte";
 	import SettingsRow from "./settings-row.svelte";
@@ -26,7 +26,7 @@
 				{#if session.isMonarch}
 					The whole panel is yours to change.
 				{:else}
-					{COURTIER_POWERS}
+					{COURTIER_PANEL}
 				{/if}
 			</span>
 		</div>

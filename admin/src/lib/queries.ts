@@ -17,6 +17,7 @@ import type {
 	ModelSettings,
 	LogsResponse,
 	OverviewResponse,
+	PowersResponse,
 	ProvidersResponse,
 	StudioSessionDetail,
 	StudioSessionsResponse,
@@ -44,6 +45,7 @@ export const keys = {
 	members: ["members"],
 	studio: ["studio"],
 	guilds: ["guilds"],
+	powers: ["powers"],
 } as const;
 
 export type Topic = keyof typeof keys;
@@ -100,6 +102,14 @@ export const queries = {
 	users: () => queryOptions({ queryKey: keys.users, queryFn: fetchUsers, select: (r) => r.users }),
 	user: (id: string) =>
 		queryOptions({ queryKey: [...keys.users, id], queryFn: ({ signal }) => api.get<UserDetail>(`/api/users/${id}`, { signal }) }),
+	/** The powers the monarch may grant a courtier, from Herald's own list: it changes only with Herald. */
+	powers: () =>
+		queryOptions({
+			queryKey: keys.powers,
+			queryFn: ({ signal }) => api.get<PowersResponse>("/api/powers", { signal }),
+			select: (r) => r.powers,
+			staleTime: Number.POSITIVE_INFINITY,
+		}),
 	inbox: (filter: InboxFilter) => paged<InboxResponse[number]>([...keys.inbox, filter], "/api/inbox", { ...filter }, (m) => m.id),
 	/** Every decree, or just those with `status`. */
 	decrees: (status?: CommandStatus) => paged<DecreesResponse[number]>([...keys.decrees, { status }], "/api/decrees", { status }, (d) => d.id),
