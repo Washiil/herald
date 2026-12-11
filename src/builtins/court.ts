@@ -1,4 +1,5 @@
-import { appointCourtier, type CourtPerson, courtNews, dismissCourtier } from "../court/index.ts";
+import { appointCourtier, type CourtPerson, courtNews, dismissCourtier, grantedTo } from "../court/index.ts";
+import type { CourtierRow } from "../db/index.ts";
 import { resolveMember } from "../discord/members.ts";
 import { userIdFrom } from "../util/snowflake.ts";
 import type { Builtin, BuiltinEnv } from "./types.ts";
@@ -21,11 +22,16 @@ async function findCourtier(query: string, env: BuiltinEnv): Promise<CourtPerson
 export const courtBuiltins: Builtin[] = [
   {
     usage: "court",
-    about: "list the courtiers",
+    about: "list the courtiers, and the powers the monarch granted each",
     pattern: /^(the\s+)?court$/i,
     run: (_, { store }) => {
       const list = store.courtiers();
-      return list.length ? `**The court**\n${list.map((r) => `<@${r.user_id}> (${r.name})`).join("\n")}` : "The court is empty.";
+      if (!list.length) return "The court is empty.";
+      const line = (r: CourtierRow) => {
+        const powers = grantedTo(store, r.user_id).map((power) => power.label);
+        return `<@${r.user_id}> (${r.name})${powers.length ? `: ${powers.join(", ")}` : ""}`;
+      };
+      return `**The court**\n${list.map(line).join("\n")}`;
     },
   },
   {

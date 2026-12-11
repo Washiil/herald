@@ -57,6 +57,7 @@ test("help has aliases and explains DMs and the court", async () => {
   );
   expect(await run("help")).toContain("In a DM: just type it");
   expect(await run("help")).toContain("Courtiers may give only mild decrees");
+  expect(await run("help")).toContain("and whatever powers the monarch grants them besides (`court` lists them)");
 });
 
 test("tasks and stop", async () => {
@@ -163,6 +164,15 @@ test("courtiers may stop only their own tasks and not use monarch-only commands"
   expect(await run(`code \`${theirs.id}\``, COURTIER)).toContain('task.on("x", () => {})');
   expect(await run(`stop ${theirs.id}`, COURTIER)).toBe(`No active task with id ${theirs.id}.`); // ended, but a task's id
   expect(await run("court", COURTIER)).toBe("The court is empty.");
+});
+
+test("court lists each courtier with the powers the monarch granted them, by label in the registry's order, for anyone to read", async () => {
+  const { store, run } = setup();
+  store.addCourtier("c1", "Colden");
+  store.addCourtier("c2", "Viv");
+  store.setCourtierPowers("c1", ["roles", "summon-dragons", "kick"]);
+  const court = "**The court**\n<@c1> (Colden): Kick members, Manage roles\n<@c2> (Viv)";
+  expect([await run("court"), await run("the court", COURTIER)]).toEqual([court, court]);
 });
 
 test("adding and removing courtiers by name, with ambiguity and their tasks cleaned up", async () => {

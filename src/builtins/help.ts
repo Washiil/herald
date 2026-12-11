@@ -5,7 +5,7 @@ const INTRO = `**Herald** carries out plain-English decrees.
 **Decrees**
 In a server: \`@herald <decree>\`. In a DM: just type it.
 ⏳ working · ✅ done · ❌ failed · 🚫 declined (I'll DM you why)
-Courtiers may give only mild decrees: posting (as Herald or a persona), reading, reacting, buttons and polls, nicknames, timeouts and voice.`;
+Courtiers may give only mild decrees: posting (as Herald or a persona), reading, reacting, buttons and polls, nicknames, timeouts and voice, and whatever powers the monarch grants them besides (\`court\` lists them).`;
 
 /** A built-in's line in the help text: how to type it, what it does, and 👑 if it's the monarch's alone. */
 const line = (b: Builtin) => `\`${b.usage}\` — ${b.about}${b.monarchOnly ? " 👑" : ""}`;
