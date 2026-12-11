@@ -13,9 +13,17 @@ interface Parented {
   parentId?: string | null;
 }
 
+/** A channel id as Discord writes ids: digits, not led by a zero. */
+const PLAIN_ID = /^[1-9]\d*$/;
+
 export class ChannelBlockedError extends Error {
+  /** `channelId` is the blocked channel, or an id Herald can't be sure isn't one (see blockedChannelIn). */
   constructor(channelId: string) {
-    super(`Channel ${channelId} is blocked: Herald stays out of it.`);
+    super(
+      PLAIN_ID.test(channelId)
+        ? `Channel ${channelId} is blocked: Herald stays out of it.`
+        : `Channel id ${JSON.stringify(channelId)} isn't written as Discord writes ids, so Herald can't tell it isn't a blocked channel: give it plainly.`,
+    );
     this.name = "ChannelBlockedError";
   }
 }
@@ -39,6 +47,8 @@ export interface GuardedRequest {
   fullRoute: string;
   query?: URLSearchParams;
   body?: unknown;
+  /** Whether the body is sent as given, unread by JSON (neither Herald nor discord.js does so): no guard could read it. */
+  passThroughBody?: boolean;
 }
 
 /**
@@ -53,12 +63,38 @@ export interface HeraldWebhooks {
 const CHANNEL_ROUTE = /^\/channels\/(\d+)/;
 /** Any route on one webhook: its id, and what follows (`/<token>` to post, `/<token>/messages/<id>` for a message). */
 export const WEBHOOK_ROUTE = /^\/webhooks\/(\d+)(\/.*)?$/;
-/** Body fields that point at a channel: moving a member to voice, creating a channel in a category. */
-const CHANNEL_FIELDS = ["channel_id", "parent_id"] as const;
+/**
+ * Body fields that point at a channel: moving a member to voice, creating or moving a channel in a category, following
+ * a channel into another, and the server's own channels (where Discord posts its system messages, its rules, its updates
+ * and safety alerts, and the voice channel it moves idle members to).
+ */
+const CHANNEL_FIELDS = [
+  "channel_id",
+  "parent_id",
+  "webhook_channel_id",
+  "system_channel_id",
+  "rules_channel_id",
+  "public_updates_channel_id",
+  "safety_alerts_channel_id",
+  "afk_channel_id",
+] as const;
+
+/** Whether `value` is an object whose fields may be read (not an array). */
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
 /**
- * The channels a Discord API request touches: the one in its route (or, for one of Herald's webhooks, the channel it
- * posts in), the thread its query names (a webhook post in a thread), and any its body points at.
+ * A channel a body names, as JSON will send it: a string as it is, a number as its digits; null for none. Anything else
+ * (a bigint, an object, which may turn themselves into any id as they're sent) is named by its type, which no channel
+ * id matches, so it's refused.
+ */
+function bodyChannel(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  return typeof value === "string" || typeof value === "number" ? String(value) : `(${typeof value})`;
+}
+
+/**
+ * The channels a Discord API request touches, as written: the one in its route (or, for one of Herald's webhooks, the
+ * channel it posts in), the thread its query names (a webhook post in a thread), and any its body points at.
  */
 function channelsInRequest(request: GuardedRequest, webhooks?: HeraldWebhooks): string[] {
   const ids: string[] = [];
@@ -70,17 +106,17 @@ function channelsInRequest(request: GuardedRequest, webhooks?: HeraldWebhooks): 
   const thread = request.query?.get("thread_id");
   if (thread) ids.push(thread);
   const body = request.body;
-  if (!body || typeof body !== "object" || Array.isArray(body)) return ids;
-  for (const field of CHANNEL_FIELDS) {
-    const value = (body as Record<string, unknown>)[field];
-    if (typeof value === "string") ids.push(value);
-  }
-  return ids;
+  if (!isRecord(body)) return ids;
+  const named = CHANNEL_FIELDS.map((field) => body[field]);
+  return [...ids, ...named.map(bodyChannel).filter((id): id is string => id !== null)];
 }
 
-/** The blocked channel a request touches, or null if it touches none. */
+/**
+ * The blocked channel a request touches, or null if it touches none. An id written as Discord never writes ids ("0400…"
+ * led by a zero, " 400", 4.5, a bigint) counts as one: Discord may read it as a channel other than the one checked.
+ */
 export function blockedChannelIn(request: GuardedRequest, isBlocked: IsBlocked, webhooks?: HeraldWebhooks): string | null {
-  return channelsInRequest(request, webhooks).find(isBlocked) ?? null;
+  return channelsInRequest(request, webhooks).find((id) => !PLAIN_ID.test(id) || isBlocked(id)) ?? null;
 }
 
 // --- gateway events ---

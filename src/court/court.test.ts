@@ -483,6 +483,36 @@ test("requests touching a blocked channel are found by route or by body", () => 
   expect(req("/channels/100/messages")).toBeNull(); // 10 is a prefix, not the id
   expect(req("/guilds/1/members/2", { channel_id: null })).toBeNull();
   expect(req("/guilds/1/members")).toBeNull();
+  // The server's own channels, as guild.setSystemChannel(), setRulesChannel(), setAFKChannel() and the like set them.
+  for (const field of [
+    "system_channel_id",
+    "rules_channel_id",
+    "public_updates_channel_id",
+    "safety_alerts_channel_id",
+    "afk_channel_id",
+  ]) {
+    expect([field, req("/guilds/1", { [field]: "10" }), req("/guilds/1", { [field]: "30" })]).toEqual([field, "10", null]);
+  }
+  // Following a channel into a blocked one, as channel.addFollower() does.
+  expect([
+    req("/channels/30/followers", { webhook_channel_id: "10" }),
+    req("/channels/30/followers", { webhook_channel_id: "31" }),
+  ]).toEqual(["10", null]);
+  // An id written as Discord never writes one counts as blocked: Discord may read "012" as channel 12, a number as JSON
+  // sends it, and " 10" as who knows.
+  expect(req("/channels/30", { parent_id: "012" })).toBe("012");
+  expect(req("/guilds/1/channels", { name: "x", parent_id: 12 })).toBe("12");
+  expect(req("/guilds/1/channels", { name: "x", parent_id: 30 })).toBeNull();
+  expect(req("/guilds/1/members/2", { channel_id: " 10" })).toBe(" 10");
+  expect(req("/guilds/1/members/2", { channel_id: 10.5 })).toBe("10.5");
+  // Nor anything else, which JSON may send as any id: a bigint once code gives bigints a toJSON, an object with its own.
+  expect(req("/channels/30", { parent_id: 12n })).toBe("(bigint)");
+  expect(req("/channels/30", { parent_id: { toJSON: () => "12" } })).toBe("(object)");
+  expect(req("/guilds/1/members/2", { channel_id: true })).toBe("(boolean)");
+  expect([new ChannelBlockedError("10").message, new ChannelBlockedError("012").message]).toEqual([
+    "Channel 10 is blocked: Herald stays out of it.",
+    `Channel id "012" isn't written as Discord writes ids, so Herald can't tell it isn't a blocked channel: give it plainly.`,
+  ]);
 });
 
 test("a post through one of Herald's webhooks touches the channel it posts in, and the thread its query names", () => {
@@ -497,13 +527,14 @@ test("a post through one of Herald's webhooks touches the channel it posts in, a
   expect(post("70")).toBe("10"); // its channel is blocked
   expect(post("77")).toBeNull();
   expect(post("77", "20")).toBe("20"); // a thread of a blocked channel
+  expect(post("77", "020")).toBe("020"); // ...led by a zero
   expect(post("88")).toBeNull(); // not Herald's: its channel isn't known
 });
 
 test("the REST guard keeps everyone, the monarch included, out of blocked channels", async () => {
   class BlockingRest {
     calls: string[] = [];
-    async queueRequest(req: { method: string; fullRoute: string }) {
+    async queueRequest(req: { method: string; fullRoute: string; body?: unknown; passThroughBody?: boolean }) {
       this.calls.push(`${req.method} ${req.fullRoute}`);
       return "ok";
     }
@@ -513,9 +544,18 @@ test("the REST guard keeps everyone, the monarch included, out of blocked channe
   const post = (channel: string) => ({ method: "POST", fullRoute: `/channels/${channel}/messages` });
   await expect(rest.queueRequest(post("10"))).rejects.toBeInstanceOf(ChannelBlockedError);
   await expect(acting.run(MONARCH, () => rest.queueRequest(post("21")))).rejects.toBeInstanceOf(ChannelBlockedError);
+  // The server's own channels pointed at a blocked one, or at one led by a zero.
+  for (const body of [{ system_channel_id: "10" }, { afk_channel_id: "12" }, { rules_channel_id: "010" }]) {
+    const edit = { method: "PATCH", fullRoute: "/guilds/1", body };
+    await expect(acting.run(MONARCH, () => rest.queueRequest(edit))).rejects.toBeInstanceOf(ChannelBlockedError);
+  }
   await expect(acting.run(COURTIER, () => rest.queueRequest({ method: "GET", fullRoute: "/channels/10/messages" }))).rejects.toBeInstanceOf(
     ChannelBlockedError,
   );
+  // A body sent as given (passThroughBody) is read by no guard, so it isn't sent at all, by anyone.
+  const forward = JSON.stringify({ message_reference: { type: 1, message_id: "5", channel_id: "10" } });
+  const unread = acting.run(MONARCH, () => rest.queueRequest({ ...post("30"), body: forward, passThroughBody: true }));
+  await expect(unread).rejects.toThrow(`Herald refuses the Discord route "/channels/30/messages": its body would be sent as given`);
   expect(await acting.run(MONARCH, () => rest.queueRequest(post("30")))).toBe("ok");
   expect(rest.calls).toEqual(["POST /channels/30/messages"]);
 });

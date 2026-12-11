@@ -161,22 +161,26 @@ export function routeAsWritten(route: string): boolean {
   return decodeURIComponent(new URL(route, "https://discord.invalid").pathname) === decoded;
 }
 
-/** A route the guards can't check, refused for everyone (see routeAsWritten). */
+/**
+ * A request the guards can't check, refused for everyone, saying `why`: by default, that its route wouldn't reach Discord
+ * as written (see routeAsWritten).
+ */
 export class RouteRefusedError extends Error {
-  constructor(route: string) {
-    super(
-      `Herald refuses the Discord route ${JSON.stringify(shownRoute(route))}: it wouldn't reach Discord as written. Use the plain route.`,
-    );
+  constructor(route: string, why = "it wouldn't reach Discord as written. Use the plain route.") {
+    super(`Herald refuses the Discord route ${JSON.stringify(shownRoute(route))}: ${why}`);
     this.name = "RouteRefusedError";
   }
 }
 
+/** Why a request whose body is sent as given (passThroughBody) is refused: no guard can read what it says. */
+const UNREAD_BODY = "its body would be sent as given (passThroughBody), which Herald can't read. Send it as discord.js does.";
+
 /**
  * Patches discord.js's REST layer so every API request made while a courtier is acting is checked
  * against the allowlist, and no request from anyone may touch a blocked channel (a post through one
- * of Herald's `webhooks` counts as a post in its channel) or use a route that wouldn't reach Discord as
- * written. All discord.js calls go through `queueRequest`. `heraldId` and `applicationId` are Herald's user and
- * application ids, once it's logged in.
+ * of Herald's `webhooks` counts as a post in its channel), use a route that wouldn't reach Discord as
+ * written, or send a body unread. All discord.js calls go through `queueRequest`. `heraldId` and `applicationId` are
+ * Herald's user and application ids, once it's logged in.
  */
 export function installRestGuard(
   rest: object,
@@ -191,6 +195,7 @@ export function installRestGuard(
   patchOnce(proto, "__heraldGuarded", () =>
     wrapMethod(proto, "queueRequest", function (this: unknown, original: (request: CourtierRequest) => Promise<unknown>, request) {
       if (!routeAsWritten(request.fullRoute)) return Promise.reject(new RouteRefusedError(request.fullRoute));
+      if (request.passThroughBody) return Promise.reject(new RouteRefusedError(request.fullRoute, UNREAD_BODY));
       const blocked = opts.isBlockedChannel ? blockedChannelIn(request, opts.isBlockedChannel, opts.webhooks) : null;
       if (blocked) return Promise.reject(new ChannelBlockedError(blocked));
       if (!isCourtier(acting.getStore())) return original.call(this, request);
