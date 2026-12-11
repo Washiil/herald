@@ -46,6 +46,13 @@
 	const where = (m: InboxMessage) => (m.is_dm ? "DM" : `#${m.channelName ?? m.channel_id}`);
 </script>
 
+<!-- What handled a message, as a badge that opens it: the decree it gave, or the task whose command it was. -->
+{#snippet handledBy(href: string, what: string, id: string, title: string)}
+	<a {href} class={["inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[11px] font-medium hover:opacity-80", TONE_BADGE.neutral]} {title}
+		>{what} <span class="font-mono">{id}</span></a
+	>
+{/snippet}
+
 <PageHeader />
 
 <div class="mb-4 flex flex-wrap items-center gap-2">
@@ -102,11 +109,9 @@
 									</span>
 									<span class="ml-auto flex items-center gap-2">
 										{#if m.command_id !== null}
-											<a
-												href={`/decrees/${m.command_id}`}
-												class={["inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[11px] font-medium hover:opacity-80", TONE_BADGE.neutral]}
-												title="Open the decree it gave">decree <span class="font-mono">#{m.command_id}</span></a
-											>
+											{@render handledBy(`/decrees/${m.command_id}`, "decree", `#${m.command_id}`, "Open the decree it gave")}
+										{:else if m.task_id !== null}
+											{@render handledBy(`/tasks/${m.task_id}`, "task", m.task_id, "Open the task whose command it was")}
 										{:else}
 											<StatusBadge kind="handled" status={m.handled_as} />
 										{/if}

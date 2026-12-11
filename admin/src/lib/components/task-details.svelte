@@ -5,12 +5,15 @@
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import StatusDot from "#lib/components/status-dot.svelte";
 	import { stamp } from "#lib/format.ts";
+	import { trigger } from "#lib/tasks.ts";
 
 	/**
-	 * How a task has been doing: its runs, whether it's failing, when it ran, started and ended, its last error, and the
-	 * decrees it issued (ctx.decree), or why it may issue none.
+	 * How a task has been doing: its runs, whether it's failing, what sets it off (while it runs: the commands it claims, its
+	 * listeners and timers), when it ran, started and ended, its last error, and the decrees it issued (ctx.decree), or why it
+	 * may issue none.
 	 */
 	let { task }: { task: TaskDetail } = $props();
+	const setOff = $derived(trigger(task.pulse));
 	const stats = $derived([
 		{ label: "Runs", value: String(task.runs) },
 		{ label: "Failing", value: task.failures ? `${task.failures}× in a row` : "no", bad: !!task.failures },
@@ -30,6 +33,10 @@
 	</div>
 	<p class="text-xs text-muted-foreground">{TASK_STATE_HINT[taskState(task)]}</p>
 	<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+		{#if setOff}
+			<dt class="text-muted-foreground">Sets it off</dt>
+			<dd class="wrap-anywhere">{setOff}</dd>
+		{/if}
 		<dt class="text-muted-foreground">Created</dt>
 		<dd><RelativeTime at={task.created_at} /></dd>
 		{#if task.ended_at}

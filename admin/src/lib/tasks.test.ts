@@ -15,7 +15,7 @@ test("a timer's period reads in the largest unit it's a whole number of", () => 
 	expect(every(1500)).toBe("every 2 s"); // Herald's timers are whole seconds at the least
 });
 
-test("a task's trigger says what it listens to and its timers", () => {
+test("a task's trigger says the commands it claims, what it listens to and its timers", () => {
 	expect(trigger(null)).toBeNull();
 	expect(trigger(pulse())).toBeNull();
 	expect(trigger(pulse({ events: ["messageCreate"] }))).toBe("listener · messageCreate");
@@ -26,6 +26,11 @@ test("a task's trigger says what it listens to and its timers", () => {
 	expect(trigger(pulse({ nextRunAt: 1 }))).toBe("timer · once");
 	expect(trigger(pulse({ events: ["guildMemberAdd", "messageCreate"], every: [86_400_000] }))).toBe(
 		"listener · guildMemberAdd, messageCreate · timer · every day",
+	);
+	// The commands it claims come first, each quoted, as a phrase may hold spaces.
+	expect(trigger(pulse({ commands: ["quote"] }))).toBe('command · "quote"');
+	expect(trigger(pulse({ commands: ["quote", "quote add"], events: ["messageCreate"] }))).toBe(
+		'command · "quote", "quote add" · listener · messageCreate',
 	);
 });
 

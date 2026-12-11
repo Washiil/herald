@@ -24,8 +24,8 @@ type Describe<K extends AdminEvent["type"]> = (data: Extract<AdminEvent, { type:
 
 const DESCRIBE: { [K in AdminEvent["type"]]: Describe<K> } = {
 	message: (m, nameOf) => ({
-		text: `${nameOf(m.userId) ?? m.userName} ${m.isDm ? "DMed" : "mentioned"} Herald: “${m.text.slice(0, 80)}” (${BADGES.handled[m.handledAs].label.toLowerCase()})`,
-		href: m.commandId ? `/decrees/${m.commandId}` : `/users/${m.userId}`,
+		text: `${nameOf(m.userId) ?? m.userName} ${m.isDm ? "DMed" : "mentioned"} Herald: “${m.text.slice(0, 80)}” (${BADGES.handled[m.handledAs].label.toLowerCase()}${m.taskId ? ` ${m.taskId}` : ""})`,
+		href: m.commandId ? `/decrees/${m.commandId}` : m.taskId ? `/tasks/${m.taskId}` : `/users/${m.userId}`,
 	}),
 	dm: (d, nameOf) => ({
 		text: `Herald DMed ${nameOf(d.userId) ?? d.userName ?? d.userId}: “${d.text.slice(0, 80)}”${d.files ? ` (${d.files} ${d.files === 1 ? "file" : "files"})` : ""}`,

@@ -4,6 +4,7 @@
 	import { SvelteSet } from "svelte/reactivity";
 	import type { DecreeSummary, HistoryCounts } from "$api";
 	import BrandMark from "#lib/components/brand-mark.svelte";
+	import EntityLink from "#lib/components/entity-link.svelte";
 	import Segmented from "#lib/components/segmented.svelte";
 	import StatusBadge from "#lib/components/status-badge.svelte";
 	import StatusDot from "#lib/components/status-dot.svelte";
@@ -135,6 +136,8 @@
 								{#if item.kind === "message"}
 									· {item.message.is_dm ? "DM" : "mention"}
 									<StatusBadge kind="handled" status={item.message.handled_as} />
+									<!-- A decree's message has its outcome below; a task's command opens the task that answered it. -->
+									{#if item.message.task_id !== null}<EntityLink kind="task" id={item.message.task_id} />{/if}
 								{:else}
 									· decree
 								{/if}
