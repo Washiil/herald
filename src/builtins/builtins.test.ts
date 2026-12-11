@@ -74,6 +74,13 @@ test("tasks and stop", async () => {
   expect(await run("stop all")).toBe("Cancelled 1 task(s) in this server.");
 });
 
+test("tasks names the commands each task answers", async () => {
+  const { tasks, run } = setup();
+  const code = `task.command("quote", () => {}); task.command("quote add", () => {});`;
+  const { id } = await tasks.create({ description: "quotes", code, commandId: null, ctx: {} });
+  expect(await run("tasks")).toContain(`\`${id}\` quotes · answers \`quote\`, \`quote add\` · made <t:`);
+});
+
 /** Commands with a long run of spaces where `add <name> to the court` and `remove <name> from the court` take a name. */
 const SPACED = [`add${" ".repeat(4000)}to`, `remove${" ".repeat(4000)}from`, `add a${" \t\n".repeat(1300)}to`];
 

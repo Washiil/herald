@@ -17,9 +17,13 @@ function taskName(t: { id: string; description: string; ownerId: string | null }
   return `\`${t.id}\` ${clip(t.description, DESCRIPTION_LENGTH)}${t.ownerId ? ` · by <@${t.ownerId}>` : ""}`;
 }
 
-/** An active task's line: when it was made, how often and how lately it ran, and whether it's failing. */
+/**
+ * An active task's line: the commands it answers (task.command), when it was made, how often and how lately it ran, and
+ * whether it's failing.
+ */
 function activeLine(t: TaskSummary, row: TaskRow | null, note = ""): string {
   const parts = [taskName(t) + note];
+  if (t.commands?.length) parts.push(`answers ${t.commands.map((c) => `\`${c}\``).join(", ")}`);
   if (row)
     parts.push(
       `made ${relTime(row.created_at)}`,
