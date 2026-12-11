@@ -3,7 +3,15 @@ import { EventEmitter } from "node:events";
 import { Client, Collection, Events, REST, Routes } from "discord.js";
 import { createTask } from "../admin/tasks.ts";
 import { type FakeReply, fakeClaude, toolUse } from "../ai/fake-claude.ts";
-import { acting, ConnectionGuardedError, disconnect, fromDiscord, listenAsHerald } from "../court/index.ts";
+import {
+  acting,
+  ConnectionGuardedError,
+  CourtierForbiddenError,
+  disconnect,
+  dismissCourtier,
+  fromDiscord,
+  listenAsHerald,
+} from "../court/index.ts";
 import { openDb, Store } from "../db/index.ts";
 import { bus } from "../util/events.ts";
 import { workScope } from "../util/log.ts";
@@ -540,6 +548,118 @@ test("in a callback Bun runs with no context (an abort, a port's message, a broa
   expect(sent.filter((s) => s.includes("/bans/"))).toEqual([]);
   expect([forged.log, store.recentCommands(10), store.inbound({ limit: 10 })]).toEqual([[], [], []]);
   herald.tasks.pauseAll();
+});
+
+test("Herald's hooks read a courtier's powers on each of their calls: a grant or revoke holds from their running task's next, and dismissal takes them", async () => {
+  class HookedRest extends REST {}
+  const sent: string[] = [];
+  const makeRequest = async (url: string, init: { method?: string }) => {
+    sent.push(`${init.method} ${new URL(url).pathname.replace("/api/v10", "")}`);
+    return new Response(null, { status: 204 });
+  };
+  const { store, client, herald } = setup();
+  client.rest = new HookedRest({ makeRequest: makeRequest as never, retries: 0 }).setToken("x");
+  installHooks(herald);
+  store.addCourtier("c1", "Colden");
+  const SERVER = "100000000000000001";
+  const out: string[] = [];
+  const ctx = { out, kick: (id: string) => client.rest.delete(Routes.guildMember(SERVER, id)) };
+  const code = `task.on("guildMemberAdd", (m) => ctx.kick(m.id).then(() => ctx.out.push("kicked " + m.id), (e) => ctx.out.push(e.name)));`;
+  await herald.tasks.create({ description: "bouncer", code, commandId: null, ctx: ctx as any, ownerId: "c1", guildId: "g1" });
+  const join = async (id: string) => {
+    const before = out.length;
+    client.emit("guildMemberAdd", { guildId: "g1", id });
+    for (let i = 0; i < 200 && out.length === before; i++) await new Promise((r) => setTimeout(r, 5));
+  };
+  await join("100000000000000002");
+  store.setCourtierPowers("c1", ["kick"]); // as the panel grants it
+  await join("100000000000000003");
+  store.setCourtierPowers("c1", []);
+  await join("100000000000000004");
+  store.setCourtierPowers("c1", ["kick", "roles"]);
+  await join("100000000000000005");
+  expect(out).toEqual(["CourtierForbiddenError", "kicked 100000000000000003", "CourtierForbiddenError", "kicked 100000000000000005"]);
+
+  // Dismissed, they lose their powers at once, even mid-decree, and come back to the court with none.
+  const colden = herald.courtier("c1"); // as their decree runs: who it acts for is fixed as it starts
+  dismissCourtier(herald, "c1");
+  await expect(acting.run(colden, () => ctx.kick("100000000000000006"))).rejects.toThrow("(DELETE /guilds/");
+  store.addCourtier("c1", "Colden");
+  expect(store.courtierPowers("c1")).toEqual([]);
+  expect(sent).toEqual([`DELETE /guilds/${SERVER}/members/100000000000000003`, `DELETE /guilds/${SERVER}/members/100000000000000005`]);
+  herald.tasks.pauseAll();
+});
+
+test("Herald's hooks tell from Discord's cache what a power may act on: never a role that may be Herald's, nor a channel not known to be a server's", async () => {
+  class HookedRest extends REST {}
+  const sent: string[] = [];
+  const makeRequest = async (url: string, init: { method?: string }) => {
+    sent.push(`${init.method} ${new URL(url).pathname.replace("/api/v10", "")}`);
+    return new Response(null, { status: 204 });
+  };
+  const { store, client, herald } = setup();
+  client.rest = new HookedRest({ makeRequest: makeRequest as never, retries: 0 }).setToken("x");
+  installHooks(herald);
+  store.addCourtier("c1", "Colden");
+  store.setCourtierPowers("c1", ["roles", "delete-messages"]);
+  const tried = (call: () => Promise<unknown>) =>
+    acting.run(herald.courtier("c1"), call).then(
+      () => "made",
+      (err: Error) => err.message,
+    );
+  const refused = (what: string) => new CourtierForbiddenError(what).message;
+
+  // Herald's member is found by its id among the server's members (members.me would make up a partial one with no roles),
+  // and its roles are read through the server's role cache, as discord.js reads a member's.
+  const SERVER = "100000000000000001";
+  const HERALDS = "300000000000000001";
+  const OTHER = "300000000000000002";
+  const roles = new Collection<string, object>([SERVER, HERALDS, OTHER].map((id) => [id, {}]));
+  const heralds = {
+    partial: false,
+    roles: {
+      get cache() {
+        return roles.filter((_, id) => id === HERALDS || id === SERVER);
+      },
+    },
+  };
+  const members = new Collection<string, object>([[BOT, heralds]]);
+  client.guilds.cache.set(SERVER, { id: SERVER, roles: { cache: roles }, members: { cache: members } });
+  const editRole = (role: string) => tried(() => client.rest.patch(Routes.guildRole(SERVER, role), { body: {} }));
+  const mayBeHeralds = refused("using the roles power on a role that may be Herald's");
+  expect([await editRole(HERALDS), await editRole(OTHER)]).toEqual([mayBeHeralds, "made"]);
+  // Its role gone from the server's role cache (code deleted it there, say) no longer reads as its: it may be all the same.
+  roles.delete(HERALDS);
+  expect(await editRole(HERALDS)).toBe(mayBeHeralds);
+  // Its member gone from the cache (code cleared it, say), or a partial one: any role may be its, but @everyone.
+  members.delete(BOT);
+  expect([await editRole(OTHER), await editRole(SERVER)]).toEqual([mayBeHeralds, "made"]);
+  members.set(BOT, { partial: true, roles: { cache: new Collection() } });
+  expect(await editRole(OTHER)).toBe(mayBeHeralds);
+
+  // Messages are deleted in a server's channels and threads, never in a DM, nor in a channel the cache doesn't know.
+  const [CHANNEL, THREAD, DM] = ["400000000000000001", "400000000000000002", "800000000000000001"];
+  for (const [id, dm] of [
+    [CHANNEL, false],
+    [THREAD, false],
+    [DM, true],
+  ] as const) {
+    client.channels.cache.set(id, { id, isDMBased: () => dm });
+  }
+  const remove = (channel: string) => tried(() => client.rest.delete(Routes.channelMessage(channel, "600000000000000001")));
+  const notServers = refused("using the delete-messages power in a channel not known to be a server's (if it is, fetch it first)");
+  expect([await remove(CHANNEL), await remove(THREAD), await remove(DM), await remove("400000000000000009")]).toEqual([
+    "made",
+    "made",
+    notServers,
+    notServers,
+  ]);
+  expect(sent).toEqual([
+    `PATCH /guilds/${SERVER}/roles/${OTHER}`,
+    `PATCH /guilds/${SERVER}/roles/${SERVER}`,
+    `DELETE /channels/${CHANNEL}/messages/600000000000000001`,
+    `DELETE /channels/${THREAD}/messages/600000000000000001`,
+  ]);
 });
 
 test("Herald's hooks hold its connection to Discord: no code may log it out or in, only its own startup and shutdown", async () => {
