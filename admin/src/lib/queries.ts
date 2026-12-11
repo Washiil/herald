@@ -9,6 +9,8 @@ import type {
 	CommandStatus,
 	DecreeDetail,
 	DecreesResponse,
+	FleetOverviewResponse,
+	FleetResponse,
 	GuildsResponse,
 	HandledAs,
 	TaskDetail,
@@ -27,6 +29,7 @@ import type {
 	UsersResponse,
 } from "$api";
 import { api, withQuery } from "./api.ts";
+import { guildId } from "./guild.ts";
 
 /** Everyone Herald knows (the latest seen, at most a thousand), and whether there were more. */
 const fetchUsers = ({ signal }: { signal: AbortSignal }) => api.get<UsersResponse>("/api/users", { signal });
@@ -46,6 +49,7 @@ export const keys = {
 	studio: ["studio"],
 	guilds: ["guilds"],
 	powers: ["powers"],
+	fleet: ["fleet"],
 } as const;
 
 export type Topic = keyof typeof keys;
@@ -73,6 +77,17 @@ function paged<Row>(key: readonly unknown[], path: string, params: Record<string
 		initialPageParam: undefined as number | undefined,
 		getNextPageParam: (last: Row[]) => (last.length < PAGE_SIZE ? undefined : cursor(last.at(-1)!)),
 	});
+}
+
+/**
+ * How often a list of servers is fetched again: every `ms`; every 2s while a worker is starting, which takes moments; and
+ * every 5s while the open server's isn't running (`watchOpen`), or is left out (a courtier's list leaves out a server
+ * that's restarting), so its pages come back soon after it does.
+ */
+function pollFleet(servers: FleetResponse | undefined, ms: number, watchOpen = false): number {
+	if (servers?.some((s) => s.status === "starting")) return 2000;
+	if (watchOpen && servers && guildId && servers.find((s) => s.id === guildId)?.status !== "running") return 5000;
+	return ms;
 }
 
 export const queries = {
@@ -136,7 +151,24 @@ export const queries = {
 			enabled: q.trim().length > 0,
 			staleTime: 30_000,
 		}),
-	/** The servers Herald is in. */
+	/**
+	 * The servers the signed-in user may open, with how each one's worker is doing: the host's, the same in every server.
+	 * Polled, as a worker stops, starts or crashes without the open server's event stream saying so.
+	 */
+	fleet: () =>
+		queryOptions({
+			queryKey: keys.fleet,
+			queryFn: ({ signal }) => api.get<FleetResponse>("/api/fleet", { signal }),
+			refetchInterval: (query) => pollFleet(query.state.data, 30_000, true),
+		}),
+	/** Every server with its worker's health and summary: the monarch's Guilds page. */
+	fleetOverview: () =>
+		queryOptions({
+			queryKey: [...keys.fleet, "overview"],
+			queryFn: ({ signal }) => api.get<FleetOverviewResponse>("/api/fleet/overview", { signal }),
+			refetchInterval: (query) => pollFleet(query.state.data, 10_000),
+		}),
+	/** The servers Herald is in, as the open server's worker knows them (the Studio's picker). */
 	guilds: () =>
 		queryOptions({
 			queryKey: keys.guilds,

@@ -6,11 +6,22 @@ import { api } from "./api.ts";
 import { live } from "./live.svelte.ts";
 import { isMonarch, mayChange } from "./people.ts";
 
-/** Who the panel is signed in as: what GET /api/session said when the signed-in pages loaded. */
+/**
+ * Who the panel is for: who it's signed in as (what GET /api/session said when the signed-in pages loaded), or, while the
+ * monarch views the panel as a courtier, that courtier (what their server's GET /api/me said), whose panel it then shows.
+ */
 export const session = {
-	/** Null if Herald didn't say. */
+	/** Whose panel this is: the signed-in user's, or the courtier's the monarch is viewing it as. Null if Herald didn't say. */
 	get user(): SessionUser | null {
 		return page.data.user ?? null;
+	},
+	/** Who is signed in, whoever's panel they're viewing. */
+	get viewer(): SessionUser | null {
+		return page.data.viewer ?? page.data.user ?? null;
+	},
+	/** Whether the monarch is viewing the panel as someone else: it's read only meanwhile. */
+	get viewingAs(): boolean {
+		return !!page.data.viewer && page.data.viewer.id !== page.data.user?.id;
 	},
 	/**
 	 * Whether they're the monarch, who may change anything: what only the monarch may change (the court, blocked channels,

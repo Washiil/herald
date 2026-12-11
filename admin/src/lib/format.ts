@@ -14,6 +14,11 @@ export function count(n: number): string {
 	return NUMBER.format(n);
 }
 
+/** "1 member", "1,204 members": a count and its noun, made plural with an s. */
+export function plural(n: number, noun: string): string {
+	return `${count(n)} ${noun}${n === 1 ? "" : "s"}`;
+}
+
 const STEPS: [Intl.RelativeTimeFormatUnit, number][] = [
 	["second", 60],
 	["minute", 60],

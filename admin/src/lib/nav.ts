@@ -1,10 +1,11 @@
-import {localPath} from "./guild.ts";
 /** Every page of the panel, for the sidebar, the page headers and the ⌘K palette. */
 import type { Component } from "svelte";
 import type { OverviewResponse } from "$api";
+import { localPath } from "./guild.ts";
 import { liveCounts } from "./tasks.ts";
 import type { Tone } from "./tones.ts";
 import Activity from "@lucide/svelte/icons/activity";
+import Boxes from "@lucide/svelte/icons/boxes";
 import CircleDollarSign from "@lucide/svelte/icons/circle-dollar-sign";
 import CodeXml from "@lucide/svelte/icons/code-xml";
 import Gavel from "@lucide/svelte/icons/gavel";
@@ -42,6 +43,8 @@ export interface Page {
 	 * Counts of what nobody can bring down (decrees that failed) stay on the overview instead.
 	 */
 	badge?: (overview: OverviewResponse) => { count: number; tone: Tone; title: string } | null;
+	/** Only the monarch's: left out of the sidebar and the palette for the court (and while viewing the panel as one of them). */
+	monarchOnly?: boolean;
 }
 
 export const PAGES: Page[] = [
@@ -74,6 +77,14 @@ export const PAGES: Page[] = [
 	},
 	{ href: "/ask", title: "Ask", description: "Questions about Herald's data, answered by Claude.", icon: MessageCircleQuestionMark, group: "Tools", layout: "workspace" },
 	{
+		href: "/guilds",
+		title: "Guilds",
+		description: "Every server Herald is in: how each is doing, and its worker started, stopped or restarted.",
+		icon: Boxes,
+		group: "Tools",
+		monarchOnly: true,
+	},
+	{
 		href: "/settings",
 		title: "Settings",
 		description: "Herald's model, the court and blocked channels; how the panel looks for you.",
@@ -84,16 +95,18 @@ export const PAGES: Page[] = [
 ];
 
 /**
- * The pages by sidebar section (sections left empty are left out). Every page is the whole court's: what only the monarch may
- * do on one sits behind MonarchOnly, and what changes a task behind CanChange.
+ * The pages by sidebar section, as someone sees them (sections left empty are left out). Every page but the monarch's own is
+ * the whole court's: what only the monarch may do on one sits behind MonarchOnly, and what changes a task behind CanChange.
  */
-export const PAGE_GROUPS: { group: Group; pages: Page[] }[] = GROUPS.map((group) => ({
-	group,
-	pages: PAGES.filter((p) => p.group === group),
-})).filter((g) => g.pages.length);
+export function pageGroups(monarch: boolean): { group: Group; pages: Page[] }[] {
+	return GROUPS.map((group) => ({
+		group,
+		pages: PAGES.filter((p) => p.group === group && (monarch || !p.monarchOnly)),
+	})).filter((g) => g.pages.length);
+}
 
-/** The page `pathname` is on (its own or a parent's, like /tasks for /tasks/t1abc). */
+/** The page a URL's path is on (its own or a parent's, like /tasks for /tasks/t1abc), its scope aside. */
 export function pageOf(pathname: string): Page | undefined {
-	pathname=localPath(pathname);
- return PAGES.find((p) => (p.href === "/" ? pathname === "/" : pathname === p.href || pathname.startsWith(`${p.href}/`)));
+	const local = localPath(pathname);
+	return PAGES.find((p) => (p.href === "/" ? local === "/" : local === p.href || local.startsWith(`${p.href}/`)));
 }

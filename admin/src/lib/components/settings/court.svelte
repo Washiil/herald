@@ -14,7 +14,7 @@
 	import * as Collapsible from "#lib/components/ui/collapsible/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 	import UserCell from "#lib/components/user-cell.svelte";
-	import { count, usd } from "#lib/format.ts";
+	import { plural, usd } from "#lib/format.ts";
 	import { powersRead } from "#lib/powers.ts";
 	import { queries } from "#lib/queries.ts";
 	import CourtierPowers from "./courtier-powers.svelte";
@@ -33,7 +33,6 @@
 			.toSorted((a, b) => (a.role === "monarch" ? -1 : b.role === "monarch" ? 1 : (a.courtSince ?? 0) - (b.courtSince ?? 0))),
 	);
 	let appointing = $state(false);
-	const plural = (n: number, noun: string) => `${count(n)} ${noun}${n === 1 ? "" : "s"}`;
 </script>
 
 {#snippet member(user: UserSummary)}

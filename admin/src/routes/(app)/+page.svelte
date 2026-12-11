@@ -2,6 +2,7 @@
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import Plus from "@lucide/svelte/icons/plus";
 	import { createQuery } from "@tanstack/svelte-query";
+	import { page } from "$app/state";
 	import LoadError from "#lib/components/load-error.svelte";
 	import ActivityFeed from "#lib/components/activity-feed.svelte";
 	import DayBars from "#lib/components/day-bars.svelte";
@@ -66,7 +67,8 @@
 		{#if o}
 			<span title={`Ping ${o.health.pingMs} ms · ${bytes(o.health.memoryBytes)} memory`}>
 				Herald is
-				{#if o.health.ready}online in {count(o.health.guilds)} server{o.health.guilds === 1 ? "" : "s"}{:else}<span class={TONE_TEXT.danger}>not connected to Discord</span>{/if}
+				<!-- Each server has a worker of its own, which sees only its server: the count would always be one. -->
+				{#if o.health.ready}online in {page.data.guild?.name ?? "this server"}{:else}<span class={TONE_TEXT.danger}>not connected to Discord</span>{/if}
 				· up {duration(o.health.uptimeSeconds)} ·
 			</span>
 			<a href="/settings#model" class="hover:text-foreground" title="The model decrees use. Change it in Settings.">{modelName(o.model.model)} · {effortPhrase(o.model.effort)} effort</a>

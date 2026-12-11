@@ -2,7 +2,7 @@
 import type { Component } from "svelte";
 import Crown from "@lucide/svelte/icons/crown";
 import Shield from "@lucide/svelte/icons/shield";
-import type { CommandStatus, HandledAs, Role, TaskStatus } from "$api";
+import type { CommandStatus, HandledAs, Role, TaskStatus, WorkerStatus } from "$api";
 import type { Tone } from "./tones.ts";
 
 type Look = { tone: Tone; label: string; icon?: Component };
@@ -43,7 +43,24 @@ export const BADGES = {
 		courtier: { tone: "outline", label: "Courtier", icon: Shield },
 		stranger: { tone: "muted", label: "Stranger" },
 	} satisfies Record<Role, Look>,
+	/** A server's worker: red only when it crashed, amber while it isn't up yet, grey when someone stopped it. */
+	worker: {
+		running: { tone: "success", label: "Running" },
+		starting: { tone: "warning", label: "Starting" },
+		stopped: { tone: "neutral", label: "Stopped" },
+		crashed: { tone: "danger", label: "Crashed" },
+		unavailable: { tone: "muted", label: "Unavailable" },
+	} satisfies Record<WorkerStatus, Look>,
 } as const;
+
+/** What a server's worker status means, for a tooltip. */
+export const WORKER_HINT: Record<WorkerStatus, string> = {
+	running: "Its worker is up: Herald answers there, and its tasks run.",
+	starting: "Its worker is starting up.",
+	stopped: "Stopped by the monarch: Herald doesn't answer there and its tasks are paused, restarts of Herald included, until it's started again.",
+	crashed: "Its worker crashed. Herald retries a few times, waiting longer each time, then gives up until it's started again.",
+	unavailable: "Discord hasn't sent this server yet, or it's in an outage.",
+};
 
 export type TaskState = "running" | "failing" | "dormant" | Exclude<TaskStatus, "active">;
 

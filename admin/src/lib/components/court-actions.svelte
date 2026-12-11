@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Eye from "@lucide/svelte/icons/eye";
 	import Pencil from "@lucide/svelte/icons/pencil";
 	import UserMinus from "@lucide/svelte/icons/user-minus";
 	import UserPlus from "@lucide/svelte/icons/user-plus";
@@ -11,8 +12,9 @@
 	import { Label } from "#lib/components/ui/label/index.js";
 	import { action } from "#lib/actions.svelte.ts";
 	import { api } from "#lib/api.ts";
+	import { viewAs } from "#lib/switch.ts";
 
-	/** Appointing or dismissing a courtier (the monarch is neither); `compact` for a row of a list. */
+	/** Appointing, renaming or dismissing a courtier (the monarch is neither), and viewing the panel as one; `compact` for a row of a list. */
 	let { user, compact = false }: { user: Pick<UserSummary, "id" | "name" | "role" | "activeTasks">; compact?: boolean } = $props();
 
 	let naming = $state(false);
@@ -48,6 +50,7 @@
 		<Button size={compact ? "sm" : "default"} onclick={openNaming}><UserPlus /> Appoint to the court</Button>
 	{:else if user.role === "courtier"}
 		{#if compact}
+			<Button size="icon-sm" variant="ghost" onclick={() => viewAs(user.id)} aria-label={`View the panel as ${who}`} title="View as them, read only"><Eye /></Button>
 			<Button size="icon-sm" variant="ghost" onclick={openNaming} aria-label={`Rename ${who}`} title="Rename"><Pencil /></Button>
 			<Button
 				size="icon-sm"
@@ -59,6 +62,7 @@
 				title="Remove from the court"><UserMinus /></Button
 			>
 		{:else}
+			<Button variant="outline" onclick={() => viewAs(user.id)} title="See the panel as they do, read only"><Eye /> View as</Button>
 			<Button variant="outline" onclick={openNaming}><Pencil /> Rename</Button>
 			<Button variant="destructive" disabled={dismiss.isPending} onclick={() => (dismissing = true)}><UserMinus /> Remove from the court</Button>
 		{/if}

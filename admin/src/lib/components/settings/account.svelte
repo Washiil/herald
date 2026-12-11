@@ -9,9 +9,9 @@
 	import SettingsGroup from "./settings-group.svelte";
 	import SettingsRow from "./settings-row.svelte";
 
-	/** Who's signed in, what that lets them do, and signing out. */
+	/** Who's signed in (whoever's panel they're viewing), what that lets them do, and signing out. */
 	const client = useQueryClient();
-	const user = $derived(session.user);
+	const user = $derived(session.viewer);
 </script>
 
 <SettingsGroup title="Signed in">
@@ -23,7 +23,9 @@
 				{#if user}<StatusBadge kind="role" status={user.role} />{/if}
 			</span>
 			<span class="truncate text-xs text-muted-foreground">
-				{#if session.isMonarch}
+				{#if session.viewingAs}
+					You're viewing the panel as {session.user?.name}, read only.
+				{:else if session.isMonarch}
 					The whole panel is yours to change.
 				{:else}
 					{COURTIER_PANEL}

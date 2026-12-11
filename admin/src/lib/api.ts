@@ -1,7 +1,7 @@
-import { guildApi } from "#lib/guild.ts";
 /** A typed fetch for Herald's admin API. A 401 sends the browser to the login page. */
 import { goto } from "$app/navigation";
 import type { ApiError as ApiErrorBody, LoginRequest } from "$api";
+import { guildApi, viewAsId } from "./guild.ts";
 import { takeLines } from "./ndjson.ts";
 
 /** A failed API call: its status and the body Herald sent ({error, issues?, problems?}). */
@@ -41,11 +41,19 @@ interface RequestOptions {
 	keepalive?: boolean;
 }
 
-/** Sends a request as Herald takes it: JSON, with the session cookie. */
+/** What a change tried while the monarch views the panel as someone else is answered with: Herald refuses it too. */
+const READ_ONLY: ApiErrorBody = { error: "Viewing the panel as someone else is read only: stop viewing to change anything." };
+
+/**
+ * Sends a request as Herald takes it: JSON, with the session cookie, to the open server (see guildApi). A change to the
+ * server while viewing the panel as someone else isn't sent.
+ */
 function call(method: Method, path: string, body: unknown, opts: RequestOptions): Promise<Response> {
+	const url = guildApi(path);
+	if (viewAsId && method !== "GET" && url !== path) return Promise.resolve(Response.json(READ_ONLY, { status: 403 }));
 	const payload = method === "GET" ? undefined : JSON.stringify(body ?? {});
 	const keepalive = !!opts.keepalive && new TextEncoder().encode(payload).length <= KEEPALIVE_MAX_BYTES;
-	return fetch(guildApi(path), {
+	return fetch(url, {
 		method,
 		signal: opts.signal,
 		keepalive,

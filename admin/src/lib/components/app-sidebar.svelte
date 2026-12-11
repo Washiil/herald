@@ -4,30 +4,32 @@
 	import { page } from "$app/state";
 	import BrandMark from "#lib/components/brand-mark.svelte";
 	import OnlineStatus from "#lib/components/online-status.svelte";
+	import ServerSwitcher from "#lib/components/server-switcher.svelte";
 	import UserMenu from "#lib/components/user-menu.svelte";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
 	import { MOD } from "#lib/keys.ts";
-	import { PAGE_GROUPS, pageOf } from "#lib/nav.ts";
+	import { pageGroups, pageOf } from "#lib/nav.ts";
 	import { queries } from "#lib/queries.ts";
+	import { session } from "#lib/session.ts";
 	import { TONE_TEXT } from "#lib/tones.ts";
 
-	/** The panel's sidebar: Herald and whether it's online, search, every page by section, and who's signed in. */
-	let { onsearch }: { onsearch: () => void } = $props();
+	/**
+	 * The panel's sidebar: Herald and whether it's online, the server it's open on, search, every page by section (as the
+	 * panel's user may see them), and who's signed in. `up`: whether the server's worker runs, so there are counts to show.
+	 */
+	let { onsearch, up }: { onsearch: () => void; up: boolean } = $props();
 
 	const current = $derived(pageOf(page.url.pathname));
+	const groups = $derived(pageGroups(session.isMonarch));
 	const sidebar = Sidebar.useSidebar();
 	/** For the counts beside some pages; the live stream keeps it fresh. */
-	const overview = createQuery(() => queries.overview());
+	const overview = createQuery(() => ({ ...queries.overview(), enabled: up }));
 	const bot = createQuery(() => queries.bot());
 	const close = () => sidebar.setOpenMobile(false);
 </script>
 
 <Sidebar.Root collapsible="icon">
 	<Sidebar.Header class="gap-2 pb-1">
-		<a href="/guilds?choose" data-sveltekit-reload class="mx-1 flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent group-data-[collapsible=icon]:hidden" title="Switch server">
-			<span class="truncate">{page.data.guild?.name}</span>
-			<span aria-hidden="true">⇅</span>
-		</a>
 		<Sidebar.Menu>
 			<Sidebar.MenuItem>
 				<Sidebar.MenuButton tooltipContent={bot.data?.name ?? "Herald"} class="pr-24 group-data-[collapsible=icon]:pr-2">
@@ -40,6 +42,9 @@
 				</Sidebar.MenuButton>
 				<div class="absolute top-0 right-2 flex h-8 items-center group-data-[collapsible=icon]:hidden"><OnlineStatus /></div>
 			</Sidebar.MenuItem>
+		</Sidebar.Menu>
+		<ServerSwitcher />
+		<Sidebar.Menu>
 			<Sidebar.MenuItem>
 				<Sidebar.MenuButton
 					variant="outline"
@@ -58,7 +63,7 @@
 		</Sidebar.Menu>
 	</Sidebar.Header>
 	<Sidebar.Content class="gap-0">
-		{#each PAGE_GROUPS as { group, pages } (group)}
+		{#each groups as { group, pages } (group)}
 			<Sidebar.Group class="py-1">
 				<Sidebar.GroupLabel class="h-7 text-[11px] font-normal text-faint">{group}</Sidebar.GroupLabel>
 				<Sidebar.GroupContent>

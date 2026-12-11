@@ -8,17 +8,20 @@
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { mode, toggleMode } from "mode-watcher";
 	import { goto } from "$app/navigation";
-	import { BADGES } from "#lib/badges.ts";
+	import { BADGES, lookOf } from "#lib/badges.ts";
+	import ServerMark from "#lib/components/server-mark.svelte";
 	import * as Command from "#lib/components/ui/command/index.js";
 	import UserAvatar from "#lib/components/user-avatar.svelte";
-	import { PAGE_GROUPS } from "#lib/nav.ts";
+	import { guildId } from "#lib/guild.ts";
+	import { pageGroups } from "#lib/nav.ts";
 	import { queries } from "#lib/queries.ts";
-	import { logout } from "#lib/session.ts";
+	import { logout, session } from "#lib/session.ts";
 	import { SECTIONS } from "#lib/settings.ts";
+	import { openServer } from "#lib/switch.ts";
 
 	/**
-	 * ⌘K (or the sidebar's search button): every page by section, Settings' sections, people, active tasks, and a few
-	 * actions (making a task).
+	 * ⌘K (or the sidebar's search button): every page by section, Settings' sections, people, active tasks, the other
+	 * servers to switch to, and a few actions (making a task).
 	 */
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 	const client = useQueryClient();
@@ -26,6 +29,8 @@
 	const users = createQuery(() => ({ ...queries.users(), enabled: open }));
 	const tasks = createQuery(() => ({ ...queries.tasks(), enabled: open }));
 	const active = $derived(tasks.data?.filter((t) => t.status === "active") ?? []);
+	const fleet = createQuery(() => queries.fleet());
+	const others = $derived(fleet.data?.filter((s) => s.id !== guildId) ?? []);
 
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key !== "k" || !(event.metaKey || event.ctrlKey)) return;
@@ -54,7 +59,7 @@
 <svelte:document {onkeydown} />
 
 {#snippet pagesList()}
-		{#each PAGE_GROUPS as { group, pages } (group)}
+		{#each pageGroups(session.isMonarch) as { group, pages } (group)}
 			<Command.Group heading={group}>
 				{#each pages as item (item.href)}
 					<Command.Item value={`${item.title} ${item.description}`} onSelect={run(() => goto(item.href))}>
@@ -108,6 +113,17 @@
 				</Command.Item>
 			{/each}
 		</Command.Group>
+		{#if others.length}
+			<Command.Group heading="Switch server">
+				{#each others as server (server.id)}
+					<Command.Item value={`server ${server.name} ${server.id}`} onSelect={run(() => openServer(server.id))}>
+						<ServerMark class="size-5 [--mark-ring:var(--popover)]" status={server.status} />
+						<span class="truncate">{server.name}</span>
+						{#if server.status !== "running"}<span class="ml-auto text-xs text-muted-foreground">{lookOf({ kind: "worker", status: server.status }).label}</span>{/if}
+					</Command.Item>
+				{/each}
+			</Command.Group>
+		{/if}
 		<Command.Separator />
 		<Command.Group heading="Actions">
 			<Command.Item value="new task studio" onSelect={run(() => goto("/studio"))}><CodeXml /><span>New task</span></Command.Item>
