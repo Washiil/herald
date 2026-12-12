@@ -22,14 +22,14 @@
 	 * Who's signed in, as the sidebar's last row: opens their settings, the theme, viewing the panel as a courtier (the
 	 * monarch's) and signing out.
 	 */
-	let { onsettings }: { onsettings: () => void } = $props();
+	let { onsettings, up }: { up: boolean; onsettings: () => void } = $props();
 	const client = useQueryClient();
 	const sidebar = Sidebar.useSidebar();
 
 	const user = $derived(session.viewer ?? { name: "Signed in", avatar: null, role: null });
 	let open = $state(false);
 	/** The court to view the panel as, loaded once the menu is first opened. */
-	const users = createQuery(() => ({ ...queries.users(), enabled: open && isMonarch(session.viewer) }));
+	const users = createQuery(() => ({ ...queries.users(), enabled: up && open && isMonarch(session.viewer) }));
 	const courtiers = $derived((users.data ?? []).filter((u) => u.role === "courtier").toSorted((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id)));
 	/** Under their name: their role, and for a courtier what it lets them change; whom they're viewing the panel as, if anyone. */
 	const ROLE_LINES = { monarch: "Monarch", courtier: "Courtier · your own tasks" } as const;
@@ -61,7 +61,7 @@
 				</DropdownMenu.Label>
 				<DropdownMenu.Separator />
 				<DropdownMenu.Item onSelect={onsettings}><Settings /> Account & bot settings</DropdownMenu.Item>
-				{#if isMonarch(session.viewer)}
+				{#if up && isMonarch(session.viewer)}
 					<DropdownMenu.Sub>
 						<DropdownMenu.SubTrigger><Eye /> View as</DropdownMenu.SubTrigger>
 						<DropdownMenu.SubContent class="max-h-80 min-w-52 overflow-y-auto">

@@ -83,7 +83,7 @@
 										</a>
 									{/snippet}
 								</Sidebar.MenuButton>
-								{@const badge = overview.data && item.badge?.(overview.data)}
+								{@const badge = up && overview.data && item.badge?.(overview.data)}
 								{#if badge}
 									<!-- The colour is on the count, as the badge itself takes the menu button's on hover and on the current page. -->
 									<Sidebar.MenuBadge class="top-1! text-[11px]" title={`${badge.count} ${badge.title}`}><span class={TONE_TEXT[badge.tone]}>{badge.count}</span></Sidebar.MenuBadge>
@@ -96,7 +96,7 @@
 		{/each}
 	</Sidebar.Content>
 	<Sidebar.Footer class="border-t">
-		<UserMenu onsettings={() => { close(); onsettings(); }} />
+		<UserMenu {up} onsettings={() => { close(); onsettings(); }} />
 	</Sidebar.Footer>
 	<Sidebar.Rail />
 </Sidebar.Root>

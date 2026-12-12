@@ -28,7 +28,7 @@
 		{copy.text}
 		{#snippet actions()}
 			<MonarchOnly>
-				<WorkerActions {server} size="default" />
+				<WorkerActions server={{ ...server, status }} size="default" />
 				<Button variant="outline" href={scopedPath("/guilds")}><Boxes /> Guilds</Button>
 				{#snippet fallback()}<span class="text-xs text-muted-foreground">Switch server from the sidebar, or ask the monarch to start it.</span>{/snippet}
 			</MonarchOnly>

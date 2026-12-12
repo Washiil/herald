@@ -23,11 +23,11 @@
 	 * ⌘K (or the sidebar's search button): every page by section, Settings' sections, people, active tasks, the other
 	 * servers to switch to, and a few actions (making a task).
 	 */
-	let { open = $bindable(false), onsettings }: { open?: boolean; onsettings: (tab: ProfileTab) => void } = $props();
+	let { open = $bindable(false), up, onsettings }: { open?: boolean; up: boolean; onsettings: (tab: ProfileTab) => void } = $props();
 	const client = useQueryClient();
 	// Loaded once the palette is first opened, not on every page.
-	const users = createQuery(() => ({ ...queries.users(), enabled: open }));
-	const tasks = createQuery(() => ({ ...queries.tasks(), enabled: open }));
+	const users = createQuery(() => ({ ...queries.users(), enabled: open && up }));
+	const tasks = createQuery(() => ({ ...queries.tasks(), enabled: open && up }));
 	const active = $derived(tasks.data?.filter((t) => t.status === "active") ?? []);
 	const fleet = createQuery(() => queries.fleet());
 	const others = $derived(fleet.data?.filter((s) => s.id !== guildId) ?? []);
@@ -39,6 +39,9 @@
 	}
 
 	let search = $state("");
+	$effect(() => {
+		if (!open) search = "";
+	});
 	const searching = $derived(search.trim() !== "");
 	/** Words of an item that start with what's typed rank first, then anywhere inside it; loose letter matching is out, so pages don't crowd out people. */
 	function match(value: string, typed: string): number {
@@ -72,7 +75,7 @@
 {/snippet}
 
 {#snippet entities()}
-		{#if users.data?.length}
+		{#if up && users.data?.length}
 			<Command.Group heading="Users">
 				{#each users.data as user (user.id)}
 					<Command.Item value={`person ${user.name ?? ""} ${user.id}`} onSelect={run(() => goto(`/users/${user.id}`))}>
@@ -83,7 +86,7 @@
 				{/each}
 			</Command.Group>
 		{/if}
-		{#if active.length}
+		{#if up && active.length}
 			<Command.Group heading="Active tasks">
 				{#each active as task (task.id)}
 					<Command.Item value={`task ${task.id} ${task.description}`} onSelect={run(() => goto(`/tasks/${task.id}`))}>

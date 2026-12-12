@@ -5,7 +5,6 @@ import { guildApi } from "#lib/guild.ts";
  */
 import type { QueryClient } from "@tanstack/svelte-query";
 import type { AdminEvent } from "$api";
-import { api } from "./api.ts";
 import { type Batch, batch } from "./batch.ts";
 import { firstPageOnly, onNews } from "./paging.ts";
 import { keys, type Topic } from "./queries.ts";
@@ -49,6 +48,7 @@ class Live {
 	waiting = $state<Partial<Record<Topic, number>>>({});
 
 	private source: EventSource | undefined;
+	private reconnect: ReturnType<typeof setTimeout> | undefined;
 	private client: QueryClient | undefined;
 	private lastSeq = 0;
 	/** Rows added to each paged list since its queries were last refreshed. */
@@ -67,6 +67,7 @@ class Live {
 	/** Opens the stream (once): Herald replays what it has buffered, then sends events as they happen. */
 	connect(client: QueryClient): void {
 		if (this.source) return;
+		clearTimeout(this.reconnect);
 		this.client = client;
 		const source = new EventSource(guildApi("/api/events"));
 		source.onopen = () => (this.connected = true);
@@ -76,9 +77,10 @@ class Live {
 			// (a 401 after Herald restarted): then it's closed for good, and the next connect() opens a new one.
 			if (source.readyState !== EventSource.CLOSED || this.source !== source) return;
 			this.source = undefined;
-			// Probably a 401 after Herald restarted: asking for the session sends the browser to the login page
-			// even on a page with nothing to refetch (the logs).
-			void api.get("/api/session").catch(() => {});
+			// A restarting worker can refuse the stream and recover between two fleet polls.
+			// Refresh its status now. If it stays up, reopen the permanently closed stream ourselves.
+			void client.invalidateQueries({ queryKey: keys.fleet });
+			this.reconnect = setTimeout(() => this.connect(client), 5000);
 		};
 		source.onmessage = (message) => this.receive(JSON.parse(message.data) as AdminEvent);
 		this.source = source;
@@ -86,6 +88,7 @@ class Live {
 
 	/** Closes the stream and forgets what it brought (leaving the signed-in pages, or at logout). */
 	close(): void {
+		clearTimeout(this.reconnect);
 		this.source?.close();
 		this.source = undefined;
 		this.connected = false;

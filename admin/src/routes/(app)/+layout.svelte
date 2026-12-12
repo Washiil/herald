@@ -44,6 +44,7 @@
 
 	/** The open server's worker, as the list of servers (polled) last said: its pages need it running, but for the Guilds page, which is the host's. */
 	const fleet = createQuery(() => ({ ...queries.fleet(), enabled: !!data.guild }));
+	const server = $derived(fleet.data?.find((s) => s.id === guildId) ?? data.guild);
 	const status = $derived(openStatus(fleet.data, data.guild));
 	const up = $derived(status === "running");
 	/** What the worker is doing while it isn't running; null while it is. */
@@ -58,10 +59,10 @@
 
 <svelte:head>
 	<!-- (A detail named like its section, as the Studio's is on a phone, isn't said twice.) -->
-	<title>{[...new Set([detail, current?.title, data.guild?.name, "Herald"].filter(Boolean))].join(" · ")}</title>
+	<title>{[...new Set([detail, current?.title, server?.name, "Herald"].filter(Boolean))].join(" · ")}</title>
 </svelte:head>
 
-{#if !data.guild}
+{#if !server}
 	<NoServers />
 {:else}
 	<Sidebar.Provider>
@@ -94,13 +95,13 @@
 			</header>
 			<div class={frame}>
 				{#if down && current?.href !== "/guilds"}
-					<ServerDown server={data.guild} status={down} />
+					<ServerDown {server} status={down} />
 				{:else}
 					{@render children()}
 				{/if}
 			</div>
 		</Sidebar.Inset>
 	</Sidebar.Provider>
-	<CommandPalette bind:open={searching} onsettings={(tab) => (profile = tab)} />
+	<CommandPalette {up} bind:open={searching} onsettings={(tab) => (profile = tab)} />
 	<ProfileDialog bind:tab={profile} />
 {/if}
