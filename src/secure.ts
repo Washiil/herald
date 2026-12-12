@@ -162,6 +162,7 @@ async function main(mode: string) {
   const id = command([...helper, ...publish, firewall]);
   let child: Bun.Subprocess | undefined;
   let stopping = false;
+  let dashboardExit = 0;
   function stop() {
     if (stopping) return;
     stopping = true;
@@ -203,12 +204,19 @@ async function main(mode: string) {
             const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(5000) });
             if ((await res.text()) !== "ok") throw Error("Container port check failed.");
             console.log("Dashboard port reachable over loopback.");
-          } else launch?.start(port, stop);
+          } else {
+            launch?.start(port, (code) => {
+              if (stopping) return;
+              dashboardExit = code;
+              stop();
+            });
+          }
         }
         tail = tail.slice(-READY.length);
       }),
     ]);
     const code = await proc.exited;
+    if (dashboardExit) throw Error(`Dashboard launcher exited with status ${dashboardExit}.`);
     if (!stopping && (!ready || code)) throw Error(`Herald exited with status ${code}.`);
   } finally {
     stop();
