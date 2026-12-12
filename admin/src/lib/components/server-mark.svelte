@@ -1,22 +1,27 @@
 <script lang="ts">
 	import Box from "@lucide/svelte/icons/box";
-	import type { WorkerStatus } from "$api";
+	import type { FleetServer, WorkerStatus } from "$api";
 	import { lookOf } from "#lib/badges.ts";
+	import { initials } from "#lib/people.ts";
 	import { TONE_DOT } from "#lib/tones.ts";
 	import { cn } from "#lib/utils.js";
 
-	/**
-	 * A server's mark: its Discord icon or a box in a square tile, sized by `class`, with its worker's status as a
-	 * dot in the corner if given, ringed in --mark-ring (the sidebar's colour unless what it sits on sets another).
-	 */
+	/** Discord has no image for guilds without an uploaded icon. Keep the worker dot outside the clipped tile. */
+	let { server, status, class: className }: {
+		server: Pick<FleetServer, "name" | "icon"> | null | undefined;
+		status?: WorkerStatus;
+		class?: string;
+	} = $props();
+	const letters = $derived(initials(server?.name ?? ""));
 	let failed = $state<string>();
-	let { icon, status, class: className }: { icon?: string | null; status?: WorkerStatus; class?: string } = $props();
 </script>
 
-<span class={cn("relative flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted text-muted-foreground", className)} aria-hidden="true">
-	{#if icon && icon !== failed}
-		{@const src = icon}
-		<img {src} alt="" class="size-full rounded-[inherit] object-cover" onerror={() => (failed = src)} />
+<span class={cn("relative flex size-8 @container shrink-0 items-center justify-center rounded-md border bg-muted text-muted-foreground", className)} aria-hidden="true">
+	{#if server?.icon && server.icon !== failed}
+		{@const src = server.icon}
+		<img {src} alt="" referrerpolicy="no-referrer" class="size-full rounded-[inherit] object-cover" onerror={() => (failed = src)} />
+	{:else if letters !== "?"}
+		<span class="text-[42cqw] leading-none font-semibold text-foreground/80">{letters}</span>
 	{:else}
 		<Box class="size-[55%]!" strokeWidth={1.75} />
 	{/if}

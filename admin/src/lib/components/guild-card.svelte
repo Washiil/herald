@@ -36,7 +36,7 @@
 
 <article class={["flex min-w-0 flex-col rounded-lg border bg-card", guild.status === "crashed" && "border-destructive/25"]} aria-label={guild.name}>
 	<header class="flex min-w-0 items-start gap-3 p-4">
-		<ServerMark icon={guild.icon} class="size-9" />
+		<ServerMark server={guild} class="size-9" />
 		<div class="grid min-w-0 flex-1 gap-0.5">
 			<div class="flex min-w-0 items-center gap-2">
 				<h2 class="truncate font-medium">{guild.name}</h2>
