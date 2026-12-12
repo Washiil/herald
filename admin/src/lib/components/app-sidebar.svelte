@@ -17,7 +17,7 @@
 	 * The panel's sidebar: Herald and whether it's online, the server it's open on, search, every page by section (as the
 	 * panel's user may see them), and who's signed in. `up`: whether the server's worker runs, so there are counts to show.
 	 */
-	let { onsearch, up }: { onsearch: () => void; up: boolean } = $props();
+	let { onsearch, onsettings, up }: { onsettings: () => void; onsearch: () => void; up: boolean } = $props();
 
 	const current = $derived(pageOf(page.url.pathname));
 	const groups = $derived(pageGroups(session.isMonarch));
@@ -95,7 +95,7 @@
 		{/each}
 	</Sidebar.Content>
 	<Sidebar.Footer class="border-t">
-		<UserMenu />
+		<UserMenu onsettings={() => { close(); onsettings(); }} />
 	</Sidebar.Footer>
 	<Sidebar.Rail />
 </Sidebar.Root>

@@ -26,7 +26,7 @@ const FAILED_DECREES = 5;
 const ACTIVE_USERS = 5;
 
 /** Whether Herald is up and connected to Discord. */
-function health(client: Client): Health {
+export function health(client: Client): Health {
   return {
     ready: client.isReady(),
     pingMs: client.ws.ping,

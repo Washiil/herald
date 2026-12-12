@@ -3,7 +3,7 @@
 	import { page } from "$app/state";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import { SECTION_BODIES } from "#lib/components/settings/sections.ts";
-	import { anchorsOf, SECTION_GROUPS, SECTIONS, type Section, sectionOf } from "#lib/settings.ts";
+	import { anchorsOf, SECTIONS, type Section, sectionOf } from "#lib/settings.ts";
 
 	/**
 	 * Settings: a menu of sections on the left (one scrolling row on a phone), and the one the URL's hash names on the
@@ -38,17 +38,13 @@
 {/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col md:flex-row">
-	<nav aria-label="Settings sections" class="shrink-0 border-b md:w-56 md:overflow-y-auto md:border-r md:border-b-0">
+	<nav aria-label="Server settings" class="shrink-0 border-b md:w-56 md:overflow-y-auto md:border-r md:border-b-0">
 		<ul class="flex flex-wrap gap-1 px-3 py-2 md:hidden">
 			{#each SECTIONS as section (section.id)}<li class="flex">{@render link(section, "py-1")}</li>{/each}
 		</ul>
-		<div class="hidden gap-5 p-3 md:grid">
-			{#each SECTION_GROUPS as group (group)}
-				<div class="grid gap-px">
-					<p class="px-2 pb-1 text-[11px] text-faint">{group}</p>
-					{#each SECTIONS.filter((s) => s.group === group) as section (section.id)}{@render link(section, "block py-1.5")}{/each}
-				</div>
-			{/each}
+		<div class="hidden gap-px p-3 md:grid">
+			<p class="truncate px-2 pb-2 text-xs text-faint">{page.data.guild?.name}</p>
+			{#each SECTIONS as section (section.id)}{@render link(section, "block py-1.5")}{/each}
 		</div>
 	</nav>
 	<div bind:this={pane} class="min-h-0 flex-1 overflow-y-auto">

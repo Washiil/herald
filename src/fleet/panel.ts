@@ -5,6 +5,7 @@ import type { FleetOverviewResponse, FleetResponse, FleetServer, SessionUser, Wo
 import { type Auth, createAuth } from "../admin/auth.ts";
 import { createDiscordOAuth } from "../admin/oauth.ts";
 import { type AdminServices, apiError, buildRoutes, pathParam, route } from "../admin/registry.ts";
+import { health } from "../admin/routes/overview.ts";
 import { sessionRoutes } from "../admin/routes/session.ts";
 import { serveStatic } from "../admin/static.ts";
 import { ROOT } from "../config/index.ts";
@@ -27,6 +28,7 @@ const WORKER_ACTIONS: Record<WorkerAction, (fleet: Fleet, guild: Guild) => Promi
 function fleetRoutes(fleet: Fleet) {
   return [
     route({ method: "GET", path: "/api/fleet", run: ({ user }): Promise<FleetResponse> => fleet.list(user.id) }),
+    route({ method: "GET", path: "/api/fleet/health", access: "monarch", run: () => health(fleet.client) }),
     route({ method: "GET", path: "/api/fleet/overview", access: "monarch", run: (): Promise<FleetOverviewResponse> => fleet.overview() }),
     route({
       method: "POST",

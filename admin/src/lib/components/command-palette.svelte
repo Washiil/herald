@@ -16,14 +16,14 @@
 	import { pageGroups } from "#lib/nav.ts";
 	import { queries } from "#lib/queries.ts";
 	import { logout, session } from "#lib/session.ts";
-	import { SECTIONS } from "#lib/settings.ts";
+	import { PROFILE_SECTIONS, type ProfileTab, SECTIONS } from "#lib/settings.ts";
 	import { openServer } from "#lib/switch.ts";
 
 	/**
 	 * ⌘K (or the sidebar's search button): every page by section, Settings' sections, people, active tasks, the other
 	 * servers to switch to, and a few actions (making a task).
 	 */
-	let { open = $bindable(false) }: { open?: boolean } = $props();
+	let { open = $bindable(false), onsettings }: { open?: boolean; onsettings: (tab: ProfileTab) => void } = $props();
 	const client = useQueryClient();
 	// Loaded once the palette is first opened, not on every page.
 	const users = createQuery(() => ({ ...queries.users(), enabled: open }));
@@ -104,12 +104,19 @@
 		{#if searching}{@render entities()}{/if}
 		{@render pagesList()}
 		{#if !searching}{@render entities()}{/if}
-		<Command.Group heading="Settings">
+		<Command.Group heading="Server settings">
 			{#each SECTIONS as section (section.id)}
 				<Command.Item value={`settings ${section.title} ${section.description}`} onSelect={run(() => goto(`/settings#${section.id}`))}>
 					<Settings />
 					<span>{section.title}</span>
-					<span class="ml-auto text-xs text-muted-foreground">{section.group}</span>
+				</Command.Item>
+			{/each}
+		</Command.Group>
+		<Command.Group heading="Account & bot settings">
+			{#each PROFILE_SECTIONS as section (section.id)}
+				<Command.Item value={`profile bot settings ${section.title} ${section.description}`} onSelect={run(() => onsettings(section.id))}>
+					<Settings />
+					<span>{section.title}</span>
 				</Command.Item>
 			{/each}
 		</Command.Group>

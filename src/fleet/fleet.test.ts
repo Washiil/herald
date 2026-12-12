@@ -213,6 +213,8 @@ test("the monarch sees every server, stops and starts its workers, and views the
     expect((await fleetOf(monarchCookie)).map((s) => s.status)).toEqual(["running", "running"]);
 
     // The Guilds page: each server's summary, from its worker; the monarch's alone.
+    expect((await get("/api/fleet/health", courtierCookie)).status).toBe(403);
+    expect(await (await get("/api/fleet/health", monarchCookie)).json()).toMatchObject({ guilds: 2 });
     expect((await get("/api/fleet/overview", courtierCookie)).status).toBe(403);
     const overview = (await (await get("/api/fleet/overview", monarchCookie)).json()) as FleetOverviewResponse;
     expect(overview.find((g) => g.id === a)?.summary).toMatchObject({ courtiers: 1, tasks: { active: 1 } });

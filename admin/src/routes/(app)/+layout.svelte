@@ -4,6 +4,8 @@
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { afterNavigate, replaceState } from "$app/navigation";
 	import { page } from "$app/state";
+	import ProfileDialog from "#lib/components/settings/profile-dialog.svelte";
+	import type { ProfileTab } from "#lib/settings.ts";
 	import AppSidebar from "#lib/components/app-sidebar.svelte";
 	import CommandPalette from "#lib/components/command-palette.svelte";
 	import NoServers from "#lib/components/no-servers.svelte";
@@ -38,6 +40,7 @@
 	const detail = $derived(current && localPath(page.url.pathname) !== current.href ? (crumb.label ?? decodeURIComponent(page.url.pathname.split("/").at(-1)!)) : null);
 	const frame = $derived(LAYOUTS[current?.layout ?? "page"]);
 	let searching = $state(false);
+	let profile = $state<ProfileTab | null>(null);
 
 	/** The open server's worker, as the list of servers (polled) last said: its pages need it running, but for the Guilds page, which is the host's. */
 	const fleet = createQuery(() => ({ ...queries.fleet(), enabled: !!data.guild }));
@@ -62,7 +65,7 @@
 	<NoServers />
 {:else}
 	<Sidebar.Provider>
-		<AppSidebar {up} onsearch={() => (searching = true)} />
+		<AppSidebar {up} onsettings={() => (profile = "account")} onsearch={() => (searching = true)} />
 		<Sidebar.Inset class="min-w-0">
 			<header class="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur md:px-5">
 				<Sidebar.Trigger class="-ml-1 text-muted-foreground" />
@@ -98,5 +101,6 @@
 			</div>
 		</Sidebar.Inset>
 	</Sidebar.Provider>
-	<CommandPalette bind:open={searching} />
+	<CommandPalette bind:open={searching} onsettings={(tab) => (profile = tab)} />
+	<ProfileDialog bind:tab={profile} />
 {/if}

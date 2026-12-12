@@ -86,8 +86,8 @@ export const PAGES: Page[] = [
 	},
 	{
 		href: "/settings",
-		title: "Settings",
-		description: "Herald's model, the court and blocked channels; how the panel looks for you.",
+		title: "Server settings",
+		description: "Model, court and blocked channels for this server.",
 		icon: Settings,
 		group: "Tools",
 		layout: "workspace",

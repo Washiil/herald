@@ -8,7 +8,6 @@
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 	import { setMode, userPrefersMode } from "mode-watcher";
 	import { version } from "$app/env";
-	import { goto } from "$app/navigation";
 	import StatusBadge from "#lib/components/status-badge.svelte";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
@@ -23,6 +22,7 @@
 	 * Who's signed in, as the sidebar's last row: opens their settings, the theme, viewing the panel as a courtier (the
 	 * monarch's) and signing out.
 	 */
+	let { onsettings }: { onsettings: () => void } = $props();
 	const client = useQueryClient();
 	const sidebar = Sidebar.useSidebar();
 
@@ -60,7 +60,7 @@
 					</span>
 				</DropdownMenu.Label>
 				<DropdownMenu.Separator />
-				<DropdownMenu.Item onSelect={() => goto("/settings")}><Settings /> Settings</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={onsettings}><Settings /> Account & bot settings</DropdownMenu.Item>
 				{#if isMonarch(session.viewer)}
 					<DropdownMenu.Sub>
 						<DropdownMenu.SubTrigger><Eye /> View as</DropdownMenu.SubTrigger>

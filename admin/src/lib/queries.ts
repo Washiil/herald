@@ -12,6 +12,7 @@ import type {
 	FleetOverviewResponse,
 	FleetResponse,
 	GuildsResponse,
+	Health,
 	HandledAs,
 	TaskDetail,
 	InboxResponse,
@@ -104,6 +105,12 @@ export const queries = {
 			queryKey: ["bot"],
 			queryFn: ({ signal }) => api.get<BotResponse>("/api/bot", { signal }),
 			staleTime: Number.POSITIVE_INFINITY,
+		}),
+	fleetHealth: () =>
+		queryOptions({
+			queryKey: [...keys.fleet, "health"],
+			queryFn: ({ signal }) => api.get<Health>("/api/fleet/health", { signal }),
+			refetchInterval: 15_000,
 		}),
 	overview: () => queryOptions({ queryKey: keys.overview, queryFn: ({ signal }) => api.get<OverviewResponse>("/api/overview", { signal }) }),
 	usage: (range: UsageRange) =>
