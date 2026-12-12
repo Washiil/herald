@@ -1,0 +1,39 @@
+import { expect, test } from "bun:test";
+import { parseConfig } from "./config/index.ts";
+import { prepareLaunch } from "./launch.ts";
+import { publishArgs, runtimeArgs, terminalText } from "./secure.ts";
+
+test("container output cannot send terminal control sequences to the launcher", () => {
+  expect(terminalText("\x1b]52;c;data\x07\r\u009b\n\t")).toBe("�]52;c;data���\n\t");
+});
+
+for (const podman of [false, true]) {
+  test(`${podman ? "Podman" : "Docker"} runs the bot without host paths, credentials or firewall privileges`, () => {
+    const { helper, bot, data } = runtimeArgs(podman);
+    for (const args of [helper, bot]) {
+      expect(args).toContain("--read-only");
+      expect(args).toContain("--cap-drop=ALL");
+      expect(args).toContain("--security-opt=no-new-privileges");
+      expect(args.join(" ")).not.toMatch(/--privileged|--network=host|--env-file|TOKEN|SECRET|API_KEY|\.sock|--mount| -v /);
+    }
+    expect(helper).toContain("--cap-add=NET_ADMIN");
+    expect(bot.join(" ")).not.toContain("--cap-add");
+    expect(bot).toContain("--user=1000:1000");
+    expect(bot).toContain("--memory=1g");
+    expect(bot).toContain("--pids-limit=128");
+    expect(data).toEqual(["-v", "herald-data:/data"]);
+    if (podman) {
+      expect(bot).toContain("--http-proxy=false");
+      expect(bot).toContain("--read-only-tmpfs=false");
+    }
+  });
+}
+
+test("a disabled dashboard stays private and development never inherits the shared port", () => {
+  const { admin } = parseConfig('monarch_id = "123456789012345678"', { DISCORD_TOKEN: "test" });
+  expect(publishArgs(admin)).toEqual([]);
+  const dev = prepareLaunch(admin, "dev")!.admin;
+  expect(publishArgs(dev)).toEqual(["-p", "127.0.0.1::8787"]);
+  expect(publishArgs({ ...dev, port: 9001 })).toEqual(["-p", "127.0.0.1:9001:8787"]);
+  expect(() => publishArgs({ ...dev, host: "0.0.0.0" })).toThrow("127.0.0.1");
+});

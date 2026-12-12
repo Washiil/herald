@@ -1,5 +1,7 @@
 # Herald
 
+**Running on a personal machine?** Use the [rootless container launcher](#rootless-podman-or-docker) from the first launch. The native commands run task code with your OS account's access.
+
 A Discord bot with almost no features of its own. You (the **monarch**) mention it with a plain-English decree, Claude writes discord.js code for it, and Herald runs that code live.
 
 ```
@@ -152,9 +154,39 @@ In a server, prefix them with `@herald`; in a DM, type them as-is. A command's f
    ```
    Both files live in the project root and git ignores them. Herald reads them from there whichever directory you start it from. Variables already set in your shell take priority over `.env`, and blank values count as unset. If a setting is wrong, Herald lists every problem and exits before connecting.
 
+### Rootless Podman or Docker
+
+The whole bot runs in a Linux container. The host runs a small Bun launcher and, when requested, Vite or the Tailscale CLI. The launcher calls the engine directly so the Pi needs no Compose provider or Docker socket service.
+
+#### First launch on a 4 GB Raspberry Pi
+
+Use a **64-bit ARM OS** (`uname -m` should print `aarch64`), Bun, Make, and local rootless Podman with subordinate UID/GID mappings, cgroup v2 and nftables support. Use a non-root login. See the [Podman rootless tutorial](https://github.com/containers/podman/blob/main/docs/tutorials/rootless_tutorial.md) or use a [rootless Docker context](https://docs.docker.com/engine/security/rootless/) with systemd. The launcher prefers Podman. Set `ENGINE=docker` or `ENGINE=podman` on any secure target to choose explicitly. Each engine and user has separate storage.
+
+1. Run `bun install --frozen-lockfile --production --ignore-scripts` for the host launcher. For Vite development use the full `bun install --frozen-lockfile` and install Node on the host.
+2. Run `make secure-check`. This builds both images and tests network isolation, the loopback route, Discord HTTPS, privileges, CPU/memory/process limits and disposable SQLite storage with dummy credentials. It never logs in or publishes a Tailscale route. This test alone can use a rootful engine, with a warning.
+3. Configure `herald.toml` and `.env` as above, skipping `bun start`. Keep `admin.host = "127.0.0.1"`. Set a dedicated `ANTHROPIC_API_KEY` alongside `DISCORD_TOKEN`, and run `chmod 600 .env`. The launcher leaves your host login profile alone. Set up Discord OAuth for either sharing mode.
+4. Stop any running Herald instance. To keep an existing installation, back up the stopped guild data and run **`make secure-import` once before the first launch**. Skip this for a new installation.
+5. Choose a command below. Stop with Ctrl+C. Re-running uses cached build layers and picks up code changes.
+
+| Command | Dashboard |
+|---|---|
+| `make secure` | Configured loopback port, or disabled per TOML |
+| `make secure-dev` | Host Vite at `http://127.0.0.1:5173`, hot reload, temporary monarch token and a separate random API port |
+| `make secure-tailscale` | Private HTTPS through host Tailscale Serve with Discord login |
+| `make secure-funnel` | **Public internet** through host Tailscale Funnel with Discord login |
+
+The same DNS, callback, port, conflict and cleanup checks below apply. If needed, `TS_SUDO=1` applies only to Tailscale changes. After a forced interruption check `make status` and `podman ps` (or `docker ps`). Stop any remaining `herald-secure` container before `herald-network`. To skip restoring tasks once, run `HERALD_SAFE_MODE=1 make secure`.
+
+#### Storage and security limits
+
+- **Storage** lives in the engine's named volume `herald-data` at `/data`. Import copies the registry, SQLite sidecars and `guilds/` from `data_root` into an empty volume over stdin. Migrate legacy databases first. The host directory and volume then evolve independently. Never start an untrusted task database with the native commands. Stop the bot before backups and monitor disk usage, as the volume has no size quota.
+- **Credentials** stay out of the image, container arguments, environment and volume during startup. The launcher pipes the selected configuration, API key and prompt to the bot once. There is no project, home directory, engine socket or Tailscale socket mount. Keep secrets out of source and frontend assets. All tasks share the bot container. Malicious code that compromises Herald could steal its credentials, change persistent data or send it over HTTPS. Use bot-specific credentials, spending limits and backups.
+- **Resource limits** for the bot are two CPUs, 1 GiB of RAM, 128 processes/threads and a 64 MiB temporary filesystem. The application runs as UID 1000 with a read-only root, no capabilities and privilege escalation disabled. Leave headroom for the first frontend build. It limits Node's old-generation heap to 1536 MiB and Rayon to two threads.
+- **Networking** uses a separate Alpine helper with only `NET_ADMIN` in its private network namespace. It installs nftables rules before Herald starts. The bot checks the namespace and cannot change the rules. External connections are limited to configured IPv4 DNS resolvers and TCP 443 on public IPv4 addresses. Private LAN, link-local, Tailscale IPv4 ranges and external IPv6 are blocked except for the DNS allowance. Publicly reachable services, including a host's public HTTPS address, can still be reached. Only a loopback dashboard port is published. Keep the engine and host kernel patched.
+
 ### Running Herald with Make
 
-Run `make` for help. Choose one mode at a time. All three start the real Discord bot with the configured guild data, credentials and tasks. Stop any existing instance first. Press Ctrl+C for a graceful shutdown.
+Run `make` for help. The following **native** modes run the real Discord bot directly on the host with the configured guild data, credentials and tasks. Stop any existing instance first. Press Ctrl+C for a graceful shutdown.
 
 | Command | Dashboard | Sign-in |
 |---|---|---|
