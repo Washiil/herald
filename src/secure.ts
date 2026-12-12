@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { readMonarchPrompt } from "./agent/monarch-prompt.ts";
-import { parseEnv } from "./config/env.ts";
+import { loadEnv } from "./config/env.ts";
 import { parseConfig, ROOT } from "./config/index.ts";
 import { type ContainerInput, READY } from "./container.ts";
 import { prepareLaunch } from "./launch.ts";
@@ -65,8 +65,9 @@ export function runtimeArgs(podman: boolean, check = false) {
 }
 
 function settings() {
-  const path = resolve(ROOT, ".env");
-  const env = { ...(existsSync(path) ? parseEnv(readFileSync(path, "utf8")) : {}), ...process.env };
+  // Match native precedence without exporting file secrets to engine or build subprocesses.
+  const env = { ...process.env };
+  loadEnv(resolve(ROOT, ".env"), env);
   const config = parseConfig(readFileSync(resolve(ROOT, env.HERALD_CONFIG || "herald.toml"), "utf8"), env);
   return { config, key: env.ANTHROPIC_API_KEY };
 }

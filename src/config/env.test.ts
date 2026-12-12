@@ -32,3 +32,12 @@ test("loads a file without overriding real env vars, and treats blanks as unset"
   expect(process.env.HERALD_T_REAL).toBe("from-shell");
   expect("HERALD_T_BLANK" in process.env).toBe(false);
 });
+
+test("launcher settings honor nonempty shell overrides without exporting file values", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "herald-launch-env-")), ".env");
+  writeFileSync(path, 'HERALD_T_SET="a # b" # keep the quoted hash\nHERALD_T_BLANK= # unset\nHERALD_T_REAL=file\n');
+  const env = { HERALD_T_SET: "", HERALD_T_REAL: "shell" };
+  loadEnv(path, env);
+  expect(env).toEqual({ HERALD_T_SET: "a # b", HERALD_T_REAL: "shell" });
+  expect(process.env.HERALD_T_SET).toBeUndefined();
+});
