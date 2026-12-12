@@ -12,6 +12,7 @@ const BUILD = join(ADMIN, "build");
 const STAMP = join(BUILD, ".stamp");
 /** What the build depends on: the panel's sources and config, and the API types it shares with Herald. */
 const SOURCES = [
+	import.meta.path,
 	join(ADMIN, "src"),
 	join(ADMIN, "static"),
 	join(ADMIN, "package.json"),
@@ -58,7 +59,7 @@ function precompress(): void {
 
 const force = process.argv.includes("--force");
 const built = existsSync(STAMP) ? statSync(STAMP).mtimeMs : 0;
-if (!force && built > Math.max(...SOURCES.map(newest))) process.exit(0);
+if (!force && existsSync(join(BUILD, "index.html")) && built > Math.max(...SOURCES.map(newest))) process.exit(0);
 
 /** Leaves no build behind, says why, and ends: with an error for `admin:build`, but not for `bun start`, so Herald still starts (its panel then says it isn't built). */
 function fail(why: string): never {

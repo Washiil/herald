@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, sep } from "node:path";
-import { browserHeaders } from "./headers.ts";
+import { apiHeaders, browserHeaders } from "./headers.ts";
 
 // Permit just the build's inline bootstrap and theme scripts. The index can be rebuilt while Herald runs.
 let cached: { path: string; modified: number; policy: string } | undefined;
@@ -67,6 +67,13 @@ export function pickEncoding(accept: string | null, available: readonly Encoding
  * `root` is ever served.
  */
 export async function serveStatic(root: string, index: string, pathname: string, accept: string | null): Promise<Response> {
+  // A native startup can continue after a failed build. Recheck on every reload.
+  if (!(await isFile(index))) {
+    return new Response("Herald's admin UI isn't built yet: run `bun run admin:build`, then reload.", {
+      status: 503,
+      headers: { ...apiHeaders, "content-type": "text/plain; charset=utf-8" },
+    });
+  }
   const path = within(root, pathname);
   const file = path && (await isFile(path)) ? path : index;
   const headers: Record<string, string> = {
@@ -75,7 +82,7 @@ export async function serveStatic(root: string, index: string, pathname: string,
     "cache-control": file !== index && pathname.startsWith(IMMUTABLE) ? FOREVER : CHECK,
     vary: "accept-encoding",
   };
-  if (file === index && (await isFile(index))) headers["content-security-policy"] = await pagePolicy(index);
+  if (file === index) headers["content-security-policy"] = await pagePolicy(index);
   const available: Encoding[] = [];
   for (const { name, suffix } of ENCODINGS) if (await isFile(file + suffix)) available.push(name);
   const encoding = pickEncoding(accept, available);

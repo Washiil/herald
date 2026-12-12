@@ -414,6 +414,8 @@ test("without a build, the panel's pages say how to build it, until it's built",
   const { call } = start(later);
   const res = await call("/");
   expect(res.status).toBe(503);
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  expect((await call("/tasks")).status).toBe(503);
   expect(await res.text()).toContain("bun run admin:build");
   mkdirSync(later);
   writeFileSync(join(later, "index.html"), "built at last");

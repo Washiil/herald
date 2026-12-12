@@ -12,7 +12,6 @@ import { ROUTES } from "./routes/index.ts";
 import { serveStatic } from "./static.ts";
 
 const log = logger("admin");
-const NOT_BUILT = "Herald's admin UI isn't built yet: run `bun run admin:build`, then reload.";
 
 export interface AdminOptions {
   host: string;
@@ -67,8 +66,6 @@ export function startAdmin(
       fetch: (req) => {
         const { pathname } = new URL(req.url);
         if (pathname === "/api" || pathname.startsWith("/api/")) return apiError("No such API route.", 404);
-        // Checked each time, so building the panel while Herald runs works on the next reload.
-        if (!existsSync(index)) return new Response(NOT_BUILT, { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
         return serveStatic(root, index, pathname, req.headers.get("accept-encoding"));
       },
     });

@@ -139,6 +139,7 @@ export function servePanel(fleet: Fleet, fetchDiscord?: Fetch) {
     routes: buildRoutes([...sessionRoutes, ...fleetRoutes(fleet)], services),
     async fetch(req) {
       const { pathname, search } = new URL(req.url);
+      if (pathname === "/api") return apiError("No such API route.", 404);
       if (!pathname.startsWith("/api/")) return serveStatic(root, join(root, "index.html"), pathname, req.headers.get("accept-encoding"));
       const user = auth.sessionUser(req);
       if (!user) return apiError("Not signed in.", 401);
