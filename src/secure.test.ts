@@ -8,6 +8,16 @@ test("container output cannot send terminal control sequences to the launcher", 
 });
 
 for (const podman of [false, true]) {
+  test(`${podman ? "Podman" : "Docker"} keeps disposable checks separate from the running bot`, () => {
+    const live = runtimeArgs(podman);
+    const check = runtimeArgs(podman, true);
+    expect(check.name).not.toBe(live.name);
+    expect(check.bot).toContain(check.name);
+    expect(check.helper).not.toContain("herald-network");
+    expect(check.image).not.toBe(live.image);
+    expect(check.firewall).not.toBe(live.firewall);
+  });
+
   test(`${podman ? "Podman" : "Docker"} runs the bot without host paths, credentials or firewall privileges`, () => {
     const { helper, bot, data } = runtimeArgs(podman);
     for (const args of [helper, bot]) {

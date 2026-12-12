@@ -9,13 +9,13 @@ import { parseConfig, ROOT } from "./config/index.ts";
 import { type ContainerInput, READY } from "./container.ts";
 import { prepareLaunch } from "./launch.ts";
 
-const image = "localhost/herald-secure";
-const firewall = "localhost/herald-firewall";
-const name = "herald-secure";
-const network = "herald-network";
 const volume = "herald-data";
 
-export function runtimeArgs(podman: boolean) {
+export function runtimeArgs(podman: boolean, check = false) {
+  // A smoke test must never stop or replace the containers or image tags of a running installation.
+  const suffix = check ? "-check" : "";
+  const name = `herald-secure${suffix}`;
+  const network = `herald-network${suffix}`;
   const common = [
     "run",
     "--rm",
@@ -35,6 +35,9 @@ export function runtimeArgs(podman: boolean) {
         ])),
   ];
   return {
+    name,
+    image: `localhost/${name}`,
+    firewall: `localhost/herald-firewall${suffix}`,
     helper: [
       ...common,
       "-d",
@@ -93,7 +96,7 @@ async function main(mode: string) {
   const podman = engine === "podman";
   const check = mode === "secure-check";
   const importing = mode === "secure-import";
-  const { helper, bot, data } = runtimeArgs(podman);
+  const { helper, bot, data, name, image, firewall } = runtimeArgs(podman, check);
 
   function command(args: string[], show = false) {
     const result = Bun.spawnSync([engine, ...args], { stdout: show ? "inherit" : "pipe", stderr: "inherit" });
