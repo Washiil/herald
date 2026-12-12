@@ -170,7 +170,7 @@
 		if (id === null) return;
 		const watched = untrack(() => new TaskFeed(id));
 		feed = watched;
-		return watched.attach();
+		return watched.attach(() => void client.invalidateQueries({ queryKey: queries.task(id).queryKey }));
 	});
 
 	/**
@@ -178,7 +178,7 @@
 	 * Ctrl/⌘ Enter sends what's in the composer, Esc stops the reply being written.
 	 */
 	function shortcut(event: KeyboardEvent) {
-		if (event.defaultPrevented || event.isComposing) return;
+		if (event.defaultPrevented || event.isComposing || (event.target instanceof Element && event.target.closest('[role="dialog"]'))) return;
 		const act = withMod(event) ? MOD_KEYS[event.key.toLowerCase()] : event.key === "Escape" && stoppable() ? () => chat.stop() : undefined;
 		if (!act) return;
 		event.preventDefault();

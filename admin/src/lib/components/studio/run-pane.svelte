@@ -4,6 +4,7 @@
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import MessageSquareShare from "@lucide/svelte/icons/message-square-share";
 	import type { TaskDetail } from "$api";
+	import StateEditor from "#lib/components/studio/state-editor.svelte";
 	import EmptyState from "#lib/components/empty-state.svelte";
 	import RelativeTime from "#lib/components/relative-time.svelte";
 	import DeployOutcomeAlert from "#lib/components/studio/deploy-outcome.svelte";
@@ -118,7 +119,10 @@
 		{/if}
 
 		<section class="flex min-w-0 flex-col gap-1.5" aria-label="task.state">
-			<h3 class="text-[11px] font-medium text-faint">task.state</h3>
+			<div class="flex items-center justify-between gap-2">
+				<h3 class="text-[11px] font-medium text-faint">task.state</h3>
+				{#key task.id}<StateEditor {task} />{/key}
+			</div>
 			<pre class="max-h-48 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-[11px] whitespace-pre-wrap wrap-anywhere">{JSON.stringify(task.state, null, 2)}</pre>
 		</section>
 	{:else if linked && failed === undefined}
