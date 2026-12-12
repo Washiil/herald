@@ -1,5 +1,8 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { CORE_TABLES, migrate, NO_SEEDS, type OutboundDmRow, openDb, Store } from "./index.ts";
 import { relabelGuessedOutcomes } from "./migrations.ts";
 
@@ -586,4 +589,23 @@ test("a note just saved is kept whatever its time says; the oldest of the rest m
   const said = add("said now", 100);
   expect([said.dropped, store.getNote(said.note.id)?.text]).toEqual([1, "said now"]);
   expect(store.notesOf("u1").map((n) => n.text)).toEqual(["ahead 3", "ahead 2", "said now"]);
+});
+
+test("opening a newer database refuses the downgrade without changing the file or journal mode", () => {
+  const dir = mkdtempSync(join(tmpdir(), "herald-version-"));
+  try {
+    const path = join(dir, "newer.db");
+    const db = new Database(path, { create: true });
+    db.exec("PRAGMA journal_mode = DELETE; PRAGMA user_version = 9999;");
+    expect(() => migrate(db)).toThrow("Unsupported database version 9999");
+    db.close();
+    expect(() => openDb(path)).toThrow("Unsupported database version 9999");
+    const check = new Database(path, { readonly: true });
+    expect(versionOf(check)).toBe(9999);
+    expect(check.query("PRAGMA journal_mode").values()).toEqual([["delete"]]);
+    expect(tablesOf(check)).toEqual([]);
+    check.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -71,7 +71,7 @@ export interface StatusRow {
 
 /**
  * A note Herald keeps on a person (runtime/memory.ts): something they said about themselves, or the monarch said about
- * them, saved during a decree or in the panel. Per person, across servers.
+ * them, saved during a decree or in the panel. Per person in this server.
  */
 export interface NoteRow {
   id: number;

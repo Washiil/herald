@@ -260,7 +260,7 @@ const MIGRATIONS: Migration[] = [
   CREATE INDEX commands_task ON commands (task_id, id) WHERE task_id IS NOT NULL;
   ALTER TABLE tasks ADD COLUMN written_by_task TEXT;
   `,
-  // Notes Herald keeps on people (what they said about themselves), a few each, per person across servers.
+  // Notes Herald keeps on people (what they said about themselves), a few each, per person in this server.
   `
   CREATE TABLE herald_notes (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -293,15 +293,32 @@ const MIGRATIONS: Migration[] = [
 /** Opens (or creates) the database and brings its schema up to date. `seeds` fill a fresh one. */
 export function openDb(path: string, seeds: Seeds = NO_SEEDS): Database {
   const db = new Database(path, { create: true });
-  db.exec("PRAGMA journal_mode = WAL;");
-  migrate(db, seeds);
-  return db;
+  try {
+    const version = schemaVersion(db);
+    db.exec("PRAGMA journal_mode = WAL;");
+    applyMigrations(db, seeds, version, MIGRATIONS.length);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 /** Brings the schema up to version `to`: every migration by default (tests stop earlier to make an older database). */
 export function migrate(db: Database, seeds: Seeds = NO_SEEDS, to = MIGRATIONS.length): void {
+  applyMigrations(db, seeds, schemaVersion(db), to);
+}
+
+/** Check before changing even the journal mode. An older release cannot safely downgrade a newer database. */
+function schemaVersion(db: Database): number {
   const { user_version } = db.query("PRAGMA user_version").get() as { user_version: number };
-  for (let v = user_version; v < to; v++) {
+  if (user_version < 0 || user_version > MIGRATIONS.length)
+    throw Error(`Unsupported database version ${user_version}. This release supports versions 0 to ${MIGRATIONS.length}.`);
+  return user_version;
+}
+
+function applyMigrations(db: Database, seeds: Seeds, from: number, to: number): void {
+  for (let v = from; v < to; v++) {
     db.transaction(() => {
       const step = MIGRATIONS[v]!;
       if (typeof step === "string") db.exec(step);
