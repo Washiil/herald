@@ -112,6 +112,7 @@ async function twoGuilds() {
       name: id,
       iconURL: () => (id === a ? "https://cdn.discordapp.com/icons/a/hash.webp" : null),
       available: true,
+      shardId: 0,
       channels: { cache: new Map() },
       members: { fetch: async () => ({ user }) },
     } as unknown as Guild;
@@ -293,6 +294,29 @@ test("the public dashboard keeps internal errors private when a worker disappear
     const failed = await get("/api/fleet/overview");
     expect(failed.status).toBe(500);
     expect(await failed.json()).toEqual({ error: "Dashboard request failed." });
+  } finally {
+    await close();
+  }
+}, 15000);
+
+test("gateway events respect crash backoff and a disconnected shard cannot restart a worker", async () => {
+  const { client, fleet, close } = await twoGuilds();
+  try {
+    const first = fleet.instances.get(a)!;
+    const guild = first.guild;
+    first.worker.onmessage!(new MessageEvent("message", { data: { kind: "failed", error: "test failure" } }));
+    expect(fleet.status(a)).toBe("crashed");
+    client.emit(Events.GuildAvailable, guild);
+    expect(fleet.status(a)).toBe("crashed");
+    await fleet.startWorker(guild);
+    await until(() => fleet.status(a) === "running");
+    expect(fleet.instances.get(a)).not.toBe(first);
+
+    client.emit(Events.ShardDisconnect, { code: 1000, reason: "", wasClean: true }, 0);
+    await fleet.startWorker(guild);
+    expect(fleet.status(a)).toBe("unavailable");
+    client.emit(Events.ShardResume, 0, 0);
+    await until(() => fleet.status(a) === "running");
   } finally {
     await close();
   }

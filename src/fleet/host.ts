@@ -72,7 +72,8 @@ export class Fleet {
   readonly instances = new Map<string, Instance>();
   private readonly closing = new Map<string, Promise<void>>();
   private snapshots = new Map<string, Packet>();
-  private failures = new Map<string, number>();
+  private readonly disconnected = new Set<number>();
+  private readonly retries = new Map<string, ReturnType<typeof setTimeout>>();
   /** Each server's latest crash, until its worker has run a minute without one (or the monarch starts it afresh). */
   private crashes = new Map<string, NonNullable<FleetGuild["crash"]>>();
   /** The servers the monarch stopped: none starts until they start it, whatever Discord sends. Kept in the registry. */
@@ -132,11 +133,15 @@ export class Fleet {
       for (const g of client.guilds.cache.values()) this.start(g);
     });
     client.on(Events.ShardDisconnect, (_, shard) => {
+      this.disconnected.add(shard);
       for (const i of this.instances.values()) if (i.guild.shardId === shard) this.drop(i.guild.id);
     });
-    client.on(Events.ShardResume, (shard) => {
+    const connected = (shard: number) => {
+      this.disconnected.delete(shard);
       for (const g of client.guilds.cache.values()) if (g.shardId === shard) this.start(g);
-    });
+    };
+    client.on(Events.ShardResume, connected);
+    client.on(Events.ShardReady, connected);
   }
   private raw({ t, d }: Packet) {
     if (t === "READY") {
@@ -198,18 +203,28 @@ export class Fleet {
     this.instances.delete(id);
     i.abort.abort();
     i.worker.terminate();
-    const n = (this.failures.get(id) ?? 0) + 1;
-    this.failures.set(id, n);
+    const n = (this.crashes.get(id)?.failures ?? 0) + 1;
     const retry = n <= 5 ? 1000 * 2 ** n : null;
     this.crashes.set(id, { error: reason, at: Date.now(), failures: n, retryAt: retry === null ? null : Date.now() + retry });
-    if (retry !== null) setTimeout(() => this.start(i.guild), retry).unref();
+    if (retry !== null) {
+      const timer = setTimeout(() => {
+        this.retries.delete(id);
+        const guild = this.client.guilds.cache.get(id);
+        if (guild) this.start(guild);
+      }, retry).unref();
+      this.retries.set(id, timer);
+    }
+  }
+  private clearCrash(id: string) {
+    clearTimeout(this.retries.get(id));
+    this.retries.delete(id);
+    this.crashes.delete(id);
   }
   /** Stops server `g`'s worker (its tasks pause, as at shutdown) and keeps it stopped, across restarts too, until it's started. */
   async stopWorker(g: Guild) {
     this.keepStopped(g.id, true);
     // A crash before it was stopped is no longer news: starting it again starts afresh.
-    this.failures.delete(g.id);
-    this.crashes.delete(g.id);
+    this.clearCrash(g.id);
     this.drop(g.id);
     await this.closing.get(g.id);
     log.info(`Guild ${g.id} stopped by the monarch.`);
@@ -217,8 +232,7 @@ export class Fleet {
   /** Starts server `g`'s worker afresh, crashes forgotten; one already running is left as it is. */
   async startWorker(g: Guild) {
     this.keepStopped(g.id, false);
-    this.failures.delete(g.id);
-    this.crashes.delete(g.id);
+    this.clearCrash(g.id);
     await this.closing.get(g.id);
     this.start(g);
   }
@@ -249,6 +263,9 @@ export class Fleet {
       !g.available ||
       this.stopping ||
       this.stopped.has(id) ||
+      this.disconnected.has(g.shardId) ||
+      this.retries.has(id) ||
+      this.crashes.get(id)?.retryAt === null ||
       this.instances.has(id) ||
       this.client.guilds.cache.get(id) !== g
     )
@@ -266,8 +283,7 @@ export class Fleet {
           i.since = Date.now();
           setTimeout(() => {
             if (!current()) return;
-            this.failures.delete(id);
-            this.crashes.delete(id);
+            this.clearCrash(id);
           }, 60000).unref();
           break;
         case "pong":
@@ -362,6 +378,8 @@ export class Fleet {
   async stop() {
     this.stopping = true;
     clearInterval(this.monitor);
+    for (const timer of this.retries.values()) clearTimeout(timer);
+    this.retries.clear();
     const all = [...this.instances.values()];
     this.instances.clear();
     await Promise.all([...this.closing.values(), ...all.map((i) => i.close())]);
