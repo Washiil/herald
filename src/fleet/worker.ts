@@ -85,8 +85,8 @@ async function start(c: Init) {
     c.effort,
     new Anthropic({
       baseURL: c.ai,
-      apiKey: c.key,
-      authToken: null,
+      apiKey: null,
+      authToken: c.key,
       fetch: async (url, options) => {
         const actor = acting.getStore();
         if (actor?.role !== "courtier") return fetch(url, options);

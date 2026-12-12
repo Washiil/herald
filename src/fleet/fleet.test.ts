@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Events, type Guild } from "discord.js";
 import type { FleetOverviewResponse, FleetResponse } from "../admin/api.ts";
+import { fakeClaude, text } from "../ai/fake-claude.ts";
 import { parseConfig } from "../config/index.ts";
 import { courtierDb } from "../court/sql-guard.ts";
 import { openDb, Store } from "../db/index.ts";
@@ -63,7 +64,8 @@ async function twoGuilds() {
   config.admin.host = "127.0.0.1";
   config.admin.courtierLogin = { userId: member, token: "c".repeat(32) };
   const client = createClient();
-  const fleet = new Fleet(client, config);
+  const { claude } = fakeClaude(() => ({ content: [text("Hello from Claude")] }));
+  const fleet = new Fleet(client, config, claude.api);
   routeDMs(fleet);
   const panel = servePanel(fleet)!;
   const sends: string[] = [];
@@ -134,6 +136,21 @@ async function twoGuilds() {
   };
   return { config, client, fleet, panel, sends, user, raw, channel, login, close };
 }
+
+test("a guild worker can ask Claude through the host with the SDK's credentials", async () => {
+  const { panel, login, close } = await twoGuilds();
+  try {
+    const cookie = await login("courtier");
+    const response = await fetch(`${panel.url.origin}/api/guilds/${a}/ai/ask`, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ question: "hello" }),
+    });
+    expect(await response.json()).toMatchObject({ answer: "Hello from Claude", calls: 1 });
+  } finally {
+    await close();
+  }
+}, 15000);
 
 test("two workers route native reactions, scope panel access and cancel on departure", async () => {
   const { config, client, fleet, panel, sends, user, raw, channel, login, close } = await twoGuilds();

@@ -85,19 +85,20 @@ export class Fleet {
   constructor(
     readonly client: Client,
     readonly config: Config,
+    api = new Anthropic(),
   ) {
     if (config.dbPath === join(config.dataRoot, "herald.db")) throw Error("Legacy file and registry must have different paths");
     this.db = registry(config.dataRoot);
     if (existsSync(config.dbPath) && !this.db.query("SELECT id FROM guilds WHERE legacy=?").get(config.dbPath))
       throw Error("Legacy database found. Run bun run migrate:guild --guild-id <id> before starting.");
     this.stopped = new Set((this.db.query("SELECT id FROM guilds WHERE stopped=1").all() as { id: string }[]).map((r) => r.id));
-    const api = new Anthropic();
     this.ai = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
       idleTimeout: 0,
       fetch: async (req) => {
-        const instance = [...this.instances.values()].find((i) => i.key === req.headers.get("x-api-key"));
+        const authorization = req.headers.get("authorization");
+        const instance = [...this.instances.values()].find((i) => authorization === `Bearer ${i.key}`);
         if (!instance || req.method !== "POST" || new URL(req.url).pathname !== "/v1/messages") return new Response(null, { status: 403 });
         const headers = new Headers();
         for (const h of ["anthropic-version", "anthropic-beta", "content-type"])
