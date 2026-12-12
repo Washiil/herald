@@ -15,11 +15,9 @@
   <a href="docs/commands.md#safety-and-privacy">Safety &amp; privacy</a>
 </p>
 
-```text
-@herald every Friday at 5pm UTC, post a poll in #books with this week’s nominations
-```
+> **@herald** Every Friday at 5pm UTC, post a poll in **#books** with this week’s nominations.
 
-Mention Herald once and Claude writes the discord.js code to carry out your request. Reply “make that Thursday” to change the schedule. Herald saves the task and its progress, so it picks up where it left off after a restart.
+Claude writes the discord.js code and Herald runs it. Reply to your request with “make that Thursday” to change the schedule. Herald saves the task and its progress, so it picks up where it left off after a restart.
 
 [![Herald dashboard showing three running tasks and a month of estimated Claude spending for a sample book club](docs/dashboard.png)](docs/dashboard.md)
 
@@ -43,6 +41,6 @@ Once configured, start Herald from the project root.
 make secure
 ```
 
-Send `@herald help` in your test channel. A 📬 reaction means the command list is waiting in your DMs. This first check uses no Claude credits.
+Send `@herald help` in your test channel. Herald sends the command list by DM without calling Claude.
 
 [Upgrade an existing installation](docs/setup.md#upgrades-and-backups) · [Troubleshooting](docs/setup.md#troubleshooting) · [Contributor guide](AGENTS.md) · [Apache 2.0](LICENSE)
