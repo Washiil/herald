@@ -2,7 +2,11 @@
 
 **Running on a personal machine?** Use the [rootless container launcher](#rootless-podman-or-docker) from the first launch. The native commands run task code with your OS account's access.
 
-A Discord bot with almost no features of its own. You (the **monarch**) mention it with a plain-English decree, Claude writes discord.js code for it, and Herald runs that code live.
+Herald turns plain-English requests into actions in a Discord server. You (the **monarch**) mention the bot with a decree, Claude writes discord.js code for it, and Herald runs that code immediately.
+
+[Setup](#setup) · [Upgrades](#upgrading-a-single-database-installation) · [Commands](#built-in-commands) · [Dashboard](#admin-panel) · [Development](#development) · [Risks](#risks-you-accept-by-running-this) · [Apache 2.0 license](LICENSE)
+
+Start in a test server. Anyone you appoint to the court can run generated code and spend on Claude. Review [the risks](#risks-you-accept-by-running-this) before granting access.
 
 ```
 @herald make a role called monarch, make it black, and give it to me
@@ -29,8 +33,8 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 - Generated code also gets helpers: `ctx.findMember`, `ctx.allMembers` (every member, reusing a recent full fetch so Discord doesn't rate-limit it), `ctx.ai` (a tool-less Claude call for heckles and summaries), `ctx.fetchMessages` and `ctx.persona`. The full list is in the system prompt in `src/agent/prompt.ts`.
 - **Buttons, select menus and polls**: "rock paper scissors with buttons" or "vote on the verdict for 5 minutes" work, for courtiers too. Buttons that must keep working past a restart live in a task, which answers clicks through `task.on("interactionCreate")` (collectors don't survive a restart). Polls run their full time on Discord or end early; their votes reach tasks as `messagePollVoteAdd` and `messagePollVoteRemove`, held to blocked channels and the task's server like any event.
 - **Personas**: "make Viv the dog say hi" posts as Viv, under her own name and avatar, through `ctx.persona({ name, avatar })`. Herald keeps one webhook per channel for all its personas (reusing it across restarts), and a thread posts through its channel's. Discord marks these posts as an app's, as it does any webhook's; any name and avatar goes, there's no guard against looking like someone. Tasks don't see persona posts, as they don't see Herald's own, unless a `messageCreate` listener asks with `{ herald: true }`; even then a task never hears its own posts, so a character never answers itself, and characters answering each other stop at the hop limit. In a DM, where there are no webhooks, or a channel where Herald lacks Manage Webhooks, the post is a message from Herald headed with the name. Courtiers' decrees and tasks may use personas too, but can't read any webhook (its address would let code post past Herald's checks); Herald finds or makes its own as itself.
-- **Attachments**: images, PDFs and small text files on a decree, or on the message it replies to, are shown to Claude, and every attachment's URL is passed to the code, so "make this the server icon" works.
-- **Follow-ups**: reply to a decree to build on it: "actually make it red", "do the same for Colden", "undo that", "try again". Herald shows Claude the earlier decree, how it ended, the tasks it left running and the code it ran. A reply to something Herald posted for a decree (a summary, an answer) or to the DM saying why one failed or was declined counts too. A follow-up is always a decree, even when it starts with a task's command (a task claiming `undo` never gets "undo that" replying to a decree), and anyone else's is ignored as before. Courtiers see the code only of their own decrees.
+- **Attachments**: images, PDFs and small text files on a decree, or on a server message it replies to, are shown to Claude, and every attachment's URL is passed to the code, so "make this the server icon" works.
+- **Follow-ups**: reply to a decree to build on it: "actually make it red", "do the same for Colden", "undo that", "try again". Herald shows Claude the earlier decree, how it ended, the tasks it left running and the code it ran. A reply in the server to something Herald posted for a decree (a summary, an answer) counts too. DMs discard reply references to keep servers separate. Include the context you need in the new message. A follow-up is always a decree, even when it starts with a task's command (a task claiming `undo` never gets "undo that" replying to a decree), and anyone else's is ignored as before. Courtiers see the code only of their own decrees.
 - **The court**: the monarch can appoint courtiers (`add Z to the court`), stored by user ID. Courtiers can give decrees, but only mild ones (and what the powers the monarch grants them open, below), and the bot itself enforces this, not just the instructions to Claude. While a courtier's decree or task runs, every Discord API call is checked against an allowlist. Allowed: reading (anything but webhooks, whose addresses would let code post past these checks), posting (as Herald or as a persona), replying, reacting, threads, DMs, answering clicks on Herald's buttons and select menus, polls (ending them early too), **nicknames, timeouts and voice actions** (server mute, deafen, move, disconnect) on anyone, **the monarch included**, but not Herald itself. A member edit gets through only if it changes nothing but those. Refused, unless a power the monarch grants a courtier covers it (see below): kicks, bans, deletes (an interaction's reply too), pins, roles, channel or server edits; and, whatever is granted, leaving the server. Posting to, mentioning or DMing the monarch is fine too. Courtiers' kv keys are their own: what they set or delete is stored as `<their id>:<key>`, so they never touch the monarch's or another courtier's, and what they get is theirs first, else the key as given (anyone's reads by its full name). A key named `<their id>:<key>` is theirs to overwrite and delete, whoever wrote it. They have no access to Herald's own tables. They can read any task's code and state (to build on it), but change or cancel only their own, and set or clear anyone's statuses. Their decrees read anyone's notes and save and forget notes about anyone but the monarch (a note about the monarch is refused), and their code may read anyone's. Their tasks may issue decrees (`ctx.decree`) only as themselves, and only while they're in the court; a monarch's task set off by a courtier's code (a faked event) issues none. Only Discord gives Herald commands: a message event fired by running code (`ctx.client.emit`, from anyone's decree or task) is never taken as a command, a task's included, whose ever it claims to be, nor logged as one, and the same holds for the DM log and the ready event that restores tasks. Herald knows whose code is running by Node's async context, which follows awaits, timers and promises but which Bun drops for some callbacks: an EventTarget's listeners (an `AbortSignal`'s abort, a `MessagePort`'s or `BroadcastChannel`'s message, an event dispatched from elsewhere), their `on…` handlers, finalizers and performance observers. So a callback code registers during a decree or task, there or as an event listener (on the client, collectors, `process`, the REST manager), runs in that decree's or task's context whoever calls it: a courtier's stays held to their limits and to their decree chain, and nothing from it passes for Discord. A test probes each such API on the running Bun and fails if a new one drops the context. No code, the monarch's included, may log Herald in or out of Discord, close or reconnect its gateway, or change its REST token: only Herald's own startup and shutdown do, and its gateway connects outside every context. Herald's own listeners (its router, its logs, every task's) are kept: code removing the client's listeners (`removeAllListeners`, as a clean-up) removes only its own, and can't remove one of Herald's it got hold of. What a courtier's code hands Herald (what it throws or returns, its task's state) is turned into text or JSON as the courtier, so the guards still hold code hidden in it (a getter, `toJSON`, an inspect hook, a thenable); what nothing caught is logged without running any of it. A courtier's `ctx.db` offers only what their own `x_` tables need (`query`, `prepare`, `run`, `exec`, `transaction`), and who code acts for can't be changed from inside it. None of this makes the court a sandbox (see the risks below). Removing a courtier cancels their tasks.
 - **Powers for courtiers**: beyond those limits, the monarch may grant each courtier extra powers, one by one, under Settings › Court in the admin panel; nothing else grants them (no built-in, and no decree, the monarch's included: Claude declines and says where to do it; though the monarch's own code has raw access to Herald's tables, powers among them, and Claude is only told not to use it for this). Each is a power in `src/court/powers.ts` and opens only its own Discord calls:
   - `delete-messages`: deleting anyone's messages, the monarch's included, one at a time or in bulk, in a server's channels and threads only: never in a DM (Herald's own notices to the monarch, say) nor in a channel Discord's cache doesn't know (a thread it has dropped, until code fetches it). Not others' reactions; and an interaction's reply only through its message (`(await interaction.fetchReply()).delete()`), never `interaction.deleteReply()`, which goes through a webhook, so never an ephemeral reply.
@@ -60,11 +64,11 @@ A Discord bot with almost no features of its own. You (the **monarch**) mention 
 | `src/runtime/` | Where generated code runs: the sandbox (`sandbox.ts`), the `ctx` it's handed (`ctx.ts`), statuses on members and when each ends (`statuses.ts`), the notes Herald keeps on people and who may write them (`memory.ts`), and persistent tasks (`tasks/`: the manager, a running task's listeners and timers, its console output in the log (`console.ts`), scheduling, bot-event filtering, the events tasks send each other (`bus.ts`), the commands tasks claim and whose a command is (`commands.ts`), how many hops a chain may take, to stop tasks setting each other off forever (`chain.ts`; the chain itself is court's `work.ts`), and which code posted each of Herald's messages, and so which tasks hear it (`posts.ts`)) |
 | `src/agent/` | Claude: system prompt (`prompt.ts`) plus yours from `prompt.md` (`monarch-prompt.ts`), context block (`context.ts`), tool-runner loop and how a decree ended (`run.ts`), and one module per group of tools (`tools/`, with `report.ts` for how Claude says a decree ended) |
 | `src/builtins/` | Commands that skip the AI, one module per topic, registered in `index.ts` (the help text comes from that list, and so does which commands no task may claim, `builtinTaking`) |
-| `src/bot/` | The Discord side: shared state and lookups (`herald.ts`), Herald's hooks on discord.js in the order that keeps a refused request out of the logs (`hooks.ts`), message routing (built-ins, then tasks' commands, then decrees) and the log of messages addressed to Herald (`router.ts`), the decree lifecycle (`decrees.ts`), the decrees tasks issue and who each runs as (`task-decrees.ts`), which decree a reply follows up on (`follow-up.ts`), the DMs saying why a decree failed or was declined (`reports.ts`), DMs (`notify.ts`) and the log of those Herald sends (`dm-log.ts`), boot-time task restore and inbound log pruning (`boot.ts`) and clean shutdown (`shutdown.ts`) |
-| `admin/` | The admin panel itself: a SvelteKit app in its own Bun workspace, built to `admin/build` and served by `src/admin/`. Pages in `src/routes/`; shared pieces in `src/lib/` (the API client `api.ts`, the query registry `queries.ts`, the live event stream `live.svelte.ts`, who's signed in `session.ts`, the page list `nav.ts`, the Monaco editor `monaco/`, the Studio's logic `studio/` (its chat, versions, deploying, keeping a session `session.svelte.ts`, the Run pane's feed, and what a pane shows for a while, `views.ts`; the pure parts tested with bun), and the table, editor and AI components in `components/`); `scripts/build-if-stale.ts` builds it when its sources change |
+| `src/bot/` | The Discord side: shared state and lookups (`herald.ts`), Herald's hooks on discord.js in the order that keeps a refused request out of the logs (`hooks.ts`), message routing (built-ins, then tasks' commands, then decrees) and the log of messages addressed to Herald (`router.ts`), the decree lifecycle (`decrees.ts`), the decrees tasks issue and who each runs as (`task-decrees.ts`), which decree a reply follows up on (`follow-up.ts`), the DMs saying why a decree failed or was declined (`reports.ts`), DMs (`notify.ts`) and the log of those Herald sends (`dm-log.ts`), boot-time task restore and inbound log pruning (`boot.ts`) and shutdown coordinated by `src/index.ts` and `src/fleet/worker.ts` |
+| `admin/` | The admin panel itself: a SvelteKit app in its own Bun workspace, built to `admin/build` and served by `src/admin/`. Pages in `admin/src/routes/` and shared pieces in `admin/src/lib/` (the API client `api.ts`, the query registry `queries.ts`, the live event stream `live.svelte.ts`, who's signed in `session.ts`, the page list `nav.ts`, the Monaco editor `monaco/`, the Studio's logic `studio/` (its chat, versions, deploying, keeping a session `session.svelte.ts`, the Run pane's feed, and what a pane shows for a while, `views.ts`; the pure parts tested with bun), and the table, editor and AI components in `components/`); `scripts/build-if-stale.ts` builds it when its sources change |
 | `src/admin/` | The admin panel's services (served by `src/fleet/panel.ts` when `admin.enabled`): sessions and who may call what (`auth.ts`), whom a request acts for and what's a courtier's own (`court.ts`), making and finding tasks for the routes (`tasks.ts`), signing in with Discord (`oauth.ts`), the route registry (`registry.ts`) and one module of API routes per topic (`routes/`), the panel's own SQL (`queries.ts`) and the shapes rows are sent in (`views.ts`), checking code before it's saved (`code.ts`), the code editor's declarations of `ctx` and `task` (`editor/`), the AI features (`ai/`: asking the database through read-only SQL in a separate process, the code copilot and the Studio's chat (`studio.ts`, with its lookups in `studio-tools.ts`), sharing their code-writing pieces (`coding.ts`), and failure triage), the live event stream (`events.ts`), and the API types the panel imports (`api.ts`) |
 
-Each layer only imports the ones before it: `util` → `config` → `db` → `ai` → `discord`, `court` → `runtime` → `agent`, `builtins` → `bot` → `admin` → `index.ts`. Configuration is loaded once in `index.ts` and passed down; no module reads settings or files when it's imported. The `admin/` app runs in the browser and takes only types from Herald (`src/admin/api.ts`, as `$api`); its build fails if any of Herald's runtime code ends up in it.
+The launcher reads configuration once. The host passes each guild worker its settings, prompt and database path. The `admin/` app runs in the browser and takes only types from Herald (`src/admin/api.ts`, as `$api`); its build fails if any of Herald's runtime code ends up in it.
 
 ### Where to add things
 
@@ -88,7 +92,7 @@ Each layer only imports the ones before it: `util` → `config` → `db` → `ai
 
 ## Your own system prompt
 
-Write standing instructions for Herald in `prompt.md` at the project root: tone ("speak like a town crier"), defaults ("summaries are bullet points"), or rules ("never change Colden's nickname"). They're added to the end of the built-in system prompt for every decree. (A different file can be set with `prompt` in `herald.toml`.) Herald reads the file **once, at startup**, so restart after editing it; the startup log says whether it found any. HTML comments are stripped, so the shipped file (all comments) changes nothing until you write in it.
+Write standing instructions for Herald in `prompt.md` at the project root: tone ("speak like a town crier"), defaults ("summaries are bullet points"), or rules ("never change Colden's nickname"). They're added to the end of the built-in system prompt for every decree. (A different file can be set with `prompt` in `herald.toml`.) Restart Herald after editing. HTML comments are stripped. The shipped file includes instructions to keep host details private. Use a separate file under the ignored `data/` directory for personal instructions, as Git tracks the default `prompt.md`.
 
 Your instructions hold for every decree, whoever gives it and whatever it says, and for the code Claude writes for tasks. They override the built-in defaults. They can't lift the courtier limits or blocked channels, nor grant powers, which Herald enforces in code anyway. They shape decrees only: tasks already run their own code, and `ctx.ai` calls use whatever prompt the decree's code wrote (Claude writes those with your instructions in mind).
 
@@ -106,35 +110,38 @@ Stop the old bot. Choose the **one server that should inherit all existing data*
 
 ```sh
 bun run migrate:guild --guild-id 123456789012345678
-HERALD_SAFE_MODE=1 bun start
 ```
 
-The migration copies the configured legacy file to a sibling `.backup.db`, checks the new database, and refuses to overwrite an existing destination. The original remains in place. The host refuses normal startup while an unmigrated legacy database exists. Review migrated court appointments, channel IDs, custom SQL and task code before restarting without safe mode. Tasks tagged with another guild are disabled. Literal IDs in generated code and custom tables cannot be reliably reassigned. For rollback, stop Herald and use the previous version with the original file. Later changes in per-server files stay separate.
+For a container installation, continue with `make secure-import` and then `HERALD_SAFE_MODE=1 make secure`. For an existing native installation, use `HERALD_SAFE_MODE=1 bun start`. Safe mode skips task restoration. It still accepts new commands.
+
+The migration copies the configured legacy file to a sibling `.backup.db`, checks the new database, and refuses to overwrite an existing destination. The original remains in place. Native startup refuses an unmigrated legacy database. The container cannot see that host file. Review migrated court appointments, channel IDs, custom SQL and task code before restarting without safe mode. Tasks tagged with another guild are disabled. Literal IDs in generated code and custom tables cannot be reliably reassigned. For rollback, stop Herald and use the previous version with the original file. Later changes in per-server files stay separate.
 
 Back up the whole `data_root` directory while stopped. It holds the registry in `herald.db` and each server in `guilds/<id>/herald.db`. Put optional server-specific instructions in `guilds/<id>/prompt.md` to replace the default prompt on worker startup.
 
-## Built-in commands (no AI; in a server they're answered by DM with a 📬 reaction, or 📭 if the DM can't be delivered)
+## Built-in commands
+
+The **court** includes the monarch and courtiers appointed in this server. Other members can use public task commands in the server. These built-ins run without AI. In a server Herald answers by DM and reacts with 📬 on success or 📭 if delivery fails.
 
 | Command | Who | What |
 |---|---|---|
-| `help` (also `commands`, `?`, or a bare `@herald`) | everyone | how to use Herald |
-| `tasks` | everyone | this server's active tasks: who owns them, the commands each answers (`task.command`), how often and how lately they ran, and whether they're failing; plus tasks that finished or errored in the last day |
-| `stop <task id>` | everyone | cancel a task (courtiers: only their own); the id as `tasks` shows it, in backticks, works too. A word no task ever had as its id ("stop tests") is a decree |
+| `help` (also `commands`, `?`, or a bare `@herald`) | court | how to use Herald |
+| `tasks` | court | this server's active tasks: who owns them, the commands each answers (`task.command`), how often and how lately they ran, and whether they're failing; plus tasks that finished or errored in the last day |
+| `stop <task id>` | court | cancel a task (courtiers: only their own); the id as `tasks` shows it, in backticks, works too. A word no task ever had as its id ("stop tests") is a decree |
 | `stop all` | monarch | cancel every task in this server |
-| `blocked` | everyone | list the blocked channels |
+| `blocked` | court | list the blocked channels |
 | `block #channel` / `unblock #channel` | monarch | block or unblock a channel or category (a #mention, an id, or `channel <name>`) |
-| `court` | everyone | list the courtiers, and the powers the monarch granted each |
+| `court` | court | list the courtiers, and the powers the monarch granted each |
 | `add <name> to the court` / `remove <name> from the court` | monarch | manage the court (a mention, username or display name; a courtier who left the server is removed by mention or id) |
-| `status [@member]` | everyone | the statuses on you in this server, or on someone (a mention, an id, `@name` as `add … to the court` finds them, or a word that's exactly one of someone's names; any other word, as in "status report", is a decree), and when each ends |
-| `memory` | everyone | what Herald remembers about you: each note, with its id and when it was saved |
-| `memory <@member>` | everyone | what Herald remembers about someone (named as for `status`) |
-| `forget <note id>` (also `forget #12`) | everyone | drop a note Herald keeps on anyone (one on the monarch: the monarch only); "forget that" goes to Claude |
-| `code <task id>` | everyone | show the code a task runs now (or ran, if it has ended); a word no task ever had as its id ("code toast") is a decree |
+| `status [@member]` | court | the statuses on you in this server, or on someone (a mention, an id, `@name` as `add … to the court` finds them, or a word that's exactly one of someone's names; any other word, as in "status report", is a decree), and when each ends |
+| `memory` | court | what Herald remembers about you: each note, with its id and when it was saved |
+| `memory <@member>` | court | what Herald remembers about someone (named as for `status`) |
+| `forget <note id>` (also `forget #12`) | court | drop a note Herald keeps on anyone (one on the monarch: the monarch only); "forget that" goes to Claude |
+| `code <task id>` | court | show the code a task runs now (or ran, if it has ended); a word no task ever had as its id ("code toast") is a decree |
 | `code [decree #]` | monarch | show the code a decree of this server ran (default: the latest decree); any other word after `code` ("code snake") is a decree |
 | `history` | monarch | this server's last 10 decrees, who gave them, and their cost |
 | `cost` | monarch | estimated Claude spend: today, the last 7 days, all time, and the priciest items |
 
-In a server, prefix them with `@herald`; in a DM, type them as-is. A command's first word alone (`stop`, `forget`, `block`) answers with how to type it rather than going to Claude. Built-ins come before tasks' commands (`task.command`), for everyone: no task may claim a phrase a built-in takes (its first word alone included), and a command a built-in takes as typed never reaches a task, whoever sends it, even when the built-in then passes it on to Claude ("stop tests") or the sender may not use it.
+In a server, prefix them with `@herald`. In a DM, prefix them with the server ID or [select the server](#servers-and-direct-messages) when prompted. A command's first word alone (`stop`, `forget`, `block`) answers with how to type it rather than going to Claude. Built-ins come before tasks' commands (`task.command`), for everyone: no task may claim a phrase a built-in takes (its first word alone included), and a command a built-in takes as typed never reaches a task, whoever sends it, even when the built-in then passes it on to Claude ("stop tests") or the sender may not use it.
 
 ## Setup
 
@@ -142,29 +149,38 @@ In a server, prefix them with `@herald`; in a DM, type them as-is. A command's f
    - Create an application, then add a Bot.
    - Under *Bot*, turn on the **Presence Intent**, **Server Members Intent** and **Message Content Intent**. If one is missing, Herald stops at login and names the ones to turn on. The full list of intents, and what relies on each, is `INTENTS` in `src/discord/client.ts`.
    - Under *General Information*, leave **Interactions Endpoint URL** empty. If it's set, Discord sends button clicks and select menus there instead of to Herald, and they all fail.
-   - Under *OAuth2 → URL Generator*, pick the `bot` scope and the `Administrator` permission, then open the URL to invite Herald.
-   - In *Server Settings → Roles*, **drag Herald's role to the top**. Herald can't rename, kick or recolor anyone whose role is above its own.
-2. **Anthropic credentials**: `ant auth login` (or set `ANTHROPIC_API_KEY` in `.env`).
-3. **Configure and run:**
+   - Under *OAuth2 → URL Generator*, select the `bot` scope. For a first test, grant View Channels, Send Messages, Read Message History and Add Reactions in your test channel. Open the generated invite URL.
+   - Grant additional permissions only for the work you intend to delegate. For example, renaming members needs Manage Nicknames. Place Herald’s role above the members or roles it must manage. [Discord’s permission hierarchy](https://docs.discord.com/developers/topics/permissions) explains the limits. Administrator bypasses channel permission overrides.
+2. **Prepare the project** with Bun 1.4.5 and Make. Run these commands from the repository root on a new installation. Keep your existing files on upgrades.
+
    ```sh
-   cp .env.example .env                  # secrets: fill in DISCORD_TOKEN (and ANTHROPIC_API_KEY unless you used ant auth login)
-   cp herald.example.toml herald.toml    # settings: fill in monarch_id (Developer Mode → right-click yourself → Copy User ID)
-   bun install
+   cp -n .env.example .env
+   chmod 600 .env
+   cp -n herald.example.toml herald.toml
+   ```
+
+3. **Edit the files.** Set `DISCORD_TOKEN` and a dedicated `ANTHROPIC_API_KEY` in `.env`. Set `monarch_id` in `herald.toml` to your Discord user ID (Developer Mode → right-click yourself → Copy User ID). Leave the dashboard disabled until you configure [sign-in](#admin-panel). Git ignores both files. Nonempty shell values take priority over `.env`.
+4. **Choose one runtime.** For a personal machine, follow the [rootless container steps](#rootless-podman-or-docker) below. A native development install needs Node.js 24 for the dashboard build and runs generated code with your account’s access. Native installs can use `ant auth login` in place of the API key.
+
+   ```sh
+   # Native only
+   bun install --frozen-lockfile
    bun start
    ```
-   Both files live in the project root and git ignores them. Herald reads them from there whichever directory you start it from. Variables already set in your shell take priority over `.env`, and blank values count as unset. If a setting is wrong, Herald lists every problem and exits before connecting.
+
+5. **Verify the installation.** In the test channel, send `@herald help` and check for the private reply. This exercises command routing without spending on Claude. Then try `@herald tell me the name of this server` to check Claude access. Stop Herald with Ctrl+C.
 
 ### Rootless Podman or Docker
 
 The whole bot runs in a Linux container. The host runs a small Bun launcher and, when requested, Vite or the Tailscale CLI. The launcher calls the engine directly so the Pi needs no Compose provider or Docker socket service.
 
-#### First launch on a 4 GB Raspberry Pi
+#### First launch on Linux, including a 4 GB Raspberry Pi
 
-Use a **64-bit ARM OS** (`uname -m` should print `aarch64`), Bun, Make, and local rootless Podman with subordinate UID/GID mappings, cgroup v2 and nftables support. Use a non-root login. See the [Podman rootless tutorial](https://github.com/containers/podman/blob/main/docs/tutorials/rootless_tutorial.md) or use a [rootless Docker context](https://docs.docker.com/engine/security/rootless/) with systemd. The launcher prefers Podman. Set `ENGINE=docker` or `ENGINE=podman` on any secure target to choose explicitly. Each engine and user has separate storage.
+On a Raspberry Pi use a **64-bit ARM OS** (`uname -m` should print `aarch64`). Install Bun, Make and local rootless Podman with subordinate UID/GID mappings, cgroup v2 and nftables support. Use a non-root login. See the [Podman rootless tutorial](https://github.com/containers/podman/blob/main/docs/tutorials/rootless_tutorial.md) or use a [rootless Docker context](https://docs.docker.com/engine/security/rootless/) with systemd. The launcher prefers Podman. Set `ENGINE=docker` or `ENGINE=podman` on any secure target to choose explicitly. Each engine and user has separate storage.
 
 1. Run `bun install --frozen-lockfile --production --ignore-scripts` for the host launcher. For Vite development use the full `bun install --frozen-lockfile` and install Node on the host.
 2. Run `make secure-check`. This builds both images and tests network isolation, the loopback route, Discord HTTPS, privileges, CPU/memory/process limits and disposable SQLite storage with dummy credentials. It never logs in or publishes a Tailscale route. This test alone can use a rootful engine, with a warning.
-3. Configure `herald.toml` and `.env` as above, skipping `bun start`. Keep `admin.host = "127.0.0.1"`. Set a dedicated `ANTHROPIC_API_KEY` alongside `DISCORD_TOKEN`, and run `chmod 600 .env`. The launcher leaves your host login profile alone. Set up Discord OAuth for either sharing mode.
+3. Confirm the [setup](#setup) values in `herald.toml` and `.env`. Keep `admin.host = "127.0.0.1"`. Set a dedicated `ANTHROPIC_API_KEY` alongside `DISCORD_TOKEN`, and run `chmod 600 .env`. The launcher leaves your host login profile alone. Set up Discord OAuth for either sharing mode.
 4. Stop any running Herald instance. To keep an existing installation, back up the stopped guild data and run **`make secure-import` once before the first launch**. Skip this for a new installation.
 5. Choose a command below. Stop with Ctrl+C. Re-running uses cached build layers and picks up code changes.
 
@@ -236,10 +252,10 @@ The host and workers use authenticated loopback HTTP for internal streaming. Onl
 
 A web page for running Herald without typing everything into Discord. Herald serves it itself, on its own port, when it's turned on.
 
-For access over HTTPS, configure [Discord login](#signing-in-with-discord-and-https). For private, local use without Discord login, set a token in `.env` and enable the dashboard in `herald.toml`.
+For access over HTTPS, configure [Discord login](#signing-in-with-discord-and-https). For private, local use without Discord login, generate a token below. Paste it as the value of the existing `HERALD_ADMIN_TOKEN` in `.env`. Set `enabled = true` under the existing `[admin]` heading in `herald.toml` and restart Herald.
 
 ```sh
-echo "HERALD_ADMIN_TOKEN=$(openssl rand -hex 32)" >> .env
+openssl rand -hex 32
 ```
 
 ```toml
@@ -276,7 +292,7 @@ The pages:
 - **Server settings** covers the selected server’s model and effort (see below), the court (appoint someone found by name, mention or id; rename or remove a courtier; open a courtier's row to grant or take away powers, a checkbox each with a line on what it does (and what Claude is told of it, a click away), each change saved at once and holding from their next Discord call, with the `roles` power's warning under its box; a page left open while their powers changed elsewhere saves nothing, and says so) and blocked channels. Each section has its own link, such as `/settings#court`.
 - **Account & bot settings** opens from the profile menu without leaving the current page. It shows who’s signed in, theme preferences and the panel build. The monarch can also check the bot’s connection, uptime and memory across servers.
 
-**Switching the model.** Settings lists the models on offer (`MODELS` in `src/ai/pricing.ts`, each with its price) and the effort levels. The monarch's choice applies to the next Claude call (decrees, tasks' `ctx.ai`, the panel's AI) with no restart, and is kept in the database (`herald_state`), so it outlives restarts and overrides `model` and `effort` in `herald.toml` until you choose "Reset" beside herald.toml (Settings › General).
+**Switching the model.** Settings lists the models on offer (`MODELS` in `src/ai/pricing.ts`, each with its price) and the effort levels. The monarch's choice applies to this server’s next Claude call (decrees, tasks' `ctx.ai`, the panel's AI) with no restart, and is kept in the database (`herald_state`), so it outlives restarts and overrides `model` and `effort` in `herald.toml` until you choose "Reset" beside herald.toml (Settings › General).
 
 The AI features (Ask, the Studio, the code copilot API, and failure triage) use Herald's own Claude connection, model and effort (the monarch's Studio sessions can choose theirs), and their spend is recorded as source `admin`, under whoever asked, shown under each answer and in Usage. Cancelling one stops the Claude call. The court uses them all: the copilot explains anyone's task, but proposes changes to a courtier only for their own, and triage reads any failure they can see.
 
@@ -294,11 +310,7 @@ When Discord is configured, the dashboard accepts only Discord sign-in. Both the
 To set it up:
 
 1. In the [Discord developer portal](https://discord.com/developers/applications), open your application and go to *OAuth2*. Copy the **Client ID**, reset and copy the **Client Secret**, and under *Redirects* add `<public_url>/api/auth/discord/callback`, for example `https://herald.your-tailnet.ts.net/api/auth/discord/callback`.
-2. Put the secret in `.env`, and the client id and the panel's address in `herald.toml`:
-
-   ```sh
-   echo "DISCORD_CLIENT_SECRET=<the client secret>" >> .env
-   ```
+2. Fill in the existing `DISCORD_CLIENT_SECRET` line in `.env` using a text editor. Update the existing sections of `herald.toml` as shown below and restart Herald.
 
    ```toml
    [admin]
@@ -332,19 +344,30 @@ What keeps the panel in bounds:
 - Only the monarch may change anything that isn't a courtier's own. Every route that changes something refuses a courtier unless it says otherwise (signing out, their own tasks, their own Studio sessions, and the AI features, each checking ownership on the server), so a route added later is closed to courtiers until someone opens it. A courtier's Studio sessions ask Claude with Herald's own model and effort, whatever is stored or sent.
 - The Discord sign-in uses the authorization-code flow with PKCE. A one-time state (ten minutes, one try) ties the way back to the browser that began it through a short-lived `HttpOnly` cookie, only a page of the panel can be returned to afterwards, and the redirect address comes from `admin.public_url`, never from the request.
 
-`bun start` builds the panel first, but only when something it's built from changed since the last build (`admin/src`, `admin/static`, the panel's `package.json`, `vite.config.ts`, `tsconfig.json` and `components.json`, `src/admin/api.ts` or `bun.lock`), so a normal start costs nothing. If the build fails, Herald starts anyway and the panel's pages say it isn't built. `bun run admin:build` rebuilds it on demand. To work on the panel itself, run Herald with the panel enabled and `bun run dev:admin`: Vite serves the pages on port 5173 (on `127.0.0.1`) with hot reload, sending API calls to Herald at `http://127.0.0.1:8787`, or at `HERALD_ADMIN_URL` if set (say, when `admin.host` is the Tailscale IP). The panel's API is covered by `bun test`, against a real server and database.
+`bun start` builds the panel first, but only when something it's built from changed since the last build (`admin/scripts/build-if-stale.ts`, `admin/src`, `admin/static`, the panel's `package.json`, `vite.config.ts`, `tsconfig.json` and `components.json`, `src/admin/api.ts` or `bun.lock`), so a normal start costs nothing. If the build fails, Herald starts anyway and the panel's pages say it isn't built. `bun run admin:build` rebuilds it on demand. To work on the panel itself, run Herald with the panel enabled and `bun run dev:admin`: Vite serves the pages on port 5173 (on `127.0.0.1`) with hot reload, sending API calls to Herald at `http://127.0.0.1:8787`, or at `HERALD_ADMIN_URL` if set (say, when `admin.host` is the Tailscale IP). The panel's API is covered by `bun test`, against a real server and database.
 
 ## Development
 
+GitHub Actions runs a frozen install, the project checks, a production dashboard build and a dependency audit on pushes and pull requests. Use Bun 1.4.5 and Node.js 24 to match CI. The tests use local fixtures and require no live credentials.
+
 ```sh
 bun run check       # typecheck, Biome lint and format check, every test, then svelte-check on the admin panel
-bun test            # just the tests: sandbox, db, tasks, court guard, attachments, built-ins, routing, config, admin API and panel helpers
+make test           # run tests without loading .env
+bun audit           # check the lockfile against published advisories
 bun run format      # apply Biome formatting and safe lint fixes (src/ only; the panel uses svelte-check)
 bun run admin:build # build the admin panel now (bun start only rebuilds it when its sources changed)
 bun run dev:admin   # the admin panel's Vite dev server, with hot reload
 ```
 
 ## Risks you accept by running this
+
+### Data and access
+
+Tell members what Herald processes before inviting it. Decrees can send message text, attachments, notes and results of generated code to Anthropic. Herald stores routed DMs, mentions, task state, decree history and usage in the server’s database. Courtiers can read the server’s inbox and task code in the dashboard. Treat backups and logs as private.
+
+The default 30-day inbox retention setting covers inbound messages and outgoing DMs. It does not expire decree history, task state, notes, Studio sessions or backups. Removing Herald from a server leaves its files on disk. Plan who will handle access and deletion requests.
+
+### Execution and permissions
 
 - Bun Workers share a process. The split protects against accidental crossover. It does not provide OS sandboxing or contain deliberately malicious code. Only appoint people you trust.
 - The courtier guards hold the code Claude writes in good faith for a courtier to the courtier's limits and the powers granted them, whether Claude errs or was talked into something, and they are tested against discord.js's real request path. They are not a sandbox: generated code shares Herald's process, so code written deliberately to attack Herald can replace built-ins (discord.js's objects and prototypes, the client, `Error.prepareStackTrace`, which shapes every stack trace Herald formats) and, with effort, reach the bot token. Generated code runs in sloppy mode, so code written to attack can reach the global object (and through it `process` and `Bun`) whatever names it avoids: the code guard's name blocks are what good-faith code meets, not a wall. A courtier is trusted not to attack Herald on purpose: only appoint people you trust not to try.
