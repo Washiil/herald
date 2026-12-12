@@ -1,7 +1,6 @@
 import type { BunRequest, Server } from "bun";
 import { z } from "zod";
 import type { Herald } from "../bot/herald.ts";
-import { errorMessage } from "../util/errors.ts";
 import { logger } from "../util/log.ts";
 import { isDiscordId } from "../util/snowflake.ts";
 import type { SqlRunner } from "./ai/sql.ts";
@@ -181,7 +180,7 @@ export function ndjson<Event>(
     },
     cancel: () => gone.abort(),
   });
-  return new Response(body, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
+  return new Response(body, { headers: { ...apiHeaders, "content-type": "application/x-ndjson" } });
 }
 
 /** A 302 to `to` (a page of this site, or Discord), setting these cookies. */
@@ -285,7 +284,7 @@ function handler(r: AnyRoute, services: AdminServices): Handler {
       return result instanceof Response ? result : json(result);
     } catch (err) {
       log.error(`${r.method} ${r.path} failed`, err);
-      return apiError(errorMessage(err), 500);
+      return apiError("Dashboard request failed.", 500);
     }
   };
 }

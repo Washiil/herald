@@ -122,6 +122,7 @@ async function start(c: Init) {
   });
   const routes = ROUTES.filter((r) => !sessionRoutes.some((s) => s.path === r.path));
   const panel = Bun.serve({
+    development: false,
     hostname: "127.0.0.1",
     port: 0,
     idleTimeout: 0,

@@ -1,6 +1,7 @@
 import { bus, type EventType, type HeraldEvents } from "../util/events.ts";
 import { RingBuffer } from "../util/ring-buffer.ts";
 import type { AdminEvent } from "./api.ts";
+import { apiHeaders } from "./headers.ts";
 
 /** The bus events the panel shows. */
 const STREAMED: EventType[] = ["message", "dm", "command.start", "command.end", "usage", "task.run", "task.status", "log"];
@@ -75,7 +76,7 @@ export function createEventHub(): EventHub {
       },
       new ByteLengthQueuingStrategy({ highWaterMark: 0 }), // so desiredSize counts the bytes queued
     );
-    return new Response(body, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" } });
+    return new Response(body, { headers: { ...apiHeaders, "content-type": "text/event-stream", connection: "keep-alive" } });
   }
 
   return {

@@ -271,3 +271,29 @@ test("the monarch sees every server, stops and starts its workers, and views the
     await close();
   }
 }, 15000);
+
+test("the public dashboard keeps internal errors private when a worker disappears mid-request", async () => {
+  const { fleet, panel, login, close } = await twoGuilds();
+  try {
+    const headers = { cookie: await login("monarch") };
+    const get = (path: string) => fetch(panel.url.origin + path, { headers });
+    expect((await get("/api")).status).toBe(404);
+    const i = fleet.instances.get(a)!;
+    i.permits = async () => true;
+    i.url = () => {
+      throw Error("private worker details");
+    };
+    const down = await get(`/api/guilds/${a}/tasks`);
+    expect(down.status).toBe(503);
+    expect(down.headers.get("cache-control")).toBe("no-store");
+    expect(await down.json()).toEqual({ error: "Server worker unavailable." });
+    fleet.overview = async () => {
+      throw Error("private database details");
+    };
+    const failed = await get("/api/fleet/overview");
+    expect(failed.status).toBe(500);
+    expect(await failed.json()).toEqual({ error: "Dashboard request failed." });
+  } finally {
+    await close();
+  }
+}, 15000);

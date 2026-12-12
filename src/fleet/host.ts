@@ -93,6 +93,7 @@ export class Fleet {
       throw Error("Legacy database found. Run bun run migrate:guild --guild-id <id> before starting.");
     this.stopped = new Set((this.db.query("SELECT id FROM guilds WHERE stopped=1").all() as { id: string }[]).map((r) => r.id));
     this.ai = Bun.serve({
+      development: false,
       hostname: "127.0.0.1",
       port: 0,
       idleTimeout: 0,

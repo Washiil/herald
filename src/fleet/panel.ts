@@ -132,12 +132,16 @@ export function servePanel(fleet: Fleet, fetchDiscord?: Fetch) {
   // Session routes receive only the bot identity. No guild store is available here.
   const services = { auth, oauth, herald: { client: fleet.client, monarchId } } as AdminServices;
   return Bun.serve({
+    development: false,
     hostname: admin.host,
     port: admin.port,
-    idleTimeout: 0,
+    idleTimeout: 30,
+    error() {
+      return apiError("Dashboard request failed.", 500);
+    },
     maxRequestBodySize: 1000000,
     routes: buildRoutes([...sessionRoutes, ...fleetRoutes(fleet)], services),
-    async fetch(req) {
+    async fetch(req, server) {
       const { pathname, search } = new URL(req.url);
       if (pathname === "/api") return apiError("No such API route.", 404);
       if (!pathname.startsWith("/api/")) return serveStatic(root, join(root, "index.html"), pathname, req.headers.get("accept-encoding"));
@@ -150,8 +154,12 @@ export function servePanel(fleet: Fleet, fetchDiscord?: Fetch) {
       if (!i) return apiError("Server inaccessible.", 403);
       const asker = await askerFor(i, user, viewAs, req.method);
       if (asker instanceof Response) return asker;
+      // The worker sets per-route timeouts, including long-running AI calls and live streams.
+      server.timeout(req, 0);
       // A courtier's access, and that of whoever the monarch views the panel as, can end while a stream is open.
-      return forward(req, auth, i, `/api/${path}${search}`, { asker, recheck: asker !== monarchId });
+      return forward(req, auth, i, `/api/${path}${search}`, { asker, recheck: asker !== monarchId }).catch(() =>
+        apiError("Server worker unavailable.", 503),
+      );
     },
   });
 }

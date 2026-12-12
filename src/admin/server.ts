@@ -59,6 +59,7 @@ export function startAdmin(
   let server: Bun.Server<undefined>;
   try {
     server = Bun.serve({
+      development: false,
       hostname: host,
       port,
       maxRequestBodySize: 1_000_000, // the largest body the panel sends is code, capped at 100 KB
