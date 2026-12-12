@@ -78,7 +78,10 @@ export class CodeEditing {
 	/** Herald's latest code: loaded quietly unless it would throw away unsaved changes. */
 	receive(code: string): void {
 		const what = onServerCode(this.base, this.draft, code, this.kept);
-		if (what === "same") return;
+		if (what === "same") {
+			this.theirs = null;
+			return;
+		}
 		if (what === "base") {
 			this.base = code;
 			return;
@@ -118,6 +121,7 @@ export class CodeEditing {
 	/** Herald now has `code`. */
 	saved(code: string): void {
 		this.base = code;
+		this.theirs = null;
 	}
 
 	private async validate(code: string, signal: AbortSignal): Promise<void> {

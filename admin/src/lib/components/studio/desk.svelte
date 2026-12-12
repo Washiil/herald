@@ -142,7 +142,7 @@
 			void client.invalidateQueries({ queryKey: keys.tasks });
 		},
 		updated: (code) => {
-			editing.saved(code);
+			if (code !== undefined) editing.saved(code);
 			void client.invalidateQueries({ queryKey: keys.tasks });
 		},
 		refused: (err) => editing.showRefusal(err),
@@ -153,7 +153,7 @@
 			live: t?.status === "active",
 			deploying: deployer.deploying,
 			codeChanged: editing.draft !== editing.base,
-			titleChanged: t !== undefined && title.trim() !== t.description,
+			titleChanged: t !== undefined && (title.trim() || "Untitled task") !== t.description,
 			empty: !editing.draft.trim(),
 			problems: editing.problems.length,
 			conflict: editing.theirs !== null,
@@ -161,7 +161,7 @@
 	);
 	const deploy = () => deployer.run(button.action);
 	/** Until the linked task loads, it isn't known whether it's live: the button waits. */
-	const loadingTask = $derived(linked && !t && !task.isError);
+	const loadingTask = $derived(linked && !t);
 
 	/** The linked task's runs, errors and log lines, from the live stream. */
 	let feed = $state<TaskFeed | null>(null);
@@ -362,7 +362,7 @@
 		<div class="ml-auto flex items-center gap-1.5 sm:ml-0">
 			<DeployButton
 				action={loadingTask ? "update" : button.action}
-				why={loadingTask ? "Loading the task…" : button.why}
+				why={loadingTask ? (task.isError ? "Couldn’t load the linked task." : "Loading the task…") : button.why}
 				deploying={deployer.deploying}
 				{guildId}
 				onguild={(id) => ((guildId = id), saver.change({ guildId: id }))}

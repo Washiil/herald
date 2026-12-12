@@ -170,7 +170,7 @@
 		sendLabel="Ask"
 		{pending}
 		onsend={ask}
-		onstop={() => turns.at(-1)?.request.cancel()}
+		onstop={() => turns.find((turn) => turn.request.pending)?.request.cancel()}
 	>
 		{#snippet hint()}Read-only: Claude can look, never change. Each answer costs a little, shown under it.{/snippet}
 	</ChatComposer>

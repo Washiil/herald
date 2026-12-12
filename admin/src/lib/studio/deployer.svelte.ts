@@ -21,8 +21,8 @@ export interface DeployHooks {
 	taskId: () => string | null;
 	/** A task was started from `sent` (its code and description), and the session linked to it as `session` says. */
 	started: (session: StudioSessionHead, sent: { code: string; description: string }) => void;
-	/** The task runs `code` now. */
-	updated: (code: string) => void;
+	/** A rename leaves the code alone. */
+	updated: (code?: string) => void;
 	/** Herald refused the code (its problems come with the error). */
 	refused: (err: Error) => void;
 }
@@ -61,10 +61,10 @@ export class Deployer {
 	}
 
 	private async start(): Promise<DeployOutcome> {
-		const id = await this.hooks.session();
 		const code = this.hooks.code();
 		const description = this.hooks.description();
 		const body: StudioStartRequest = { code, description, guildId: this.hooks.guildId() ?? undefined };
+		const id = await this.hooks.session();
 		const r = await api.send<StudioStartResponse>("POST", `/api/studio/sessions/${id}/start`, body);
 		if (r.id !== null) this.hooks.started(r.session, { code, description });
 		return startOutcome(r);
@@ -74,12 +74,12 @@ export class Deployer {
 	private async change(): Promise<DeployOutcome | null> {
 		const id = this.hooks.taskId();
 		if (id === null) return null;
-		await this.hooks.session();
 		const code = this.hooks.code();
 		const changed = this.hooks.codeChanged();
 		const body: TaskEditRequest = { ...(changed && { code }), description: this.hooks.description() };
+		await this.hooks.session();
 		const r = await api.send<TaskEditResponse>("PUT", `/api/tasks/${id}`, body);
-		if (changed && !r.rolledBack) this.hooks.updated(code);
+		if (!r.rolledBack) this.hooks.updated(body.code);
 		return updateOutcome(r);
 	}
 }

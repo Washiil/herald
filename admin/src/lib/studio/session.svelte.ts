@@ -78,6 +78,8 @@ export class StudioSession {
 	async saved(): Promise<number> {
 		const id = await this.id();
 		await this.saver.flush();
+		// Background saves report failures through status. A chat turn or deployment must wait for a successful save.
+		if (this.saver.status === "failed") throw new Error(this.saver.error ?? "Couldn’t save the Studio session.");
 		return id;
 	}
 
@@ -86,7 +88,12 @@ export class StudioSession {
 		const how = { keepalive: unloading }; // so it outlives a closing page, if it's small enough to (see api.ts)
 		const fresh = this.options.visit.id === null && this.starting === null; // starting it here sends the title and draft as they are now
 		const id = await this.id(how);
-		if (fresh && changes.model === undefined && changes.effort === undefined) return;
+		if (fresh) {
+			// Creation only stores the title and draft. Other changes still need a PATCH.
+			const { title, draft, ...remaining } = changes;
+			if (!Object.keys(remaining).length) return;
+			changes = remaining;
+		}
 		await api.send<StudioSessionHead>("PATCH", `/api/studio/sessions/${id}`, changes, how);
 	}
 

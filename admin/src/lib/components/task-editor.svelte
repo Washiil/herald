@@ -48,8 +48,9 @@
 		failed: (err) => editing.showRefusal(err),
 	});
 
+	const canSave = $derived(!editing.readOnly && t?.status === "active" && editing.dirty && editing.theirs === null && !save.isPending);
 	function saveCode() {
-		if (t?.status === "active" && editing.dirty && !save.isPending) save.mutate(editing.draft);
+		if (canSave) save.mutate(editing.draft);
 	}
 </script>
 
@@ -80,7 +81,7 @@
 
 	<CodeWorkbench {editing} onsave={saveCode}>
 		{#snippet toolbar()}
-			<Button disabled={!editing.dirty || save.isPending || t.status !== "active"} onclick={saveCode} title="Swap the new code in live (Ctrl+S)">
+			<Button disabled={!canSave} onclick={saveCode} title="Swap the new code in live (Ctrl+S)">
 				<Save />{save.isPending ? "Saving…" : "Save"}
 			</Button>
 			<TaskActions task={t} labelled />
