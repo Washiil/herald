@@ -29,7 +29,7 @@
 	const doing = $derived(t ? taskState(t) : "running");
 	nameDetail(() => (t ? `Task ${t.id}` : null));
 	// Its owner's or the monarch's to change; to anyone else in the court, to read.
-	const editing = new CodeEditing(() => task.data?.code, { editable: () => !!task.data && session.mayChange(task.data) });
+	const editing = new CodeEditing(() => task.data?.code, { editable: () => task.data?.status === "active" && session.mayChange(task.data) });
 
 	/** The output of the last save whose setup failed, kept in view until dismissed. */
 	let rolledBack = $state<string | null>(null);
@@ -68,6 +68,11 @@
 				{#if t.command_id !== null}<span>· from decree <EntityLink kind="decree" id={t.command_id} /></span>{/if}
 			</span>
 		{/snippet}
+		{#snippet actions()}
+			{#if session.mayChange(t)}
+				<Button variant="outline" href={scopedPath(`/studio?task=${t.id}`)} data-sveltekit-preload-data={false} title="Work on it with Claude, turn by turn"><CodeXml /> Open in Studio</Button>
+			{/if}
+		{/snippet}
 	</PageHeader>
 	<TaskDetails task={t} />
 
@@ -85,7 +90,6 @@
 				<Save />{save.isPending ? "Saving…" : "Save"}
 			</Button>
 			<TaskActions task={t} labelled />
-			<Button variant="outline" href={scopedPath(`/studio?task=${t.id}`)} data-sveltekit-preload-data={false} title="Work on it with Claude, turn by turn"><CodeXml /> Open in Studio</Button>
 		{/snippet}
 	</CodeWorkbench>
 {/if}

@@ -2,6 +2,7 @@
 	import MessagesSquare from "@lucide/svelte/icons/messages-square";
 	import { tick } from "svelte";
 	import type { StudioMessage } from "$api";
+	import { session } from "#lib/session.ts";
 	import ChatComposer from "#lib/components/chat-composer.svelte";
 	import EmptyState from "#lib/components/empty-state.svelte";
 	import Markdown from "#lib/components/markdown.svelte";
@@ -64,7 +65,7 @@
 								message={m}
 								version={versions.get(m.id)}
 								sent={sentWith(chat.messages, m.id)}
-								action={m.code === null ? null : versionAction(m.code, draft, chat.heldBack.includes(m.id))}
+								action={session.viewingAs || m.code === null ? null : versionAction(m.code, draft, chat.heldBack.includes(m.id))}
 								onload={() => chat.load(m)}
 								onchanges={() => onchanges(m)}
 								showing={changing === m.id}
@@ -87,6 +88,7 @@
 		<Alert variant="destructive" class="mx-3 mb-1 w-auto"><AlertDescription>{chat.error}</AlertDescription></Alert>
 	{/if}
 	<ChatComposer
+		disabled={session.viewingAs}
 		class="px-3 pt-1 pb-3"
 		bind:value={chat.composer}
 		label="Your message to Claude"

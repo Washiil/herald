@@ -80,7 +80,7 @@
 				</Card.Content>
 			</Card.Root>
 
-			{#if failed}
+			{#if failed && !session.viewingAs}
 				<Card.Root>
 					<Card.Header>
 						<Card.Title>Why did this fail?</Card.Title>

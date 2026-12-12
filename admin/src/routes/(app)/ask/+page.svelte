@@ -9,6 +9,7 @@
 	import AiCost from "#lib/components/ai-cost.svelte";
 	import AiError from "#lib/components/ai-error.svelte";
 	import AskAnswer from "#lib/components/ask-answer.svelte";
+	import { session } from "#lib/session.ts";
 	import ChatComposer from "#lib/components/chat-composer.svelte";
 	import PageHeader from "#lib/components/page-header.svelte";
 	import ReplyHeader from "#lib/components/reply-header.svelte";
@@ -162,6 +163,7 @@
 	</div>
 
 	<ChatComposer
+		disabled={session.viewingAs}
 		class="mx-auto w-full max-w-[calc(48rem+2rem)] px-4 pt-2 pb-3 md:max-w-[calc(48rem+3rem)] md:px-6 md:pb-4"
 		bind:value={question}
 		bind:textarea={composer}

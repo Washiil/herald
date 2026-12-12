@@ -67,7 +67,7 @@
 	 * Building one task with Claude: the chat on the left, the code in the middle and the task as it runs on the right.
 	 * `start` is the session as it was opened (null for a new task's, which gets a session once something is typed);
 	 * from then on this keeps it, saving the draft, title and model as they change, and holds its chat with Claude. A session
-	 * opened here is its owner's (or one the monarch may see), so its draft is always theirs to edit.
+	 * opened here is its owner's (or one the monarch may see), editable unless viewing the panel as someone else.
 	 */
 	let { visit, start }: { visit: StudioVisit; start: StudioSessionDetail | null } = $props();
 	const opened = untrack(() => start);
@@ -82,7 +82,7 @@
 	const editing = new CodeEditing(() => (linked ? task.data?.code : undefined), {
 		kept: { draft: opened?.draft ?? "", base: opened?.base ?? null },
 		guardLeave: false,
-		editable: () => true,
+		editable: () => !session.viewingAs,
 	});
 	/** A courtier's session asks Claude with Herald's own model and effort, whoever is at it: only the monarch's own may choose. */
 	const choosesModel = $derived(session.isMonarch && (opened?.user_id ?? null) === null);
@@ -102,6 +102,7 @@
 	const saver = kept.saver;
 	// The draft saves as it's typed, and so does the live code it matches, when it loads or the task changes.
 	$effect(() => {
+		if (editing.readOnly) return;
 		const changes = { draft: editing.draft, base: editing.base };
 		untrack(() => saver.change(changes));
 	});
@@ -178,7 +179,7 @@
 	 * Ctrl/⌘ Enter sends what's in the composer, Esc stops the reply being written.
 	 */
 	function shortcut(event: KeyboardEvent) {
-		if (event.defaultPrevented || event.isComposing || (event.target instanceof Element && event.target.closest('[role="dialog"]'))) return;
+		if (editing.readOnly || event.defaultPrevented || event.isComposing || (event.target instanceof Element && event.target.closest('[role="dialog"]'))) return;
 		const act = withMod(event) ? MOD_KEYS[event.key.toLowerCase()] : event.key === "Escape" && stoppable() ? () => chat.stop() : undefined;
 		if (!act) return;
 		event.preventDefault();
@@ -269,7 +270,7 @@
 {/snippet}
 
 {#snippet codePane()}
-	{#if editing.theirs !== null}
+	{#if !editing.readOnly && editing.theirs !== null}
 		<div class="flex flex-wrap items-center gap-2 border-b border-warning/30 bg-warning/10 px-3 py-1.5 text-xs" role="alert">
 			<span class="font-medium text-warning">The task's code changed elsewhere while you were editing.</span>
 			<span class="ml-auto flex flex-wrap gap-1">
@@ -281,9 +282,10 @@
 	{/if}
 	<CodeEditor
 		bind:value={editing.draft}
+		readonly={editing.readOnly}
 		problems={editing.problems}
 		onSave={() => void saver.flush()}
-		onSubmit={() => void chat.send()}
+		onSubmit={editing.readOnly ? undefined : () => void chat.send()}
 		label="The task's code"
 		placeholder={linked ? undefined : "Ask Claude for the task in the chat, or write its setup here."}
 		height="auto"
@@ -303,7 +305,7 @@
 			<div class="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-3 py-1.5">
 				<span class="text-xs font-medium">{diff.heading}</span>
 				<span class="ml-auto flex flex-wrap gap-1">
-					{#each diff.actions as act (act.label)}
+					{#each editing.readOnly ? [] : diff.actions as act (act.label)}
 						<Button size="xs" variant={act.outline ? "outline" : "default"} onclick={() => (act.run(), close(pane))}>{#if act.icon}<act.icon />{/if}{act.label}</Button>
 					{/each}
 					<Button size="xs" variant="ghost" onclick={() => close(pane)}><X /> Back to editor</Button>
@@ -348,6 +350,7 @@
 		<input
 			class="h-7 max-w-80 min-w-24 truncate rounded-md bg-transparent px-2 text-sm font-medium outline-none field-sizing-content placeholder:text-muted-foreground hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
 			bind:value={title}
+			readonly={editing.readOnly}
 			oninput={() => saver.change({ title })}
 			maxlength={200}
 			placeholder="Untitled task"
@@ -359,16 +362,18 @@
 	<div class="flex w-full shrink-0 items-center gap-1.5 sm:ml-auto sm:w-auto">
 		{#if choosesModel}<ModelChoice {model} {effort} onchange={chooseModel} />{/if}
 		<SessionPicker current={visit.id} ondelete={() => kept.delete()} />
-		<div class="ml-auto flex items-center gap-1.5 sm:ml-0">
-			<DeployButton
-				action={loadingTask ? "update" : button.action}
-				why={loadingTask ? (task.isError ? "Couldn’t load the linked task." : "Loading the task…") : button.why}
-				deploying={deployer.deploying}
-				{guildId}
-				onguild={(id) => ((guildId = id), saver.change({ guildId: id }))}
-				onclick={deploy}
-			/>
-		</div>
+		{#if !editing.readOnly}
+			<div class="ml-auto flex items-center gap-1.5 sm:ml-0">
+				<DeployButton
+					action={loadingTask ? "update" : button.action}
+					why={loadingTask ? (task.isError ? "Couldn’t load the linked task." : "Loading the task…") : button.why}
+					deploying={deployer.deploying}
+					{guildId}
+					onguild={(id) => ((guildId = id), saver.change({ guildId: id }))}
+					onclick={deploy}
+				/>
+			</div>
+		{/if}
 	</div>
 </div>
 

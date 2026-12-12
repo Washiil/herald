@@ -35,7 +35,7 @@ export const session = {
 	 * sits behind this, see CanChange.
 	 */
 	mayChange(task: { owner_id: string | null }): boolean {
-		return mayChange(this.user, task);
+		return !this.viewingAs && mayChange(this.user, task);
 	},
 };
 

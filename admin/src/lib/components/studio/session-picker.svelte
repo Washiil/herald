@@ -69,7 +69,7 @@
 				{/each}
 			{/if}
 		</div>
-		{#if current !== null}
+		{#if current !== null && !session.viewingAs}
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = true)}><Trash /> Delete this session</DropdownMenu.Item>
 		{/if}

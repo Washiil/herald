@@ -13,7 +13,7 @@
 
 	let { task }: { task: TaskDetail } = $props();
 	const client = useQueryClient();
-	const editable = $derived(task.status === "active" && !session.viewingAs && session.mayChange(task));
+	const editable = $derived(task.status === "active" && session.mayChange(task));
 	let open = $state(false);
 	let loaded = $state.raw<Record<string, unknown>>({});
 	let draft = $state("");
