@@ -135,6 +135,32 @@ test("starting a session's task links the session in the same step; a failed set
   expect((await start({ code: RINGS, description: "Bells again" })).data.outcome).toBe("running"); // ended: start again
 });
 
+test("a session cannot disappear during a start and leave a running task behind", async () => {
+  const session = store.createStudioSession({ title: "", guildId: null, draft: RINGS, base: null });
+  const path = `/api/studio/sessions/${session.id}`;
+  const build = herald.buildCtx.bind(herald);
+  const entered = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  herald.buildCtx = async (input) => {
+    entered.resolve();
+    await gate.promise;
+    return build(input);
+  };
+  const start = call<StudioStartResponse>(`${path}/start`, { method: "POST", body: { code: RINGS, description: "Bells" } });
+  try {
+    await entered.promise;
+    expect((await call(path, { method: "DELETE" })).status).toBe(409);
+  } finally {
+    herald.buildCtx = build;
+    gate.resolve();
+    await start;
+  }
+  const { status, data } = await start;
+  expect(status).toBe(200);
+  expect(store.getStudioSession(session.id)?.task_id).toBe(data.id);
+  expect((await call(path, { method: "DELETE" })).status).toBe(200);
+});
+
 test("an errored task that has run is never discarded", () => {
   store.insertTask({ id: "tran", description: "ran once", code: "1", commandId: null });
   store.recordTaskRun("tran");

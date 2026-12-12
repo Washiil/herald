@@ -221,6 +221,7 @@ export const studioRoutes = [
     run: ({ herald, params, user }): StudioSessionDeleted | Response => {
       const session = sessionOr404(herald, params.id, requesterOf(herald, user));
       if (session instanceof Response) return session;
+      if (starting.has(session.id)) return apiError("Wait for this session’s task to finish starting before deleting it.", 409);
       turns.get(session.id)?.abort();
       return herald.store.deleteStudioSession(session.id) ? { deleted: true } : apiError("No such Studio session.", 404);
     },
