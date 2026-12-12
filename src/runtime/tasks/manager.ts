@@ -277,23 +277,25 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
   async update(id: string, change: TaskChange): Promise<TaskUpdate | null> {
     const old = this.running.get(id);
     if (!old) return null;
-    this.saveOnLeaving(old);
-    const previous: TaskRow = { ...old.row, state: old.savedState, last_error: this.deps.store.getTask(id)?.last_error ?? null };
-    const kept: unknown = JSON.parse(old.savedState); // the keys change.state sets go onto it, if it has keys at all
     const next: TaskRow = {
       ...old.row,
       code: change.code,
-      state: JSON.stringify({ ...(isPlainObject(kept) ? kept : {}), ...change.state }),
       written_by_task: change.writtenByTask ?? old.row.written_by_task, // once written by a task's decree, always so
     };
-    const ctx = await this.deps.taskCtx(next); // before halting, so a failure here changes nothing
-    if (this.running.get(id) !== old) return null; // stopped (say, cancelled) or swapped meanwhile: it's not this one's to swap
-    // Named past the wait (nothing awaits from here until launch runs it): a rename during the wait renamed old's row, and
-    // one during the setup renames this one's.
+    const ctx = await this.deps.taskCtx(next);
+    if (this.running.get(id) !== old) return null; // cancelled or swapped while the context was loading
+
+    // The old task keeps handling events through the wait. Snapshot both the rollback and the new state at the swap.
+    this.saveOnLeaving(old);
+    const previous: TaskRow = { ...old.row, state: old.savedState, last_error: this.deps.store.getTask(id)?.last_error ?? null };
+    const kept: unknown = JSON.parse(old.savedState);
+    next.state = JSON.stringify({ ...(isPlainObject(kept) ? kept : {}), ...change.state });
     next.description = change.description ?? old.row.description;
     this.halt(old);
     try {
-      const { run, result } = await this.launch(next, ctx);
+      const { run, result, finished } = await this.launch(next, ctx);
+      // A setup may finish itself. A cancellation or another swap, however, supersedes both commit and rollback.
+      if (run.stopped && !finished) return null;
       if (result.ok) {
         this.deps.store.updateTask(id, { code: next.code, description: next.description, writtenByTask: next.written_by_task });
         this.announceActive(run, null);
@@ -335,7 +337,8 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
    * Registers a task as running, runs its setup and saves the state it leaves, leaving a failure to the caller. A setup
    * whose state can't be saved has failed: the database would never hold what the task runs with.
    */
-  private async launch(row: TaskRow, ctx: Ctx): Promise<{ run: TaskRun; result: RunResult; unsaveable?: true }> {
+  private async launch(row: TaskRow, ctx: Ctx): Promise<{ run: TaskRun; result: RunResult; unsaveable?: true; finished?: boolean }> {
+    let finished = false;
     const run: TaskRun = new TaskRun(row, this.deps.client, this.taskBus, {
       guard: (fn) => this.guard(run, fn),
       ignore: (args) => involvesBot(args, this.deps.botId(), this.deps.ownsWebhook) || fromOtherGuild(args, row.guild_id),
@@ -346,7 +349,11 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
         const unsaved = this.persistState(run);
         if (unsaved) throw new Error(unsaved);
       },
-      done: () => this.stop(run, "done"),
+      done: () => {
+        if (run.stopped) return;
+        finished = true;
+        this.stop(run, "done");
+      },
     });
     this.running.set(row.id, run);
     // Empty code parses and runs, but a task of it would do nothing: its setup fails, whoever gave it (Claude, a restore).
@@ -358,7 +365,7 @@ export class TaskManager<Ctx = unknown> implements TaskApi {
         this.runAs(row, () => runCode(row.code, { ctx, task: run.handle }, { onLog: run.output.write })),
       ),
     );
-    if (!result.ok || run.stopped) return { run, result }; // (a setup that called task.done() saved as it stopped)
+    if (!result.ok || run.stopped) return { run, result, finished }; // (a setup that called task.done() saved as it stopped)
     const unsaved = this.persistState(run, true);
     if (!unsaved) return { run, result };
     const failed: RunResult = { ok: false, logs: result.logs, ms: result.ms, error: { name: "Error", message: unsaved } };

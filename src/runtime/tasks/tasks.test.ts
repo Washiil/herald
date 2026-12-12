@@ -441,6 +441,39 @@ test("updating a task that isn't running changes nothing", async () => {
   expect(await manager.update("nope", { code: "" })).toBeNull();
 });
 
+test("an update keeps progress made while waiting for its context, including on rollback", async () => {
+  for (const fail of [false, true]) {
+    const { client, store, manager } = setup();
+    const code = 'task.on("tick", () => { task.state.count = 1; });';
+    const { id } = await manager.create({ description: "race", code, commandId: null, ctx: {} });
+    const gate = Promise.withResolvers<void>();
+    (manager as any).deps.taskCtx = async () => gate.promise.then(() => ({}));
+    const update = manager.update(id, { code: fail ? 'throw Error("bad edit")' : code, state: { bonus: 2 } });
+    client.emit("tick");
+    await tick();
+    gate.resolve();
+    expect((await update)?.rolledBack).toBe(fail);
+    expect(JSON.parse(store.getTask(id)!.state)).toEqual(fail ? { count: 1 } : { count: 1, bonus: 2 });
+  }
+});
+
+test("a cancellation during setup wins even if the update fails and would normally roll back", async () => {
+  const { store, manager, client } = setup();
+  const code = 'task.on("tick", () => {});';
+  const { id } = await manager.create({ description: "race", code, commandId: null, ctx: {} });
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  (manager as any).deps.taskCtx = async () => ({ entered: entered.resolve, wait: gate.promise });
+  const update = manager.update(id, { code: 'ctx.entered(); await ctx.wait; throw Error("bad edit");' });
+  await entered.promise;
+  manager.cancel(id);
+  gate.resolve();
+  expect(await update).toBeNull();
+  expect(store.getTask(id)?.status).toBe("cancelled");
+  expect(manager.has(id)).toBe(false);
+  expect(client.listenerCount("tick")).toBe(0);
+});
+
 test("a task cancelled while an update is getting its ctx stays cancelled: the new code never starts", async () => {
   const { client, store, manager } = setup();
   const { id } = await manager.create({ description: "old", code: `task.on("messageCreate", () => {});`, commandId: null, ctx: {} });
