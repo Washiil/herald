@@ -92,7 +92,7 @@ function pollFleet(servers: FleetResponse | undefined, ms: number, watchOpen = f
 }
 
 export const queries = {
-	/** The ways to sign in besides the token. The login page asks, with no session, and the answer only changes when Herald restarts. */
+	/** The enabled sign-in method. The login page asks, with no session, and the answer only changes when Herald restarts. */
 	providers: () =>
 		queryOptions({
 			queryKey: ["providers"],

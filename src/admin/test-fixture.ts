@@ -24,7 +24,7 @@ export interface Fixture {
   /** The fake client: emit Discord events on it. */
   client: any;
   admin: AdminServer;
-  /** The monarch's session cookie (from logging in with the token), for raw fetches. */
+  /** The monarch's session cookie (created directly for Discord fixtures), for raw fetches. */
   cookie: string;
   /** A session cookie for `userId`, signed in as anyone is (what they may do is still looked up on every request). */
   cookieFor(userId: string): string;
@@ -81,15 +81,17 @@ export async function startFixture(
     discord: opts.discord,
     fetchDiscord: opts.fetchDiscord,
   });
-  const login = await fetch(`${admin.url}/api/login`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ token: TOKEN }),
-  });
-  const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  const login = opts.discord
+    ? null
+    : await fetch(`${admin.url}/api/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: TOKEN }),
+      });
   const cookieFor = (userId: string) =>
     admin.auth.signIn({ id: userId, name: userId, avatar: null }, new Request(admin.url)).split(";")[0]!;
 
+  const cookie = login ? login.headers.get("set-cookie")!.split(";")[0]! : cookieFor(MONARCH);
   async function call<T>(path: string, init: { method?: string; body?: unknown } = {}) {
     const res = await fetch(admin.url + path, {
       method: init.method ?? "GET",

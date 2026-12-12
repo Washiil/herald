@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import type { CourtierLogin } from "../config/index.ts";
 import { DAY_MS } from "../util/time.ts";
 import type { SessionUser } from "./api.ts";
@@ -44,7 +45,9 @@ export type Checked = { ok: true; user: SessionUser | null } | ({ ok: false } & 
 export interface AuthOptions {
   forwarded?: (req: Request) => SessionUser | null;
   /** HERALD_ADMIN_TOKEN, the token login's password. It lives in createAuth's closure and nowhere else. */
-  token: string;
+  token?: string;
+  /** Fleet membership is checked before issuing a session, then again for each guild request. */
+  maySignIn?: (id: string) => Promise<boolean>;
   /** A second token that signs in as one courtier (admin.courtier_login), if set up. Kept in the closure as the first is. */
   courtier?: CourtierLogin;
   /** A user's role in the court right now, or null if they have none (never had one, or were dismissed). Asked on every request. */
@@ -62,8 +65,8 @@ export interface Auth {
   signIn(user: Identity, req: Request): string;
   /** Ends the request's session; returns the Set-Cookie value that clears it. */
   logout(req: Request): string;
-  /** A user's role in the court right now, which is what a session is checked against: a login that has none must not start one. */
-  roleOf(userId: string): SessionUser["role"] | null;
+  loginRole(userId: string): Promise<SessionUser["role"] | null>;
+  readonly tokenEnabled: boolean;
   /** Who the request's session is, with the role they have now; null without a live session, or once they have no role (which ends it). */
   sessionUser(req: Request): SessionUser | null;
   /** Whether `req` may reach `route`, going by its access (or the default for its method): who is asking, or why not. */
@@ -87,15 +90,15 @@ const lockout = (count: number) => (count < FREE_FAILURES ? 0 : Math.min(MAX_LOC
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
 
-export function createAuth({ token, courtier, roleOf, forwarded }: AuthOptions): Auth {
+export function createAuth({ token, courtier, roleOf, forwarded, maySignIn }: AuthOptions): Auth {
   // Comparing digests keeps timingSafeEqual's lengths equal.
-  const expected = digest(token);
-  const courtierExpected = courtier && digest(courtier.token);
+  const expected = token ? digest(token) : null;
+  const courtierExpected = expected && courtier && digest(courtier.token);
 
   /** Whose token `given` is, if anyone's. Both are always compared, so the time taken doesn't say which was close. */
   function ownerOf(given: string): TokenOwner | null {
     const hash = digest(given);
-    const isMonarch = timingSafeEqual(hash, expected);
+    const isMonarch = !!expected && timingSafeEqual(hash, expected);
     const isCourtier = !!courtierExpected && timingSafeEqual(hash, courtierExpected);
     if (isMonarch) return { as: "monarch" };
     if (isCourtier && courtier) return { as: "courtier", userId: courtier.userId };
@@ -157,14 +160,19 @@ export function createAuth({ token, courtier, roleOf, forwarded }: AuthOptions):
       for (const [id, session] of sessions) if (session.expires <= now) sessions.delete(id);
       const id = randomBytes(32).toString("base64url");
       sessions.set(id, { expires: now + SESSION_TTL_MS, userId: user.id, name: user.name, avatar: user.avatar });
-      return sessionCookie(id, SESSION_TTL_MS / 1000, isHttps(req));
+      return sessionCookie(id, SESSION_TTL_MS / 1000, !expected || isHttps(req));
     },
     logout(req) {
       const id = sessionOf(req);
       if (id) sessions.delete(id);
-      return sessionCookie("", 0, isHttps(req));
+      return sessionCookie("", 0, !expected || isHttps(req));
     },
-    roleOf,
+    tokenEnabled: !!expected,
+    async loginRole(id) {
+      const role = roleOf(id);
+      if (role === "courtier" && maySignIn && !(await maySignIn(id))) return null;
+      return role;
+    },
     sessionUser,
     check(req, route) {
       const access = route.access ?? defaultAccess(route.method);
@@ -200,7 +208,7 @@ export function setCookie(name: string, value: string, { maxAge, sameSite, path,
   return `${name}=${value}; HttpOnly; SameSite=${sameSite}; Path=${path}; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
 }
 
-/** The session cookie. Secure only over https: the panel is usually reached over plain http on Tailscale. */
+/** The session cookie. Discord sessions always require HTTPS, including behind an HTTP proxy. */
 const sessionCookie = (value: string, maxAge: number, secure: boolean) =>
   setCookie(COOKIE, value, { maxAge, sameSite: "Strict", path: "/", secure });
 
@@ -219,7 +227,8 @@ const isLoopback = (address: string) => address === "::1" || /^(::ffff:)?127\./i
 export function clientAddress(req: Request, server: { requestIP(req: Request): { address: string } | null }): string {
   const peer = server.requestIP(req)?.address ?? "unknown";
   if (!isLoopback(peer)) return peer;
-  return req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || peer;
+  const last = req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  return last && isIP(last) ? last : peer;
 }
 
 function isJson(req: Request): boolean {

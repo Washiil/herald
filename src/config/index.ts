@@ -48,18 +48,15 @@ export interface DiscordLogin {
   redirectUri: string;
 }
 
-/** The admin panel's settings. Only an enabled panel has a token (checked to be long enough), and maybe Discord login. */
+/** Discord replaces both token logins whenever it is configured. */
 export type AdminConfig =
   | (AdminSettings & { enabled: false })
   | (AdminSettings & {
       enabled: true;
-      /** HERALD_ADMIN_TOKEN: the panel's login password. */
-      token: string;
-      /** Set when client_id, DISCORD_CLIENT_SECRET and public_url all are; the token login works either way. */
-      discord?: DiscordLogin;
-      /** Set when admin.courtier_login and HERALD_ADMIN_COURTIER_TOKEN both are. */
-      courtierLogin?: CourtierLogin;
-    });
+    } & (
+        | { discord: DiscordLogin; token?: never; courtierLogin?: never }
+        | { discord?: never; token: string; courtierLogin?: CourtierLogin }
+      ));
 
 /** A second token, which signs in as one courtier: for seeing the panel as the court does. */
 export interface CourtierLogin {
@@ -119,27 +116,29 @@ type RawAdmin = { enabled?: unknown; public_url?: unknown; courtier_login?: unkn
 
 const isSet = (value: unknown) => typeof value === "string" && value !== "";
 
-/**
- * The problems when Discord login is only partly set up (it needs all of these together), one per missing
- * piece; none when it's all there or not started.
- */
-function discordLoginProblems(admin: RawAdmin | undefined, env: Env): string[] {
+/** Any Discord setting selects Discord-only login. Validate tokens only in its absence. */
+function loginProblems(admin: RawAdmin | undefined, env: Env): string[] {
   const given = Object.entries({
     "admin.discord.client_id": isSet(admin?.discord?.client_id),
     DISCORD_CLIENT_SECRET: !!env.DISCORD_CLIENT_SECRET,
     "admin.public_url": isSet(admin?.public_url),
   });
   const missing = given.filter(([, isGiven]) => !isGiven).map(([name]) => name);
-  if (missing.length === 0 || missing.length === given.length) return [];
+  if (missing.length === given.length) {
+    const errors = courtierLoginProblems(admin, env);
+    const problem = adminTokenProblem(env.HERALD_ADMIN_TOKEN);
+    if (problem) errors.unshift(problem);
+    return errors;
+  }
   const needs = given.map(([name]) => name).join(", ");
   return missing.map((name) => `- ${name}: missing, but Discord login needs ${needs} together`);
 }
 
 /** Discord login's settings, or nothing when it isn't set up (a half-set-up one was reported before this is reached). */
-function discordLogin({ public_url, discord }: Settings["admin"], secret: string | undefined): { discord?: DiscordLogin } {
-  if (!discord.client_id || !public_url || !secret) return {};
+function discordLogin({ public_url, discord }: Settings["admin"], secret: string | undefined): DiscordLogin | undefined {
+  if (!discord.client_id || !public_url || !secret) return;
   const redirectUri = `${new URL(public_url).origin}${DISCORD_CALLBACK_PATH}`;
-  return { discord: { clientId: discord.client_id, clientSecret: secret, scopes: discord.scopes, redirectUri } };
+  return { clientId: discord.client_id, clientSecret: secret, scopes: discord.scopes, redirectUri };
 }
 
 /** The courtier login, or nothing when it isn't set up (a half-set-up one was reported before this is reached). */
@@ -160,13 +159,11 @@ export function parseConfig(toml: string, env: Env, root = ROOT): Config {
   if (!env.DISCORD_TOKEN) problems.push("- DISCORD_TOKEN: missing; set it in .env (see .env.example)");
   // Read from the raw file, so a missing token or half-set-up Discord login is listed even when other settings are wrong too.
   const rawAdmin = (raw as { admin?: RawAdmin }).admin;
-  const adminEnabled = rawAdmin?.enabled === true;
-  const tokenProblem = adminEnabled ? adminTokenProblem(env.HERALD_ADMIN_TOKEN) : null;
-  if (tokenProblem) problems.push(tokenProblem);
-  if (adminEnabled) problems.push(...discordLoginProblems(rawAdmin, env), ...courtierLoginProblems(rawAdmin, env));
+  if (rawAdmin?.enabled === true) problems.push(...loginProblems(rawAdmin, env));
   if (!parsed.success || problems.length) throw new ConfigError(`Herald's configuration has problems:\n${problems.join("\n")}`);
 
   const s = parsed.data;
+  const discord = discordLogin(s.admin, env.DISCORD_CLIENT_SECRET);
   const adminSettings = { host: s.admin.host, port: s.admin.port, inboxRetentionDays: s.admin.inbox_retention_days };
   return {
     discordToken: env.DISCORD_TOKEN!,
@@ -179,14 +176,13 @@ export function parseConfig(toml: string, env: Env, root = ROOT): Config {
     safeMode: s.safe_mode || env.HERALD_SAFE_MODE === "1", // the env override is for recovering from a task that hangs boot
     logLevel: s.log_level,
     blockedByDefault: s.channels.blocked_by_default,
-    // An enabled panel's token was checked above.
     admin: s.admin.enabled
       ? {
           ...adminSettings,
           enabled: true,
-          token: env.HERALD_ADMIN_TOKEN!,
-          ...discordLogin(s.admin, env.DISCORD_CLIENT_SECRET),
-          ...courtierLogin(s.admin.courtier_login, env.HERALD_ADMIN_COURTIER_TOKEN),
+          ...(discord
+            ? { discord }
+            : { token: env.HERALD_ADMIN_TOKEN!, ...courtierLogin(s.admin.courtier_login, env.HERALD_ADMIN_COURTIER_TOKEN) }),
         }
       : { ...adminSettings, enabled: false },
   };

@@ -62,33 +62,33 @@ async function discordUser(oauth: DiscordOAuth, code: string, verifier: string):
   }
 }
 
-/** Text from a request, fit for one log line: printable ASCII only, and at most `max` characters. */
-const loggable = (text: string, max: number) => text.replace(/[^\x20-\x7e]/g, "?").slice(0, max);
-
-/** Discord's explanation of an error it sent back (say, which scope it refused), as a log line's ending. */
-const describe = (description: string | undefined) => (description ? `: ${loggable(description, 200)}` : "");
-
 /** Signing in and out of the panel, with the token or with Discord. */
 export const sessionRoutes = [
   route({
     method: "POST",
     path: "/api/login",
+    login: "token",
     access: "public",
     body: takes<LoginRequest>()(z.object({ token: z.string() })),
-    run: ({ auth, herald, req, server, body }) => {
-      const result = auth.login(body.token, clientAddress(req, server));
+    run: async ({ auth, herald, req, server, body }) => {
+      const address = clientAddress(req, server);
+      const result = auth.login(body.token, address);
       if (result.ok && result.as === "monarch") {
+        log.info(`Token login succeeded for monarch ${herald.monarchId} from ${address}`);
         const monarch = tokenIdentity(herald, herald.monarchId, "the monarch");
         return json(signedIn({ ...monarch, role: "monarch" }), 200, { "set-cookie": auth.signIn(monarch, req) });
       }
       if (result.ok) {
         // Only ever a courtier: if admin.courtier_login names the monarch or someone dismissed, it signs no one in.
-        if (auth.roleOf(result.userId) !== "courtier") {
+        if ((await auth.loginRole(result.userId)) !== "courtier") {
+          log.warn(`Token login refused for inactive courtier ${result.userId} from ${address}`);
           return apiError("The courtier token's user (admin.courtier_login) isn't in the court.", 403);
         }
+        log.info(`Token login succeeded for courtier ${result.userId} from ${address}`);
         const courtier = tokenIdentity(herald, result.userId, "a courtier");
         return json(signedIn({ ...courtier, role: "courtier" }), 200, { "set-cookie": auth.signIn(courtier, req) });
       }
+      log.warn(`Token login ${result.retryAfterSeconds ? "throttled" : "failed"} from ${address}`);
       if (result.retryAfterSeconds === undefined) return apiError("Wrong token.", 401);
       const wait = String(result.retryAfterSeconds);
       return apiError(`Too many failed logins; try again in ${wait}s.`, 429, {}, { "retry-after": wait });
@@ -112,7 +112,7 @@ export const sessionRoutes = [
     method: "GET",
     path: "/api/auth/providers",
     access: "public",
-    run: ({ oauth }): ProvidersResponse => ({ discord: !!oauth }),
+    run: ({ auth, oauth }): ProvidersResponse => ({ discord: !!oauth, token: auth.tokenEnabled }),
   }),
   /** Herald's own name and picture, for the brand beside every page and on the login page (Discord shows them to anyone). */
   route({
@@ -130,6 +130,7 @@ export const sessionRoutes = [
   route({
     method: "GET",
     path: OAUTH_PATH,
+    login: "discord",
     access: "public",
     query: z.object({ next: z.string().optional() }),
     run: ({ oauth, query }) => {
@@ -141,6 +142,8 @@ export const sessionRoutes = [
   route({
     method: "GET",
     path: DISCORD_CALLBACK_PATH,
+    login: "callback",
+    timeout: 60,
     access: "public",
     query: z.object({
       code: z.string().optional(),
@@ -148,26 +151,30 @@ export const sessionRoutes = [
       error: z.string().optional(),
       error_description: z.string().optional(),
     }),
-    run: async ({ auth, oauth, req, query }) => {
+    run: async ({ auth, oauth, req, query, server }) => {
+      const address = clientAddress(req, server);
       if (!oauth) return loginFailed("discord-off");
       // Taken whatever else is wrong with the request, so a state can't be tried twice.
       const login = query.state ? oauth.take(query.state) : null;
       if (!login || cookieOf(req, OAUTH_COOKIE) !== query.state) {
-        log.warn("A Discord login came back that this browser didn't begin, or that ran out");
+        log.warn(`Discord login failed from ${address} (invalid or expired state)`);
         return loginFailed("state");
       }
       if (query.error) {
-        log.warn(`Discord sent a login back with the error "${loggable(query.error, 40)}"${describe(query.error_description)}`);
+        log.warn(`Discord login failed from ${address} (${query.error === "access_denied" ? "declined" : "provider error"})`);
         return loginFailed(query.error === "access_denied" ? "denied" : "discord");
       }
       const user = query.code ? await discordUser(oauth, query.code, login.verifier) : null;
-      if (!user) return loginFailed("discord");
-      const role = auth.roleOf(user.id);
+      if (!user) {
+        log.warn(`Discord login failed from ${address} (identity unavailable)`);
+        return loginFailed("discord");
+      }
+      const role = await auth.loginRole(user.id);
       if (!role) {
-        log.warn(`${user.name} (${user.id}) tried to sign in with Discord, but isn't in the court`);
+        log.warn(`Discord login refused for ${user.id} from ${address} (no court access)`);
         return loginFailed("not-in-court");
       }
-      log.info(`${user.name} (${user.id}) signed in with Discord as the ${role}`);
+      log.info(`Discord login succeeded for ${role} ${user.id} from ${address}`);
       return redirect(login.next, [auth.signIn(user, req), oauthCookie("", 0)]);
     },
   }),

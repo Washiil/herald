@@ -2,8 +2,36 @@
  * The built panel's files: cached by the browser for as long as they can be, and sent precompressed when
  * the build left a compressed copy beside them (admin/scripts/build-if-stale.ts writes .br and .gz).
  */
-import { stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, stat } from "node:fs/promises";
 import { resolve, sep } from "node:path";
+import { browserHeaders } from "./headers.ts";
+
+// Permit just the build's inline bootstrap and theme scripts. The index can be rebuilt while Herald runs.
+let cached: { path: string; modified: number; policy: string } | undefined;
+async function pagePolicy(index: string): Promise<string> {
+  const modified = (await stat(index)).mtimeMs;
+  if (cached?.path === index && cached.modified === modified) return cached.policy;
+  const html = await readFile(index, "utf8");
+  const hashes = Array.from(
+    html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi),
+    ([, script]) => `'sha256-${createHash("sha256").update(script!.replace(/\r\n?/g, "\n")).digest("base64")}'`,
+  );
+  const policy = [
+    "default-src 'self'",
+    `script-src 'self' ${hashes.join(" ")}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    "worker-src 'self' blob:",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+  ].join("; ");
+  cached = { path: index, modified, policy };
+  return policy;
+}
 
 /** SvelteKit's hashed assets: a changed file gets a new name, so a copy is good forever. */
 const IMMUTABLE = "/_app/immutable/";
@@ -42,10 +70,12 @@ export async function serveStatic(root: string, index: string, pathname: string,
   const path = within(root, pathname);
   const file = path && (await isFile(path)) ? path : index;
   const headers: Record<string, string> = {
+    ...browserHeaders,
     "content-type": Bun.file(file).type,
     "cache-control": file !== index && pathname.startsWith(IMMUTABLE) ? FOREVER : CHECK,
     vary: "accept-encoding",
   };
+  if (file === index && (await isFile(index))) headers["content-security-policy"] = await pagePolicy(index);
   const available: Encoding[] = [];
   for (const { name, suffix } of ENCODINGS) if (await isFile(file + suffix)) available.push(name);
   const encoding = pickEncoding(accept, available);

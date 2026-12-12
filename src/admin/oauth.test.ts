@@ -1,6 +1,8 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { type DiscordLogin, parseConfig } from "../config/index.ts";
+import type { Fleet } from "../fleet/host.ts";
+import { servePanel } from "../fleet/panel.ts";
 import { bus } from "../util/events.ts";
 import { createDiscordOAuth, DiscordError, type Fetch, LOGIN_TTL_MS, MAX_PENDING_LOGINS, safeNext } from "./oauth.ts";
 import { ROUTES } from "./routes/index.ts";
@@ -290,6 +292,73 @@ async function start() {
 const failedWith = (res: Response) => [res.status, res.headers.get("location")];
 const loginError = (error: string) => [302, `/login?error=${error}`];
 
+test("the fleet host requires Discord and checks access before issuing a secure session", async () => {
+  const discord = fakeDiscord(QUEEN, COLDEN, ZED);
+  const fleet = {
+    config: { monarchId: MONARCH, admin: { enabled: true, host: "127.0.0.1", port: 0, discord: CONFIG } },
+    client: { users: { cache: new Map() } },
+    list: async (id: string) => (id === COURTIER ? [{ id: "available" }] : []),
+  } as unknown as Fleet;
+  const panel = servePanel(fleet, discord.fetch)!;
+  running.push({ stop: () => panel.stop(true) });
+  const call = (path: string, init?: RequestInit) => fetch(panel.url.origin + path, { redirect: "manual", ...init });
+  const login = async (id: string) => {
+    const start = await call("/api/auth/discord");
+    expect(start.headers.get("cache-control")).toBe("no-store");
+    const back = discord.approve(start.headers.get("location")!, id);
+    return call(back, { headers: { cookie: sent(start.headers.getSetCookie()[0]!) } });
+  };
+  const disabled = await call("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  expect(disabled.status).toBe(403);
+  expect(disabled.headers.getSetCookie()).toEqual([]);
+  const stranger = await login(ZED.id);
+  expect(failedWith(stranger)).toEqual(loginError("not-in-court"));
+  expect(stranger.headers.getSetCookie()).toEqual([OAUTH_COOKIE_CLEARED]);
+  for (const id of [MONARCH, COURTIER]) {
+    const back = await login(id);
+    expect(failedWith(back)).toEqual([302, "/"]);
+    const session = back.headers.getSetCookie()[0]!;
+    expect(session).toContain("HttpOnly; SameSite=Strict; Path=/; Max-Age=604800; Secure");
+    const headers = { cookie: sent(session), "content-type": "application/json" };
+    expect((await call("/api/session", { headers })).status).toBe(200);
+    const out = await call("/api/logout", { method: "POST", headers });
+    expect(out.headers.get("set-cookie")).toContain("Max-Age=0; Secure");
+    expect((await call("/api/session", { headers })).status).toBe(401);
+  }
+});
+
+test("Discord starts and callbacks have separate per-address limits and recover after a minute", async () => {
+  const { call, logs } = await start();
+  const now = Date.now();
+  try {
+    for (const path of ["/api/auth/discord", CALLBACK]) {
+      for (let i = 0; i < 15; i++) expect((await call(path)).status).toBe(302);
+      const refused = await call(path);
+      expect(refused.status).toBe(429);
+      expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect(refused.headers.getSetCookie()).toEqual([]);
+      expect((await call(path, { headers: { "x-forwarded-for": "192.0.2.8" } })).status).toBe(302);
+    }
+    expect(logs.filter((line) => line.includes("rate limit reached"))).toHaveLength(2);
+    setSystemTime(now + 61_000);
+    expect((await call("/api/auth/discord")).status).toBe(302);
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("Discord starts have a shared limit across addresses, independent of callbacks", async () => {
+  const { call, logs } = await start();
+  for (let i = 1; i <= 120; i++) {
+    const res = await call("/api/auth/discord", { headers: { "x-forwarded-for": "192.0.2." + i } });
+    expect(res.status).toBe(302);
+  }
+  expect((await call("/api/auth/discord")).status).toBe(429);
+  expect((await call("/api/auth/discord")).status).toBe(429);
+  expect(logs.filter((line) => line.includes("rate limit reached across all clients"))).toHaveLength(1);
+  expect((await call(CALLBACK)).status).toBe(302);
+});
+
 test("the monarch signs in with Discord: sent there, back with a code, and signed in as who Discord says", async () => {
   const { discord, logs, call, begin, comeBack, session } = await start();
   const started = await begin("/tasks?x=1");
@@ -333,7 +402,7 @@ test("the monarch signs in with Discord: sent there, back with a code, and signe
   expect(sha256(discord.calls[0]!.form.code_verifier!)).toBe(params.get("code_challenge")!);
   const token = discord.calls[1]!.headers.get("authorization")!.replace("Bearer ", "");
   expect(discord.revoked).toEqual([token]);
-  expect(logs.join("\n")).toContain("The Queen (100000000000000001) signed in with Discord as the monarch");
+  expect(logs.join("\n")).toContain("Discord login succeeded for monarch 100000000000000001 from 127.0.0.1");
   expect(logs.join("\n")).not.toMatch(/code-\d|token-\d|the-client-secret/); // none of what Discord gave or was given is logged
 });
 
@@ -362,7 +431,7 @@ test("a stranger is sent back to the login page without a session, and their tok
   expect(failedWith(back)).toEqual(loginError("not-in-court"));
   expect(back.headers.getSetCookie()).toEqual([OAUTH_COOKIE_CLEARED]); // no session
   expect(discord.revoked).toHaveLength(1);
-  expect(logs.join("\n")).toContain("Zed (300000000000000003) tried to sign in with Discord, but isn't in the court");
+  expect(logs.join("\n")).toContain("Discord login refused for 300000000000000003 from 127.0.0.1");
 });
 
 test("a login not brought back by the browser that began it, or late or replayed, is refused before Discord is asked", async () => {
@@ -438,7 +507,8 @@ test("when Discord sends the login back with an error, Herald says why and asks 
   expect(declined.headers.getSetCookie()).toEqual([OAUTH_COOKIE_CLEARED]);
   expect(failedWith(await returnedWith("invalid_scope"))).toEqual(loginError("discord"));
   expect(discord.calls).toEqual([]);
-  expect(logs.join("\n")).toContain('Discord sent a login back with the error "invalid_scope": Whatever');
+  expect(logs.join("\n")).toContain("Discord login failed from 127.0.0.1 (provider error)");
+  expect(logs.join("\n")).not.toContain("Whatever");
 });
 
 test("when Discord fails partway there is no session, and a token it gave is revoked; a failed revoke is only logged", async () => {
@@ -477,12 +547,12 @@ test("when Discord fails partway there is no session, and a token it gave is rev
 test("the login page can ask which ways in there are, with no session", async () => {
   const { call } = await start();
   const withDiscord = await call("/api/auth/providers");
-  expect([withDiscord.status, await withDiscord.json()]).toEqual([200, { discord: true }]);
+  expect([withDiscord.status, await withDiscord.json()]).toEqual([200, { discord: true, token: false }]);
 
   const plain = await startFixture();
   running.push(plain);
   const without = await fetch(`${plain.admin.url}/api/auth/providers`);
-  expect([without.status, await without.json()]).toEqual([200, { discord: false }]);
+  expect([without.status, await without.json()]).toEqual([200, { discord: false, token: true }]);
 });
 
 test("the login page can ask who Herald is on Discord, with no session", async () => {

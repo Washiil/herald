@@ -6,8 +6,10 @@ import { logger } from "../util/log.ts";
 import { isDiscordId } from "../util/snowflake.ts";
 import type { SqlRunner } from "./ai/sql.ts";
 import type { ApiError, SessionUser } from "./api.ts";
-import type { Access, Auth } from "./auth.ts";
+import { type Access, type Auth, clientAddress } from "./auth.ts";
 import { type EventHub, HEARTBEAT_MS } from "./events.ts";
+import { apiHeaders } from "./headers.ts";
+import { loginLimit } from "./login-limit.ts";
 import type { DiscordOAuth } from "./oauth.ts";
 
 const log = logger("admin");
@@ -57,6 +59,8 @@ export interface ApiRoute<Body = undefined, Query = undefined, Params = Record<s
    * read is "court" and anything that changes something is "monarch", so a new mutation is closed to courtiers until it opts out.
    */
   access?: A;
+  /** Throttle authentication requests before parsing the body or running OAuth. */
+  login?: "token" | "discord" | "callback";
   /** Seconds the request may sit idle before Bun drops it (its default is 10): longer for slow work, 0 for never (a stream). */
   timeout?: number;
   /** Returns a Response, sent as is, or anything else, sent as JSON. Throwing sends a 500 with the error's message. */
@@ -128,7 +132,7 @@ export const pathParam = {
 };
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
-  return Response.json(data, { status, headers });
+  return Response.json(data, { status, headers: { ...apiHeaders, ...headers } });
 }
 
 export function apiError(
@@ -182,7 +186,7 @@ export function ndjson<Event>(
 
 /** A 302 to `to` (a page of this site, or Discord), setting these cookies. */
 export function redirect(to: string, cookies: string[] = []): Response {
-  const headers = new Headers({ location: to });
+  const headers = new Headers({ ...apiHeaders, location: to });
   for (const cookie of cookies) headers.append("set-cookie", cookie);
   return new Response(null, { status: 302, headers });
 }
@@ -261,7 +265,14 @@ export function buildRoutes(routes: AnyRoute[], services: AdminServices): Record
 }
 
 function handler(r: AnyRoute, services: AdminServices): Handler {
+  const limit = r.login && loginLimit(r.login);
   return async (req, server) => {
+    const retry = limit?.(req, server);
+    if (retry) return apiError("Too many sign-in attempts. Try again shortly.", 429, {}, { "retry-after": String(retry) });
+    if (r.login === "token" && !services.auth.tokenEnabled) {
+      log.warn(`Token login disabled, refused ${clientAddress(req, server)}`);
+      return apiError("Token login is disabled.", 403);
+    }
     const checked = services.auth.check(req, r);
     if (!checked.ok) return apiError(checked.error, checked.status);
     if (r.timeout !== undefined) server.timeout(req, r.timeout);

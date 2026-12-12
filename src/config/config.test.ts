@@ -16,7 +16,7 @@ test("a minimal herald.toml gets the defaults, with paths resolved from the root
     safeMode: false,
     logLevel: "info",
     blockedByDefault: [],
-    admin: { enabled: false, host: "0.0.0.0", port: 8787, inboxRetentionDays: 30 },
+    admin: { enabled: false, host: "127.0.0.1", port: 8787, inboxRetentionDays: 30 },
   });
 });
 
@@ -64,7 +64,7 @@ test("every problem is reported at once", () => {
 /** A herald.toml with an [admin] section holding `lines`. */
 const withAdmin = (...lines: string[]) => [MONARCH, "[admin]", ...lines].join("\n");
 
-test("an enabled admin panel needs a HERALD_ADMIN_TOKEN of at least 24 characters", () => {
+test("a token-only admin panel needs a HERALD_ADMIN_TOKEN of at least 24 characters", () => {
   const enabled = withAdmin("enabled = true");
   expect(problems(enabled)).toContain("- HERALD_ADMIN_TOKEN: missing, but admin.enabled is on; make one with `openssl rand -hex 32`");
   expect(problems(enabled, { ...ENV, HERALD_ADMIN_TOKEN: "short" })).toContain(
@@ -117,14 +117,13 @@ test("Discord login is on only when its client id, secret and public address are
   expect(problems(withDiscord("port = 0", PUBLIC_URL), ADMIN_ENV)).toContain("- admin.port"); // listed with the other problems
   expect(problems(withAdmin(PUBLIC_URL), ADMIN_ENV)).toBeNull(); // nothing to set up while the panel is off
 
-  // None of it: the token login alone. All of it: Discord login too, with the default scopes.
+  // None of it: the token login alone. All of it: only Discord login, with the default scopes.
   expect(parseConfig(withDiscord(), ADMIN_ENV).admin).not.toHaveProperty("discord");
   expect(parseConfig(withDiscord(PUBLIC_URL, ...CLIENT), DISCORD_ENV).admin).toEqual({
     enabled: true,
-    host: "0.0.0.0",
+    host: "127.0.0.1",
     port: 8787,
     inboxRetentionDays: 30,
-    token: "a".repeat(24),
     discord: {
       clientId: CLIENT_ID,
       clientSecret: "the-secret",
@@ -132,6 +131,21 @@ test("Discord login is on only when its client id, secret and public address are
       redirectUri: "https://herald.example.ts.net/api/auth/discord/callback",
     },
   });
+});
+
+test("Discord requires no token and ignores legacy tokens, even with a courtier configured", () => {
+  const toml = withDiscord(PUBLIC_URL, ...CLIENT);
+  const env = { ...ENV, DISCORD_CLIENT_SECRET: "secret" };
+  const admin = parseConfig(toml, env).admin;
+  expect(admin).not.toHaveProperty("token");
+  expect(admin).toHaveProperty("discord");
+  expect(
+    parseConfig(withDiscord(PUBLIC_URL, 'courtier_login = "123456789012345678"', ...CLIENT), {
+      ...env,
+      HERALD_ADMIN_TOKEN: "old",
+      HERALD_ADMIN_COURTIER_TOKEN: "old",
+    }).admin,
+  ).toEqual(admin);
 });
 
 test("public_url must be an https origin, and the redirect URI is built from it", () => {

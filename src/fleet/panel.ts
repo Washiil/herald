@@ -3,7 +3,7 @@ import type { Guild } from "discord.js";
 import { z } from "zod";
 import type { FleetOverviewResponse, FleetResponse, FleetServer, SessionUser, WorkerAction } from "../admin/api.ts";
 import { type Auth, createAuth } from "../admin/auth.ts";
-import { createDiscordOAuth } from "../admin/oauth.ts";
+import { createDiscordOAuth, type Fetch } from "../admin/oauth.ts";
 import { type AdminServices, apiError, buildRoutes, pathParam, route } from "../admin/registry.ts";
 import { health } from "../admin/routes/overview.ts";
 import { sessionRoutes } from "../admin/routes/session.ts";
@@ -118,16 +118,17 @@ async function forward(req: Request, auth: Auth, i: Instance, path: string, { as
 }
 
 /** Host login establishes identity. Only the guild worker can authorize access to local resources. */
-export function servePanel(fleet: Fleet) {
+export function servePanel(fleet: Fleet, fetchDiscord?: Fetch) {
   const { admin, monarchId } = fleet.config;
   if (!admin.enabled) return;
   const root = join(ROOT, "admin/build");
   const auth = createAuth({
-    token: admin.token,
+    token: admin.discord ? undefined : admin.token,
+    maySignIn: async (id) => (await fleet.list(id)).length > 0,
     courtier: admin.courtierLogin,
     roleOf: (id) => (id === monarchId ? "monarch" : "courtier"),
   });
-  const oauth = admin.discord && createDiscordOAuth(admin.discord);
+  const oauth = admin.discord && createDiscordOAuth(admin.discord, fetchDiscord);
   // Session routes receive only the bot identity. No guild store is available here.
   const services = { auth, oauth, herald: { client: fleet.client, monarchId } } as AdminServices;
   return Bun.serve({

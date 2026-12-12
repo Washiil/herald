@@ -76,8 +76,9 @@ export interface LoggedOut {
   ok: true;
 }
 
-/** GET /api/auth/providers (needs no session): the ways to sign in besides the token. */
+/** GET /api/auth/providers (needs no session): the enabled login method. */
 export interface ProvidersResponse {
+  token: boolean;
   discord: boolean;
 }
 

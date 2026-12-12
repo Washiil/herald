@@ -57,13 +57,13 @@ export const settingsSchema = z
       .prefault({}),
     admin: z
       .object({
-        /** Serve the admin panel; it needs HERALD_ADMIN_TOKEN in .env. */
+        /** Serve the admin panel with Discord login or a local token. */
         enabled: z.boolean().default(false),
         /**
          * Where the panel listens. `0.0.0.0` listens on every interface (Tailscale, LAN, and the internet if the
          * machine is exposed); set it to the machine's Tailscale IP or `127.0.0.1` to narrow it.
          */
-        host: z.string().min(1).default("0.0.0.0"),
+        host: z.string().min(1).default("127.0.0.1"),
         port: z.number().int().min(1).max(65535).default(8787),
         /** Days to keep messages addressed to Herald in the inbound log, whether or not the panel is on. */
         inbox_retention_days: z.number().int().positive().default(30),
@@ -77,7 +77,7 @@ export const settingsSchema = z
          * They must be in the court when signing in. Empty: not set.
          */
         courtier_login: z.union([snowflake, z.literal("")]).default(""),
-        /** Signing in with Discord, beside the token: on when client_id, public_url and DISCORD_CLIENT_SECRET (in .env) are all set. */
+        /** Discord-only login: on when client_id, public_url and DISCORD_CLIENT_SECRET (in .env) are all set. */
         discord: z
           .object({
             /** The Discord application's client id (developer portal → OAuth2). Empty: not set. */

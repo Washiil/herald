@@ -75,6 +75,20 @@ test("the API needs a session: log in with the token, use the cookie, log out", 
   expect((await call("/api/session", { headers: { cookie } })).status).toBe(401);
 });
 
+test("login logs record the outcome and exclude submitted credentials and session cookies", async () => {
+  const { post } = start();
+  const logs: string[] = [];
+  running.push({ stop: bus.on("log", (e) => void logs.push(e.text)) });
+  await post("/api/login", { token: "private-guess" });
+  const res = await post("/api/login", { token: TOKEN });
+  const raw = logs.join("\n");
+  expect(raw).toContain("Token login failed from 127.0.0.1");
+  expect(raw).toContain("Token login succeeded for monarch");
+  for (const value of [TOKEN, "private-guess", res.headers.get("set-cookie")!.split(";")[0]!.split("=")[1]!]) {
+    expect(raw).not.toContain(value);
+  }
+});
+
 test("the courtier token signs in as its courtier, who may look, but not change what's the monarch's alone", async () => {
   const { call, post } = start(build, { token: COURTIER_TOKEN, userId: COURTIER });
   const res = await post("/api/login", { token: COURTIER_TOKEN });
@@ -328,6 +342,19 @@ test("changes must be sent as JSON with a valid body; errors are JSON", async ()
 
   const missing = await call("/api/x", { headers: { cookie } });
   expect([missing.status, await missing.json()]).toEqual([404, { error: "No such API route." }]);
+});
+
+test("browser policy protects the login page, API replies and authentication failures", async () => {
+  const { call, post } = start();
+  const page = await call("/login");
+  expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  expect(page.headers.get("x-frame-options")).toBe("DENY");
+  expect(page.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(page.headers.get("referrer-policy")).toBe("no-referrer");
+  for (const response of [await call("/api/session"), await post("/api/login", { token: TOKEN })]) {
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  }
 });
 
 test("the built panel is served, other paths get index.html, and nothing outside the build is reachable", async () => {

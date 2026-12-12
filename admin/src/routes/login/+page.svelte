@@ -7,7 +7,6 @@
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
-	import { Separator } from "#lib/components/ui/separator/index.js";
 	import { api, ApiError } from "#lib/api.ts";
 	import { discordLoginPath, loginErrorMessage, nextPage } from "#lib/login.ts";
 	import { queries } from "#lib/queries.ts";
@@ -18,6 +17,7 @@
 
 	const providers = createQuery(() => queries.providers());
 	const bot = createQuery(() => queries.bot());
+	const tokenEnabled = $derived(providers.data?.token === true);
 	const discord = $derived(providers.data?.discord === true);
 	/** Why signing in with Discord sent them back here, if it did. */
 	const sentBack = $derived(loginErrorMessage(page.url.searchParams.get("error")));
@@ -28,6 +28,7 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		if (!tokenEnabled || busy) return;
 		busy = true;
 		error = "";
 		try {
@@ -52,7 +53,15 @@
 		<Card.Header>
 			<Card.Title class="text-base">Sign in to the panel</Card.Title>
 			<Card.Description>
-				{discord ? "Sign in with Discord, or with a token." : "Enter a token from Herald's .env: HERALD_ADMIN_TOKEN, or HERALD_ADMIN_COURTIER_TOKEN for a courtier's panel."}
+				{#if discord}
+					Use the Discord account you use for Herald.
+				{:else if tokenEnabled}
+					Enter your dashboard token.
+				{:else if providers.isPending}
+					Checking sign-in options…
+				{:else}
+					Sign-in is unavailable. Reload to try again.
+				{/if}
 			</Card.Description>
 		</Card.Header>
 		<Card.Content class="grid gap-4">
@@ -62,28 +71,26 @@
 			{#if discord}
 				<div class="grid gap-2">
 					<!-- A full page load: SvelteKit's router would otherwise route this API path to the panel's catch-all page (and preload it on hover) instead of letting Herald send the browser on to Discord. -->
-					<Button variant="outline" class="w-full" href={secure ? discordLoginPath(next) : undefined} disabled={!secure} data-sveltekit-reload>
+					<Button class="w-full" href={secure ? discordLoginPath(next) : undefined} disabled={!secure} data-sveltekit-reload>
 						Sign in with Discord
 					</Button>
 					{#if !secure}
 						<p class="text-xs text-muted-foreground">Discord works only at the panel's https address.</p>
 					{/if}
 				</div>
-				<div class="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
-					<Separator class="flex-1" /> or <Separator class="flex-1" />
-				</div>
+			{:else if tokenEnabled}
+				<form class="grid gap-4" onsubmit={submit}>
+					<div class="grid gap-2">
+						<!-- Either token: the monarch's, or the courtier login's. -->
+						<Label for="token">Token</Label>
+						<Input id="token" type="password" autocomplete="current-password" required bind:value={token} />
+					</div>
+					{#if error}
+						<Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
+					{/if}
+					<Button type="submit" disabled={busy || !token}>{busy ? "Signing in…" : "Sign in"}</Button>
+				</form>
 			{/if}
-			<form class="grid gap-4" onsubmit={submit}>
-				<div class="grid gap-2">
-					<!-- Either token: the monarch's, or the courtier login's. -->
-					<Label for="token">Token</Label>
-					<Input id="token" type="password" autocomplete="current-password" required bind:value={token} />
-				</div>
-				{#if error}
-					<Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
-				{/if}
-				<Button type="submit" disabled={busy || !token}>{busy ? "Signing in…" : "Sign in"}</Button>
-			</form>
 		</Card.Content>
 	</Card.Root>
 </div>

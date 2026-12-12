@@ -4,9 +4,12 @@ import { createClient, disallowedIntentsHelp } from "./discord/client.ts";
 import { routeDMs } from "./fleet/dm.ts";
 import { Fleet } from "./fleet/host.ts";
 import { servePanel } from "./fleet/panel.ts";
+import { prepareLaunch } from "./launch.ts";
 import { log, setLogLevel } from "./util/log.ts";
 
 const config = loadConfig();
+const launch = prepareLaunch(config.admin, process.argv[2]);
+if (launch) config.admin = launch.admin;
 setLogLevel(config.logLevel);
 const client = createClient();
 const fleet = new Fleet(client, config);
@@ -17,6 +20,12 @@ async function stop(code: number) {
   if (stopping) return;
   stopping = true;
   setTimeout(() => process.exit(1), 10000).unref();
+  try {
+    await launch?.stop();
+  } catch (err) {
+    log.error("Dashboard cleanup failed", err);
+    code = 1;
+  }
   await panel?.stop(true);
   await fleet.stop();
   await client.destroy();
@@ -33,7 +42,8 @@ client.on(Events.ShardDisconnect, (event) => {
 });
 try {
   await client.login(config.discordToken);
+  if (!stopping && launch && panel) launch.start(panel.port!, (code) => void stop(code));
 } catch (e) {
-  log.error("Discord login failed", e);
+  log.error("Herald startup failed", e);
   await stop(1);
 }

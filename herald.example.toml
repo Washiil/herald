@@ -29,23 +29,22 @@ blocked_by_default = []
 
 [admin]
 # The admin panel: a web page for usage, users, messages to Herald, and task code.
-# Turning it on needs HERALD_ADMIN_TOKEN in .env (its login password, at least 24 characters).
+# Configure Discord below for HTTPS. For private token login only, set HERALD_ADMIN_TOKEN in .env.
 enabled = false
-# Where it listens. `0.0.0.0` listens on every interface (Tailscale, LAN, and the internet if the
-# machine is exposed); set it to the machine's Tailscale IP or `127.0.0.1` to narrow it.
-host = "0.0.0.0"
+# Keep the plain HTTP listener on loopback behind a local HTTPS proxy.
+host = "127.0.0.1"
 port = 8787
 # Days to keep the log of DMs and @mentions sent to Herald. Applies even with the panel off.
 inbox_retention_days = 30
 # The panel's public address, an https origin without a path (what `tailscale serve` gives it). Discord sends people back
 # to it after they sign in, so it's never taken from a request. Needed for Discord login; empty means not set.
 public_url = ""
-# A courtier's id: HERALD_ADMIN_COURTIER_TOKEN (in .env) then signs in as them, to see the panel as the court does.
+# Optional courtier ID for HERALD_ADMIN_COURTIER_TOKEN in private token mode.
 # Set both or neither; they must be in the court when signing in. Empty means off.
 courtier_login = ""
 
 [admin.discord]
-# Sign in with Discord, beside the token: you (the monarch) and the court. Courtiers can look, change their own tasks only,
+# Discord login disables both dashboard tokens. Courtiers can look, change their own tasks only,
 # and spend on Claude (the Studio, Ask, the copilot, triage) on Herald's model, charged to them.
 # It's on when client_id, public_url and DISCORD_CLIENT_SECRET (in .env) are all set; setting only some is an error.
 # In the Discord developer portal (OAuth2 -> Redirects) add: <public_url>/api/auth/discord/callback

@@ -25,7 +25,7 @@ export interface AdminOptions {
   dbPath: string;
   /** The courtier token (config.admin.courtierLogin), for seeing the panel as the court does; off without it. */
   courtierLogin?: CourtierLogin;
-  /** Signing in with Discord (config.admin.discord); without it the token is the only way in. */
+  /** Signing in with Discord (config.admin.discord); replaces token login. */
   discord?: DiscordLogin;
   /** `fetch` as Discord's API is reached with. Tests pass a fake. */
   fetchDiscord?: Fetch;
@@ -51,7 +51,11 @@ export function startAdmin(
   const hub = createEventHub();
   const sql = new SqlRunner(dbPath);
   // A user's role is asked on every request, so appointing or dismissing someone takes effect at once.
-  const auth = createAuth({ token, courtier: courtierLogin, roleOf: (userId) => herald.requesterFor(userId, userId)?.role ?? null });
+  const auth = createAuth({
+    token: discord ? undefined : token,
+    courtier: courtierLogin,
+    roleOf: (userId) => herald.requesterFor(userId, userId)?.role ?? null,
+  });
   const oauth = discord && createDiscordOAuth(discord, fetchDiscord);
   let server: Bun.Server<undefined>;
   try {

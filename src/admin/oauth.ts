@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { DiscordLogin } from "../config/index.ts";
+import { SNOWFLAKE } from "../util/snowflake.ts";
 import type { Identity } from "./auth.ts";
 
 const API = "https://discord.com/api/v10";
@@ -25,7 +26,7 @@ export class DiscordError extends Error {
 
 const tokenAnswer = z.object({ access_token: z.string().min(1) });
 const userAnswer = z.object({
-  id: z.string().min(1),
+  id: z.string().regex(SNOWFLAKE),
   username: z.string(),
   global_name: z.string().nullish(),
   avatar: z.string().nullish(),
