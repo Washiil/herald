@@ -350,7 +350,7 @@ test("Discord starts and callbacks have separate per-address limits and recover 
 test("Discord starts have a shared limit across addresses, independent of callbacks", async () => {
   const { call, logs } = await start();
   for (let i = 1; i <= 120; i++) {
-    const res = await call("/api/auth/discord", { headers: { "x-forwarded-for": "192.0.2." + i } });
+    const res = await call("/api/auth/discord", { headers: { "x-forwarded-for": `192.0.2.${i}` } });
     expect(res.status).toBe(302);
   }
   expect((await call("/api/auth/discord")).status).toBe(429);
