@@ -1,6 +1,7 @@
 {
   "name": "herald",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "migrate:guild": "bun src/fleet/migrate.ts",
