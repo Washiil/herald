@@ -1,21 +1,14 @@
 <script lang="ts">
 	import Undo2 from "@lucide/svelte/icons/undo-2";
 	import type { Snippet } from "svelte";
-	import { IsMobile } from "#lib/hooks/is-mobile.svelte.ts";
 	import CodeEditor from "#lib/components/code-editor.svelte";
 	import ProblemsBadge from "#lib/components/problems-badge.svelte";
 	import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import * as Resizable from "#lib/components/ui/resizable/index.js";
 	import type { CodeEditing } from "#lib/editing.svelte.ts";
 	import { MOD } from "#lib/keys.ts";
 
-	/**
-	 * A task's code page: a toolbar (for whoever may change it), the editor on the left, and tabs on the right (below it on a
-	 * phone).
-	 */
-	let { editing, onsave, toolbar, side }: { editing: CodeEditing; onsave: () => void; toolbar: Snippet; side: Snippet } = $props();
-	const mobile = new IsMobile();
+	let { editing, onsave, toolbar }: { editing: CodeEditing; onsave: () => void; toolbar: Snippet } = $props();
 	/** The editor fits its code: at least 20rem, at most what the screen leaves. */
 	const fit = (max: string) => `min(max(20rem, ${editing.draft.split("\n").length * 19 + 24}px), ${max})`;
 </script>
@@ -46,18 +39,12 @@
 		</Alert>
 	{/if}
 
-	{#if mobile.current}
-		<CodeEditor bind:value={editing.draft} readonly={editing.readOnly} problems={editing.problems} onSave={onsave} height={fit("60svh")} label="The task's code" />
-		<div>{@render side()}</div>
-	{:else}
-		<Resizable.PaneGroup direction="horizontal" class="rounded-md">
-			<Resizable.Pane defaultSize={60} minSize={30}>
-				<CodeEditor bind:value={editing.draft} readonly={editing.readOnly} problems={editing.problems} onSave={onsave} height={fit("calc(100svh - 14rem)")} label="The task's code" />
-			</Resizable.Pane>
-			<Resizable.Handle withHandle />
-			<Resizable.Pane defaultSize={40} minSize={25} class="pl-4">
-				<div class="max-h-[calc(100svh-14rem)] overflow-auto">{@render side()}</div>
-			</Resizable.Pane>
-		</Resizable.PaneGroup>
-	{/if}
+	<CodeEditor
+		bind:value={editing.draft}
+		readonly={editing.readOnly}
+		problems={editing.problems}
+		onSave={onsave}
+		height={fit("min(70svh, calc(100svh - 6rem))")}
+		label="The task's code"
+	/>
 </div>

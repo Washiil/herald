@@ -21,8 +21,8 @@
 	]);
 </script>
 
-<div class="grid gap-4">
-	<!-- Tiles as wide as their words, sharing what's left: in a narrow pane a whole tile wraps, never its value. -->
+<section aria-label="Task details" class="mb-5 grid min-w-0 grid-cols-1 gap-3">
+	<!-- Tiles as wide as their words, sharing what's left: on a narrow screen a whole tile wraps, never its value. -->
 	<div class="flex flex-wrap gap-2">
 		{#each stats as stat (stat.label)}
 			<div class="grid flex-1 gap-0.5 rounded-lg bg-muted/50 px-2.5 py-2 whitespace-nowrap">
@@ -31,19 +31,25 @@
 			</div>
 		{/each}
 	</div>
-	<p class="text-xs text-muted-foreground">{TASK_STATE_HINT[taskState(task)]}</p>
-	<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+	<dl class="flex flex-wrap gap-x-6 gap-y-1.5 text-sm">
 		{#if setOff}
-			<dt class="text-muted-foreground">Sets it off</dt>
-			<dd class="wrap-anywhere">{setOff}</dd>
+			<div class="flex min-w-0 gap-2">
+				<dt class="shrink-0 text-muted-foreground">Sets it off</dt>
+				<dd class="wrap-anywhere">{setOff}</dd>
+			</div>
 		{/if}
-		<dt class="text-muted-foreground">Created</dt>
-		<dd><RelativeTime at={task.created_at} /></dd>
+		<div class="flex gap-2">
+			<dt class="text-muted-foreground">Created</dt>
+			<dd><RelativeTime at={task.created_at} /></dd>
+		</div>
 		{#if task.ended_at}
-			<dt class="text-muted-foreground">Ended</dt>
-			<dd><RelativeTime at={task.ended_at} /></dd>
+			<div class="flex gap-2">
+				<dt class="text-muted-foreground">Ended</dt>
+				<dd><RelativeTime at={task.ended_at} /></dd>
+			</div>
 		{/if}
 	</dl>
+	<p class="text-xs text-muted-foreground">{TASK_STATE_HINT[taskState(task)]}</p>
 	{#if task.written_by_task}
 		<div class="grid gap-1 rounded-lg border p-3 text-sm">
 			<span class="text-xs font-medium">Can't issue decrees</span>
@@ -56,7 +62,7 @@
 	{#if task.issued.length}
 		<div class="grid gap-1.5">
 			<span class="text-xs text-muted-foreground">Decrees it issued, latest first</span>
-			<ul class="grid gap-1 text-sm">
+			<ul class="grid max-h-36 grid-cols-1 gap-1 overflow-y-auto text-sm">
 				{#each task.issued as d (d.id)}
 					<li class="flex min-w-0 items-center gap-2">
 						<EntityLink kind="decree" id={d.id} />
@@ -71,7 +77,7 @@
 	{#if task.last_error}
 		<div class="grid gap-1 rounded-lg border border-destructive/25 bg-destructive/5 p-3">
 			<span class="text-xs font-medium text-destructive">Last error</span>
-			<pre class="text-xs whitespace-pre-wrap wrap-anywhere text-destructive">{task.last_error}</pre>
+			<pre class="max-h-36 overflow-auto text-xs whitespace-pre-wrap wrap-anywhere text-destructive">{task.last_error}</pre>
 		</div>
 	{/if}
-</div>
+</section>
