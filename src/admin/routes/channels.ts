@@ -12,7 +12,12 @@ export const channelRoutes = [
     path: "/api/guilds",
     run: ({ herald }): GuildsResponse => {
       const home = herald.homeGuild()?.id;
-      return [...herald.client.guilds.cache.values()].map((g) => ({ id: g.id, name: g.name, home: g.id === home }));
+      return [...herald.client.guilds.cache.values()].map((g) => ({
+        id: g.id,
+        name: g.name,
+        icon: g.iconURL({ size: 128 }),
+        home: g.id === home,
+      }));
     },
   }),
   route({

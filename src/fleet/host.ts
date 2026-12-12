@@ -324,7 +324,7 @@ export class Fleet {
   }
   /** Server `g` as the panel's switcher lists it. */
   server(g: Guild): FleetServer {
-    return { id: g.id, name: g.name, status: this.status(g.id), members: g.memberCount ?? null };
+    return { id: g.id, name: g.name, icon: g.iconURL({ size: 128 }), status: this.status(g.id), members: g.memberCount ?? null };
   }
   /** The servers Herald is in, by name. */
   private guilds(): Guild[] {

@@ -108,6 +108,7 @@ async function twoGuilds() {
       id,
       client,
       name: id,
+      iconURL: () => (id === a ? "https://cdn.discordapp.com/icons/a/hash.webp" : null),
       available: true,
       channels: { cache: new Map() },
       members: { fetch: async () => ({ user }) },
@@ -138,7 +139,9 @@ test("two workers route native reactions, scope panel access and cancel on depar
   const { config, client, fleet, panel, sends, user, raw, channel, login, close } = await twoGuilds();
   try {
     const i = fleet.instances.get(a)!;
-    expect(await fleet.list(member)).toEqual([{ id: a, name: a, status: "running", members: null }]);
+    expect(await fleet.list(member)).toEqual([
+      { id: a, name: a, icon: "https://cdn.discordapp.com/icons/a/hash.webp", status: "running", members: null },
+    ]);
     expect((await fleet.list(monarch)).length).toBe(2);
     const cookie = await login("courtier");
     const tasks = (id: string) => fetch(`${panel.url.origin}/api/guilds/${id}/tasks`, { headers: { cookie } });
@@ -214,6 +217,7 @@ test("the monarch sees every server, stops and starts its workers, and views the
     const overview = (await (await get("/api/fleet/overview", monarchCookie)).json()) as FleetOverviewResponse;
     expect(overview.find((g) => g.id === a)?.summary).toMatchObject({ courtiers: 1, tasks: { active: 1 } });
     expect(overview.find((g) => g.id === b)?.summary).toMatchObject({ courtiers: 0 });
+    expect(overview.map((g) => g.icon)).toEqual(["https://cdn.discordapp.com/icons/a/hash.webp", null]);
     expect(overview[0]?.since).toBeGreaterThan(0);
 
     // Stopping is the monarch's, sticks across Discord sending the server again and the registry being reopened, and starting undoes it.

@@ -117,7 +117,7 @@
 			<Command.Group heading="Switch server">
 				{#each others as server (server.id)}
 					<Command.Item value={`server ${server.name} ${server.id}`} onSelect={run(() => openServer(server.id))}>
-						<ServerMark class="size-5 [--mark-ring:var(--popover)]" status={server.status} />
+						<ServerMark icon={server.icon} class="size-5 [--mark-ring:var(--popover)]" status={server.status} />
 						<span class="truncate">{server.name}</span>
 						{#if server.status !== "running"}<span class="ml-auto text-xs text-muted-foreground">{lookOf({ kind: "worker", status: server.status }).label}</span>{/if}
 					</Command.Item>

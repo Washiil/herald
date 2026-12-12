@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
-	import Server from "@lucide/svelte/icons/server";
+	import ServerMark from "#lib/components/server-mark.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -20,7 +20,7 @@
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
 				<Button {...props} variant="ghost" size="sm" class="max-w-40 shrink-0 gap-1 px-2 text-xs text-muted-foreground" title="The server the task will run in">
-					<Server class="size-3.5" /><span class="truncate">{chosen?.name ?? "Server"}</span><ChevronDown class="size-3 opacity-60" />
+					<ServerMark icon={chosen?.icon} class="size-4" /><span class="truncate">{chosen?.name ?? "Server"}</span><ChevronDown class="size-3 opacity-60" />
 				</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
@@ -28,7 +28,7 @@
 			<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">Start it in</DropdownMenu.Label>
 			<DropdownMenu.RadioGroup value={chosen?.id ?? ""} onValueChange={(id) => id && onguild(id)}>
 				{#each guilds.data as guild (guild.id)}
-					<DropdownMenu.RadioItem value={guild.id}>{guild.name}{#if guild.home}<span class="ml-auto text-xs text-muted-foreground">home</span>{/if}</DropdownMenu.RadioItem>
+					<DropdownMenu.RadioItem value={guild.id}><ServerMark icon={guild.icon} class="size-5" />{guild.name}{#if guild.home}<span class="ml-auto text-xs text-muted-foreground">home</span>{/if}</DropdownMenu.RadioItem>
 				{/each}
 			</DropdownMenu.RadioGroup>
 		</DropdownMenu.Content>

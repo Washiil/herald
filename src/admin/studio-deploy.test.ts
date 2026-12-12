@@ -67,7 +67,7 @@ test("code that can't run is refused before anything is saved, as is a missing d
 });
 
 test("the panel lists the servers Herald is in, and which is home", async () => {
-  expect(await get<GuildsResponse>("/api/guilds")).toEqual([{ id: "g1", name: "Kingdom", home: true }]);
+  expect(await get<GuildsResponse>("/api/guilds")).toEqual([{ id: "g1", name: "Kingdom", icon: null, home: true }]);
 });
 
 test("a session links to the task it started and the server it's in; only ones that exist", async () => {

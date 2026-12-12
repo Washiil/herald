@@ -19,7 +19,7 @@
 
 	/**
 	 * The server the panel is open on, as the sidebar's second row (under Herald's own): opens the list of servers to switch
-	 * to, and for the monarch the Guilds page. Built as the account row at the bottom is, with a box for a server's picture.
+	 * to, and for the monarch the Guilds page. Built as the account row at the bottom is.
 	 */
 	const sidebar = Sidebar.useSidebar();
 	const fleet = createQuery(() => queries.fleet());
@@ -46,7 +46,7 @@
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
 					<Sidebar.MenuButton class="h-10 data-[state=open]:bg-sidebar-accent group-data-[collapsible=icon]:p-1!" tooltipContent={current?.name ?? "Servers"} {...props}>
-						<ServerMark class="size-6" status={current && current.status !== "running" ? current.status : undefined} />
+						<ServerMark icon={current?.icon} class="size-6" status={current && current.status !== "running" ? current.status : undefined} />
 						<span class="grid min-w-0 flex-1 text-left leading-tight">
 							<span class="truncate font-medium">{current?.name ?? "No server"}</span>
 							<span class="truncate text-[11px] text-faint">{current ? lineOf(current) : "Choose one"}</span>
@@ -59,7 +59,7 @@
 				<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">Servers</DropdownMenu.Label>
 				{#each servers as server (server.id)}
 					<DropdownMenu.Item onSelect={() => openServer(server.id)} title={server.status === "running" ? undefined : WORKER_HINT[server.status]}>
-						<ServerMark class="size-6" status={server.status} />
+						<ServerMark icon={server.icon} class="size-6" status={server.status} />
 						<span class="grid min-w-0 flex-1 leading-tight">
 							<span class="truncate">{server.name}</span>
 							<span class="truncate text-[11px] text-faint">{lineOf(server)}</span>

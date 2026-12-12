@@ -42,6 +42,7 @@ export function fixtureHerald(opts: { dbPath?: string; claude?: Claude } = {}) {
   const guild = {
     id: "g1",
     name: "Kingdom",
+    iconURL: () => null,
     channels: { cache: new Collection([[GENERAL.id, GENERAL]]) },
     members: { fetch: async () => Promise.reject(new Error("Unknown Member")) },
   };

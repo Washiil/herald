@@ -528,7 +528,7 @@ export type StudioStartResponse = {
 };
 
 /** GET /api/guilds: the servers Herald is in; `home` is the one DM decrees (and new Studio tasks) act on. */
-export type GuildsResponse = { id: string; name: string; home: boolean }[];
+export type GuildsResponse = { id: string; name: string; icon: string | null; home: boolean }[];
 
 /**
  * How a server's worker is doing: running; starting up; stopped by the monarch (it stays stopped, restarts of Herald
@@ -544,6 +544,8 @@ export type WorkerAction = "start" | "stop" | "restart";
 export interface FleetServer {
   id: string;
   name: string;
+  /** Versioned Discord CDN URL from the gateway cache. */
+  icon: string | null;
   status: WorkerStatus;
   /** Its member count, as Discord last said; null if it hasn't. */
   members: number | null;
