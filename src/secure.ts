@@ -34,6 +34,7 @@ export function runtimeArgs(podman: boolean, check = false) {
           `--env=${key.toLowerCase()}=`,
         ])),
   ];
+  const unprivileged = [...common, "-i", "--name", name, "--user=1000:1000", "--pids-limit=128"];
   return {
     name,
     image: `localhost/${name}`,
@@ -48,20 +49,37 @@ export function runtimeArgs(podman: boolean, check = false) {
       "--pids-limit=16",
       "--tmpfs=/tmp:size=1m,noexec,nosuid,nodev",
     ],
-    bot: [
-      ...common,
-      "-i",
-      "--name",
-      name,
-      "--user=1000:1000",
-      "--cpus=2",
-      "--memory=1g",
-      "--memory-swap=1g",
-      "--pids-limit=128",
-      "--tmpfs=/tmp:size=64m,noexec,nosuid,nodev,mode=1777",
-    ],
+    bot: [...unprivileged, "--cpus=2", "--memory=1g", "--memory-swap=1g", "--tmpfs=/tmp:size=64m,noexec,nosuid,nodev,mode=1777"],
+    importer: [...unprivileged, "--network=none", "--entrypoint=sh"],
     data: ["-v", `${volume}:/data`],
   };
+}
+
+// Only the offline importer runs this shell command. Limit each process to
+// 256 MiB of address space even on Pi kernels without the memory controller.
+export const IMPORT_COMMAND = `
+  ulimit -v 262144
+  cd /data
+  test -z "$(ls -A)" || { echo "Volume is not empty" >&2; exit 1; }
+  exec tar -xf -
+`;
+
+export function memoryProblem(system: string | undefined, user: string | undefined) {
+  if (system === undefined) return "Rootless Podman needs cgroup v2. Check /sys/fs/cgroup/cgroup.controllers.";
+  if (!system.split(/\s+/).includes("memory"))
+    return "The kernel has no active memory controller. On Raspberry Pi OS see docs/setup.md under 'Missing memory.max' before rebooting.";
+  if (user !== undefined && !user.split(/\s+/).includes("memory"))
+    return "The memory controller is available but not delegated to your systemd user service. See docs/setup.md under 'Missing memory.max'.";
+}
+
+function checkPodmanMemory() {
+  const uid = process.getuid?.();
+  const controllers = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : undefined);
+  const problem = memoryProblem(
+    controllers("/sys/fs/cgroup/cgroup.controllers"),
+    controllers(`/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service/cgroup.controllers`),
+  );
+  if (problem) throw Error(problem);
 }
 
 function settings() {
@@ -97,7 +115,7 @@ async function main(mode: string) {
   const podman = engine === "podman";
   const check = mode === "secure-check";
   const importing = mode === "secure-import";
-  const { helper, bot, data, name, image, firewall } = runtimeArgs(podman, check);
+  const { helper, bot, importer, data, name, image, firewall } = runtimeArgs(podman, check);
 
   function command(args: string[], show = false) {
     const result = Bun.spawnSync([engine, ...args], { stdout: show ? "inherit" : "pipe", stderr: "inherit" });
@@ -122,24 +140,17 @@ async function main(mode: string) {
     build("herald", image);
     // One way only. Never expose the host data directory to a container.
     const archive = Bun.spawn(["tar", "-C", config.dataRoot, "-cf", "-", ...files], { stdout: "pipe", stderr: "inherit" });
-    const load = Bun.spawn(
-      [
-        engine,
-        ...bot,
-        ...data,
-        "--network=none",
-        "--entrypoint=sh",
-        image,
-        "-ec",
-        'cd /data; test -z "$(ls -A)" || { echo "Volume is not empty" >&2; exit 1; }; tar -xf -',
-      ],
-      { stdin: archive.stdout, stdout: "inherit", stderr: "inherit" },
-    );
+    const load = Bun.spawn([engine, ...importer, ...data, image, "-ec", IMPORT_COMMAND], {
+      stdin: archive.stdout,
+      stdout: "inherit",
+      stderr: "inherit",
+    });
     if ((await Promise.all([load.exited, archive.exited])).some(Boolean)) throw Error("Import failed. Check the volume before starting.");
     console.log(`Copied guild data to ${volume}. The original directory is unchanged.`);
     return;
   }
 
+  if (podman && rootless && process.platform === "linux" && !process.env.CONTAINER_HOST) checkPodmanMemory();
   let launch: ReturnType<typeof prepareLaunch>;
   let input: ContainerInput;
   if (check) {
