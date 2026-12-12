@@ -9,7 +9,7 @@ export const load: PageLoad = async ({ url, parent }) => {
 	if (!taskId) return { failed: undefined };
 	// The layout may redirect to another server or login. Never open a session before that decision.
 	const { guild, viewer } = await parent();
-	if (!guild || guild.status !== "running" || viewer) return { failed: "Open this task as yourself in a running server." };
+	if (!guild || viewer) return { failed: "Open this task as yourself in a running server." };
 	let opened: StudioSessionHead;
 	try {
 		opened = await api.send<StudioSessionHead>("POST", "/api/studio/open", { taskId } satisfies StudioOpenRequest);

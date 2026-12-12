@@ -84,7 +84,7 @@
 				<Save />{save.isPending ? "Saving…" : "Save"}
 			</Button>
 			<TaskActions task={t} labelled />
-			<Button variant="outline" href={scopedPath(`/studio?task=${t.id}`)} data-sveltekit-preload-data="off" title="Work on it with Claude, turn by turn"><CodeXml /> Open in Studio</Button>
+			<Button variant="outline" href={scopedPath(`/studio?task=${t.id}`)} data-sveltekit-preload-data={false} title="Work on it with Claude, turn by turn"><CodeXml /> Open in Studio</Button>
 		{/snippet}
 	</CodeWorkbench>
 {/if}
