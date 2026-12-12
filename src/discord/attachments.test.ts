@@ -73,3 +73,30 @@ test("a text file is fenced as Herald fences what it quotes: its contents can't 
   const plain = await collectAttachments(fakeMessage([{ name: "notes.txt", contentType: "text/plain", size: 10, url: "u" }]));
   expect((plain.blocks[0] as any).text).toBe('<attachment name="notes.txt">\nhello <b>file</b> & co\n</attachment>');
 });
+
+test("an oversized download is stopped even when Discord reports a smaller file, and the next file still loads", async () => {
+  let cancelled = false;
+  let deadline: AbortSignal | null | undefined;
+  globalThis.fetch = (async (url: string, options: RequestInit) => {
+    deadline = options.signal;
+    if (url.endsWith("next.txt")) return new Response("next");
+    return new Response(
+      new ReadableStream({
+        pull(controller) {
+          controller.enqueue(new Uint8Array(60 * 1024));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    );
+  }) as any;
+  const { blocks, lines } = await collectAttachments(
+    fakeMessage(["large.txt", "next.txt"].map((name) => ({ name, contentType: "text/plain", size: 1, url: `https://cdn/${name}` }))),
+  );
+  expect(deadline).toBeInstanceOf(AbortSignal);
+  expect(cancelled).toBe(true);
+  expect(lines[0]).toContain("exceeds the size limit");
+  expect(blocks.map((b) => b.type)).toEqual(["text"]);
+  expect(lines[1]).toContain("text shown to you");
+});

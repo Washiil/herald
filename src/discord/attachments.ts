@@ -19,7 +19,7 @@ interface AttachmentReader {
   maxBytes: number;
   /** At most this many per decree (unlimited if unset). */
   maxCount?: number;
-  read(a: Attachment, type: string): Promise<Block>;
+  block(a: Attachment, type: string, bytes: Buffer): Block;
 }
 
 /** Tried in order; the first that matches and has room reads the attachment. Others are only listed. */
@@ -29,9 +29,9 @@ const READERS: AttachmentReader[] = [
     matches: (type) => IMAGE_TYPES.has(type),
     maxBytes: 5 * MB,
     maxCount: 5,
-    read: async (a, type) => ({
+    block: (_a, type, bytes) => ({
       type: "image",
-      source: { type: "base64", media_type: type as ImageType, data: (await download(a.url)).toString("base64") },
+      source: { type: "base64", media_type: type as ImageType, data: bytes.toString("base64") },
     }),
   },
   {
@@ -39,9 +39,9 @@ const READERS: AttachmentReader[] = [
     matches: (type) => type === "application/pdf",
     maxBytes: 10 * MB,
     maxCount: 2,
-    read: async (a) => ({
+    block: (a, _type, bytes) => ({
       type: "document",
-      source: { type: "base64", media_type: "application/pdf", data: (await download(a.url)).toString("base64") },
+      source: { type: "base64", media_type: "application/pdf", data: bytes.toString("base64") },
       title: a.name,
     }),
   },
@@ -49,8 +49,8 @@ const READERS: AttachmentReader[] = [
     shown: "text shown to you",
     matches: (type, name) => TEXT_TYPE.test(type) || TEXT_EXT.test(name),
     maxBytes: 100 * 1024,
-    read: async (a) => {
-      const text = (await download(a.url)).toString("utf8");
+    block: (a, _type, bytes) => {
+      const text = bytes.toString("utf8");
       // Fenced as Herald fences anything it quotes: a file can't end its fence early, nor its name the tag.
       return { type: "text", text: fence("attachment", text, attr("name", a.name)) };
     },
@@ -96,7 +96,7 @@ export async function collectAttachments(message: Message): Promise<CollectedAtt
     let shown = "listed only";
     if (reader) {
       try {
-        blocks.push(await reader.read(a, type));
+        blocks.push(reader.block(a, type, await download(a.url, reader.maxBytes)));
         used.set(reader, (used.get(reader) ?? 0) + 1);
         shown = reader.shown;
       } catch (err) {
@@ -108,8 +108,19 @@ export async function collectAttachments(message: Message): Promise<CollectedAtt
   return { blocks, lines };
 }
 
-async function download(url: string): Promise<Buffer> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
+/** Check the bytes actually received, even when the attachment metadata or HTTP length is stale. */
+async function download(url: string, maxBytes: number): Promise<Buffer> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  if (!res.ok || !res.body) {
+    await res.body?.cancel();
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of res.body) {
+    size += chunk.byteLength;
+    if (size > maxBytes) throw new Error("Attachment exceeds the size limit");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, size);
 }
