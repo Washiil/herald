@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import Hash from "@lucide/svelte/icons/hash";
 	import MessageCircle from "@lucide/svelte/icons/message-circle";
 	import { createQuery } from "@tanstack/svelte-query";
@@ -90,7 +91,7 @@
 						{#if fixable.length}
 							<p class="text-sm">
 								Fix the tasks it started in the editor:
-								{#each fixable as task, i (task.id)}{i ? ", " : ""}<a class="font-mono underline" href={`/tasks/${task.id}`}>{task.id}</a>{/each}
+								{#each fixable as task, i (task.id)}{i ? ", " : ""}<a class="font-mono underline" href={scopedPath(`/tasks/${task.id}`)}>{task.id}</a>{/each}
 							</p>
 						{/if}
 					</Card.Content>

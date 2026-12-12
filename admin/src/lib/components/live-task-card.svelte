@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import type { Snippet } from "svelte";
 	import type { TaskSummary } from "$api";
 	import { lookOf, TASK_STATE_HINT, taskState } from "#lib/badges.ts";
@@ -36,7 +37,7 @@
 		<span class={["mt-1.5 size-1.5 shrink-0 rounded-full", TONE_DOT[look.tone], state === "running" && "ring-3 ring-success/15"]}></span>
 		<div class="grid min-w-0 flex-1">
 			<a
-				href={`/tasks/${task.id}`}
+				href={scopedPath(`/tasks/${task.id}`)}
 				class="truncate font-medium outline-none after:absolute after:inset-0"
 				title={failing && task.last_error ? `${task.description}\n\n${task.last_error}` : task.description}>{task.description}</a
 			>

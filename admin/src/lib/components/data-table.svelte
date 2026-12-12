@@ -1,4 +1,5 @@
 <script lang="ts" generics="TData">
+	import { scopedPath } from "#lib/guild.ts";
 	import {
 		getCoreRowModel,
 		getFilteredRowModel,
@@ -60,7 +61,7 @@
 
 	function open(event: MouseEvent, row: TData) {
 		if (!href || clickedControl(event)) return;
-		if (event.metaKey || event.ctrlKey) window.open(href(row), "_blank");
+		if (event.metaKey || event.ctrlKey) window.open(scopedPath(href(row)), "_blank", "noopener");
 		else void goto(href(row));
 	}
 

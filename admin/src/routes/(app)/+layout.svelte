@@ -27,7 +27,7 @@
 
 	let { children, data }: LayoutProps = $props();
 
-	// Links and goto() name a page's own path (/tasks): the address bar keeps this document's scope (/guilds/<server>/tasks).
+	// Programmatic navigation can also use local paths. Keep the current server in the address bar.
 	afterNavigate(({ to }) => {
 		if (!to?.route.id?.startsWith("/(app)") || !guildId || isScoped(to.url.pathname)) return;
 		const { pathname, search, hash } = to.url;
@@ -72,7 +72,7 @@
 				<Separator orientation="vertical" class="mr-1 data-[orientation=vertical]:h-4" />
 				<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1 text-sm">
 					{#if detail && current}
-						<a href={current.href} class="hidden text-muted-foreground hover:text-foreground sm:inline">{current.title}</a>
+						<a href={scopedPath(current.href)} class="hidden text-muted-foreground hover:text-foreground sm:inline">{current.title}</a>
 						<ChevronRight class="hidden size-3.5 shrink-0 text-faint sm:inline" />
 						<span class="truncate font-medium">{detail}</span>
 					{:else}

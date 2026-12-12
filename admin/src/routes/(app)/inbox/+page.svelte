@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import AtSign from "@lucide/svelte/icons/at-sign";
 	import MessageCircle from "@lucide/svelte/icons/message-circle";
 	import { createInfiniteQuery, createQuery } from "@tanstack/svelte-query";
@@ -48,7 +49,7 @@
 
 <!-- What handled a message, as a badge that opens it: the decree it gave, or the task whose command it was. -->
 {#snippet handledBy(href: string, what: string, id: string, title: string)}
-	<a {href} class={["inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[11px] font-medium hover:opacity-80", TONE_BADGE.neutral]} {title}
+	<a href={scopedPath(href)} class={["inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[11px] font-medium hover:opacity-80", TONE_BADGE.neutral]} {title}
 		>{what} <span class="font-mono">{id}</span></a
 	>
 {/snippet}
@@ -98,10 +99,10 @@
 				<ol class="divide-y overflow-hidden rounded-lg border bg-card">
 					{#each group.items as m (m.id)}
 						<li class="flex gap-3 px-4 py-3">
-							<a href={`/users/${m.user_id}`} class="shrink-0"><UserAvatar user={{ name: m.from.name ?? m.user_name, avatar: m.from.avatar }} /></a>
+							<a href={scopedPath(`/users/${m.user_id}`)} class="shrink-0"><UserAvatar user={{ name: m.from.name ?? m.user_name, avatar: m.from.avatar }} /></a>
 							<div class="grid min-w-0 flex-1 gap-1">
 								<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-									<a href={`/users/${m.user_id}`} class="font-medium hover:underline">{m.from.name ?? m.user_name}</a>
+									<a href={scopedPath(`/users/${m.user_id}`)} class="font-medium hover:underline">{m.from.name ?? m.user_name}</a>
 									{#if m.from.name && m.from.name !== m.user_name}<span class="text-xs text-muted-foreground" title="What Discord called them when they sent it">as {m.user_name}</span>{/if}
 									<span class="flex items-center gap-1 text-xs text-muted-foreground">
 										{#if m.is_dm}<MessageCircle class="size-3.5" />{:else}<AtSign class="size-3.5" />{/if}

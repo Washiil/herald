@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import type { DecreeSummary } from "$api";
 	import { lookOf } from "#lib/badges.ts";
 	import RelativeTime from "#lib/components/relative-time.svelte";
@@ -16,7 +17,7 @@
 	const by = $derived(decree.by.name ?? decree.by.id);
 </script>
 
-<a href={`/decrees/${decree.id}`} class="flex min-w-0 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
+<a href={scopedPath(`/decrees/${decree.id}`)} class="flex min-w-0 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
 	<span class={["size-1.5 shrink-0 rounded-full", failure && "self-start mt-2", TONE_DOT[look.tone]]} title={look.label}></span>
 	{#if failure}
 		<span class="grid min-w-0 flex-1 gap-0.5">

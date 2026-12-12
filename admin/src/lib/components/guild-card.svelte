@@ -82,7 +82,7 @@
 		<span class="mr-auto truncate text-xs text-faint">{s ? `${modelName(s.model.model)} · ${s.model.effort} effort` : ""}</span>
 		<WorkerActions server={guild} />
 		{#if current}
-			<Button variant="ghost" size="sm" href="/">Open <ArrowRight /></Button>
+			<Button variant="ghost" size="sm" href={scopedPath("/")}>Open <ArrowRight /></Button>
 		{:else}
 			<Button variant="ghost" size="sm" href={scopedPath("/", { guild: guild.id })} data-sveltekit-reload>Open <ArrowRight /></Button>
 		{/if}

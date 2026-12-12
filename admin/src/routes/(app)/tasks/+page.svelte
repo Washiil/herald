@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import Plus from "@lucide/svelte/icons/plus";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { taskState } from "#lib/badges.ts";
@@ -36,7 +37,7 @@
 
 <PageHeader>
 	{#snippet actions()}
-		<Button href="/studio" title="Write a task with Claude in the Studio"><Plus /> New task</Button>
+		<Button href={scopedPath("/studio")} title="Write a task with Claude in the Studio"><Plus /> New task</Button>
 	{/snippet}
 </PageHeader>
 

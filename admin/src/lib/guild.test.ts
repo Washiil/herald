@@ -20,6 +20,8 @@ test("a URL names its server and whom the monarch views the panel as, and routes
 test("a page's path goes back into a scope, the overview named so", () => {
 	expect(scopedPath("/", { guild: g })).toBe(`/guilds/${g}/overview`);
 	expect(scopedPath("/users/1", { guild: g, as: u })).toBe(`/guilds/${g}/as/${u}/users/1`);
+	expect(scopedPath("/studio?task=t1", { guild: g, as: u })).toBe(`/guilds/${g}/as/${u}/studio?task=t1`);
+	expect(scopedPath("/settings#model", { guild: g })).toBe(`/guilds/${g}/settings#model`);
 	expect(scopedPath("/tasks", {})).toBe("/tasks");
 });
 

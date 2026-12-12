@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import type { Role } from "$api";
 	import StatusBadge from "./status-badge.svelte";
 	import UserAvatar from "./user-avatar.svelte";
@@ -11,7 +12,7 @@
 {#if id}
 	<span class="inline-flex min-w-0 items-center gap-2 align-middle">
 		<UserAvatar user={{ name: name ?? "?", avatar }} class={size === "sm" ? "size-6 text-[10px]" : "size-8"} />
-		<a class="truncate font-medium hover:underline" href={`/users/${id}`} title={name ? undefined : id}>{name ?? id}</a>
+		<a class="truncate font-medium hover:underline" href={scopedPath(`/users/${id}`)} title={name ? undefined : id}>{name ?? id}</a>
 		{#if role}<StatusBadge kind="role" status={role} />{/if}
 	</span>
 {:else}

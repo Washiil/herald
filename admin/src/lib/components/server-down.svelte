@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import Box from "@lucide/svelte/icons/box";
 	import Boxes from "@lucide/svelte/icons/boxes";
 	import type { FleetServer, WorkerStatus } from "$api";
@@ -28,7 +29,7 @@
 		{#snippet actions()}
 			<MonarchOnly>
 				<WorkerActions {server} size="default" />
-				<Button variant="outline" href="/guilds"><Boxes /> Guilds</Button>
+				<Button variant="outline" href={scopedPath("/guilds")}><Boxes /> Guilds</Button>
 				{#snippet fallback()}<span class="text-xs text-muted-foreground">Switch server from the sidebar, or ask the monarch to start it.</span>{/snippet}
 			</MonarchOnly>
 		{/snippet}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import Search from "@lucide/svelte/icons/search";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { page } from "$app/state";
@@ -34,7 +35,7 @@
 			<Sidebar.MenuItem>
 				<Sidebar.MenuButton tooltipContent={bot.data?.name ?? "Herald"} class="pr-24 group-data-[collapsible=icon]:pr-2">
 					{#snippet child({ props })}
-						<a href="/" {...props} onclick={close}>
+						<a href={scopedPath("/")} {...props} onclick={close}>
 							<BrandMark class="size-5! rounded-md ring-1 ring-border" />
 							<span class="truncate font-semibold tracking-tight">{bot.data?.name ?? "Herald"}</span>
 						</a>
@@ -76,7 +77,7 @@
 									class="h-7 text-muted-foreground hover:text-foreground data-active:text-foreground [&_svg]:size-3.5! [&_svg]:opacity-80"
 								>
 									{#snippet child({ props })}
-										<a href={item.href} {...props} onclick={close}>
+										<a href={scopedPath(item.href)} {...props} onclick={close}>
 											<item.icon />
 											<span>{item.title}</span>
 										</a>

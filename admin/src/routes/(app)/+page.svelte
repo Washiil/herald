@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import Plus from "@lucide/svelte/icons/plus";
 	import { createQuery } from "@tanstack/svelte-query";
@@ -71,15 +72,15 @@
 				{#if o.health.ready}online in {page.data.guild?.name ?? "this server"}{:else}<span class={TONE_TEXT.danger}>not connected to Discord</span>{/if}
 				· up {duration(o.health.uptimeSeconds)} ·
 			</span>
-			<a href="/settings#model" class="hover:text-foreground" title="The model decrees use. Change it in Settings.">{modelName(o.model.model)} · {effortPhrase(o.model.effort)} effort</a>
+			<a href={scopedPath("/settings#model")} class="hover:text-foreground" title="The model decrees use. Change it in Settings.">{modelName(o.model.model)} · {effortPhrase(o.model.effort)} effort</a>
 		{:else}
 			<Skeleton class="inline-block h-4 w-72 align-middle" />
 		{/if}
 	{/snippet}
 	{#snippet actions()}
 		<!-- Without a session to pick up, it would only be New task again. -->
-		{#if latest}<Button variant="outline" href={`/studio/${latest.id}`} title={`Pick up "${latest.title || "Untitled task"}"`}>Open Studio</Button>{/if}
-		<Button href="/studio" title="Write a task with Claude in the Studio"><Plus /> New task</Button>
+		{#if latest}<Button variant="outline" href={scopedPath(`/studio/${latest.id}`)} title={`Pick up "${latest.title || "Untitled task"}"`}>Open Studio</Button>{/if}
+		<Button href={scopedPath("/studio")} title="Write a task with Claude in the Studio"><Plus /> New task</Button>
 	{/snippet}
 </PageHeader>
 
@@ -136,7 +137,7 @@
 			{:else}
 				<QuietNote>
 					{NO_LIVE_TASKS}
-					{#snippet actions()}<Button variant="outline" size="sm" href="/studio"><Plus /> New task</Button>{/snippet}
+					{#snippet actions()}<Button variant="outline" size="sm" href={scopedPath("/studio")}><Plus /> New task</Button>{/snippet}
 				</QuietNote>
 			{/if}
 		</section>
@@ -168,7 +169,7 @@
 						{#each o.failedDecrees as decree (decree.id)}<li><DecreeRow {decree} failure /></li>{/each}
 						{#if unlisted > 0}
 							<li>
-								<a href="/decrees?status=error" class="block px-4 py-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground">
+								<a href={scopedPath("/decrees?status=error")} class="block px-4 py-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground">
 									and {unlisted} more in the last 24 hours →
 								</a>
 							</li>

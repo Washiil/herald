@@ -21,23 +21,27 @@ function leaving(url: string): Promise<never> {
  */
 export const load: LayoutLoad = async ({ fetch, url, untrack }) => {
 	const res = await fetch("/api/session", { credentials: "same-origin" });
-	if (res.status === 401) redirect(307, loginPath(untrack(() => url.pathname + url.search)));
+	if (res.status === 401) redirect(307, loginPath(untrack(() => url.pathname + url.search + location.hash)));
 	const body = res.ok ? ((await res.json().catch(() => null)) as SessionResponse | null) : null;
 	const user = body?.user ?? null;
 	const listed = await fetch("/api/fleet", { credentials: "same-origin" });
 	const servers = listed.ok ? ((await listed.json()) as FleetResponse) : [];
-	const [local, search] = untrack(() => [localPath(url.pathname), url.search]);
+	const [local, suffix] = untrack(() => [localPath(url.pathname), url.search + location.hash]);
 
 	const guild = servers.find((s) => s.id === guildId) ?? null;
 	if (!guild) {
 		const pick = pickServer(servers, lastServer.get());
-		if (pick) return leaving(scopedPath(local, { guild: pick.id }) + search);
+		if (pick) {
+			// A detail id or Studio task from an inaccessible server can mean something else in the fallback server.
+			if (guildId) return leaving(scopedPath("/", { guild: pick.id }));
+			return leaving(scopedPath(local, { guild: pick.id }) + suffix);
+		}
 		return { user, guild: null, servers };
 	}
 	lastServer.set(guild.id);
 	if (!viewAsId) return { user, guild, servers };
 
 	const viewed = user?.role === "monarch" && guild.status === "running" ? await api.get<SessionUser>("/api/me").catch(() => null) : null;
-	if (viewed?.role !== "courtier") return leaving(scopedPath(local, { guild: guild.id }) + search);
+	if (viewed?.role !== "courtier") return leaving(scopedPath(local, { guild: guild.id }) + suffix);
 	return { user: viewed, viewer: user, guild, servers };
 };

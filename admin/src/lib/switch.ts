@@ -22,6 +22,6 @@ export function viewAs(id: string, pathname = location.pathname): void {
 }
 
 /** Back to the monarch's own panel, on the very page that was open (they may see all of it). */
-export function stopViewing(pathname = location.pathname, search = location.search): void {
+export function stopViewing(pathname = location.pathname, search = location.search + location.hash): void {
 	openScope({ guild: guildId }, localPath(pathname), search);
 }

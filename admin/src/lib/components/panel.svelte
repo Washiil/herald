@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import ArrowRight from "@lucide/svelte/icons/arrow-right";
 	import type { Snippet } from "svelte";
 	import type { ClassValue } from "svelte/elements";
@@ -27,7 +28,7 @@
 		<h2 class="font-medium">{title}</h2>
 		{#if meta}<span class="truncate text-muted-foreground tabular-nums">{meta}</span>{/if}
 		{#if link}
-			<a href={link.href} class="ml-auto inline-flex shrink-0 items-center gap-1 text-muted-foreground hover:text-foreground">
+			<a href={scopedPath(link.href)} class="ml-auto inline-flex shrink-0 items-center gap-1 text-muted-foreground hover:text-foreground">
 				{link.label}
 				<ArrowRight class="size-3.5" />
 			</a>

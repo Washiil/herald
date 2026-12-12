@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import type { TaskDetail } from "$api";
 	import { lookOf, TASK_STATE_HINT, taskState } from "#lib/badges.ts";
 	import TaskActions from "#lib/components/task-actions.svelte";
@@ -14,5 +15,5 @@
 	<span class={["size-1.5 rounded-full", TONE_DOT[look.tone]]}></span>
 	<span class="text-foreground">{look.label}</span>
 </span>
-<a class="font-mono text-muted-foreground hover:text-foreground hover:underline" href={`/tasks/${task.id}`}>{task.id}</a>
+<a class="font-mono text-muted-foreground hover:text-foreground hover:underline" href={scopedPath(`/tasks/${task.id}`)}>{task.id}</a>
 <span class="-my-1 ml-auto [&_[data-slot=button]]:size-6"><TaskActions {task} /></span>

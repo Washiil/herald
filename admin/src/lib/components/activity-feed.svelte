@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { describe } from "#lib/activity.ts";
 	import { queries } from "#lib/queries.ts";
@@ -22,7 +23,7 @@
 				<li class="flex items-center gap-2">
 					<time class="shrink-0 text-xs text-muted-foreground tabular-nums" datetime={new Date(event.at).toISOString()}>{clock(event.at)}</time>
 					<span class="size-1.5 shrink-0 rounded-full" style:background-color={line.dot ?? "transparent"} aria-hidden="true"></span>
-					<a href={line.href} class={["truncate hover:underline", line.tone && TONE_TEXT[line.tone]]}>
+					<a href={line.href && scopedPath(line.href)} class={["truncate hover:underline", line.tone && TONE_TEXT[line.tone]]}>
 						{line.text}
 					</a>
 				</li>

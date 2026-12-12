@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import ArrowUp from "@lucide/svelte/icons/arrow-up";
 	import Search from "@lucide/svelte/icons/search";
 	import { SvelteSet } from "svelte/reactivity";
@@ -82,7 +83,7 @@
 
 {#snippet outcome(decree: DecreeSummary)}
 	<a
-		href={`/decrees/${decree.id}`}
+		href={scopedPath(`/decrees/${decree.id}`)}
 		class="group grid gap-1 rounded-lg border px-3 py-2 text-xs transition-colors hover:bg-accent/50"
 	>
 		<span class="flex flex-wrap items-center gap-x-2 gap-y-1">

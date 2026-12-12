@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import ArrowDownRight from "@lucide/svelte/icons/arrow-down-right";
 	import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
 	import type { Snippet } from "svelte";
@@ -31,7 +32,7 @@
 	const percent = (n: number) => `${Math.round(Math.abs(n) * 100)}%`;
 </script>
 
-<svelte:element this={href ? "a" : "div"} {href} class={["flex min-w-0 flex-col gap-1.5 bg-card p-4", href && "transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"]}>
+<svelte:element this={href ? "a" : "div"} href={href && scopedPath(href)} class={["flex min-w-0 flex-col gap-1.5 bg-card p-4", href && "transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"]}>
 	<span class="truncate text-muted-foreground">{label}</span>
 	<div class="flex items-end justify-between gap-3">
 		{#if value === undefined}

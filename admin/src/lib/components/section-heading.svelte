@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import ArrowRight from "@lucide/svelte/icons/arrow-right";
 	import type { Snippet } from "svelte";
 
@@ -12,7 +13,7 @@
 	<div class="ml-auto flex items-center gap-2">
 		{@render children?.()}
 		{#if link}
-			<a href={link.href} class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground">{link.label} <ArrowRight class="size-3.5" /></a>
+			<a href={scopedPath(link.href)} class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground">{link.label} <ArrowRight class="size-3.5" /></a>
 		{/if}
 	</div>
 </div>

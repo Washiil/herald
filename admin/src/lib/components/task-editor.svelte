@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { TaskEditResponse } from "$api";
 	import { action } from "#lib/actions.svelte.ts";
@@ -62,7 +63,7 @@
 			<StatusBadge kind="taskState" status={doing} title={TASK_STATE_HINT[doing]} />
 			<span class="w-full text-sm text-muted-foreground">
 				<span>Task <span class="font-mono">{t.id}</span></span>
-				<span>· owned by <a class="hover:underline" href={`/users/${t.owner.id}`}>{t.owner.name ?? t.owner.id}</a></span>
+				<span>· owned by <a class="hover:underline" href={scopedPath(`/users/${t.owner.id}`)}>{t.owner.name ?? t.owner.id}</a></span>
 				{#if t.command_id !== null}<span>· from decree <EntityLink kind="decree" id={t.command_id} /></span>{/if}
 			</span>
 		{/snippet}
@@ -83,7 +84,7 @@
 				<Save />{save.isPending ? "Saving…" : "Save"}
 			</Button>
 			<TaskActions task={t} labelled />
-			<Button variant="outline" href={`/studio?task=${t.id}`} title="Work on it with Claude, turn by turn"><CodeXml /> Open in Studio</Button>
+			<Button variant="outline" href={scopedPath(`/studio?task=${t.id}`)} data-sveltekit-preload-data="off" title="Work on it with Claude, turn by turn"><CodeXml /> Open in Studio</Button>
 		{/snippet}
 	</CodeWorkbench>
 {/if}

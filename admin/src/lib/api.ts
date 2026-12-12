@@ -69,7 +69,7 @@ const bodyOf = (res: Response): Promise<unknown> => res.json().catch(() => ({ er
 
 /** The ApiError for a failed response, once a 401 has sent the browser to the login page (unless told not to). */
 function refusal(res: Response, data: unknown, opts: RequestOptions): ApiError {
-	if (res.status === 401 && opts.onUnauthorized !== "throw") void goto(loginPath(location.pathname + location.search));
+	if (res.status === 401 && opts.onUnauthorized !== "throw") void goto(loginPath(location.pathname + location.search + location.hash));
 	return new ApiError(res.status, data as ApiErrorBody);
 }
 

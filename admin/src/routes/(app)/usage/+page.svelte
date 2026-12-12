@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import CalendarDays from "@lucide/svelte/icons/calendar-days";
 	import { createQuery } from "@tanstack/svelte-query";
 	import type { AnyColumn } from "#lib/columns.ts";
@@ -135,7 +136,7 @@
 						<ol class="divide-y">
 							{#each list.rows(u) as row, i (row.key)}
 								<li>
-									<a href={row.href} class="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
+									<a href={scopedPath(row.href)} class="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
 										<span class="w-4 shrink-0 text-right text-xs leading-5 text-faint tabular-nums">{i + 1}</span>
 										<span class="shrink-0 font-mono text-xs leading-5 text-muted-foreground">{row.id}</span>
 										<span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere" title={row.text}>{row.text}</span>

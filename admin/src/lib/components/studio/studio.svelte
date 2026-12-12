@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scopedPath } from "#lib/guild.ts";
 	import CircleAlert from "@lucide/svelte/icons/circle-alert";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { untrack } from "svelte";
@@ -28,7 +29,7 @@
 {#if error}
 	<EmptyState icon={CircleAlert} title="Couldn't open that in the Studio" class="flex-1">
 		{error}
-		{#snippet actions()}<Button href="/studio" variant="outline">Start a new task</Button>{/snippet}
+		{#snippet actions()}<Button href={scopedPath("/studio")} variant="outline">Start a new task</Button>{/snippet}
 	</EmptyState>
 {:else if opened === null || start}
 	<Desk {visit} {start} />
