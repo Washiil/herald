@@ -96,9 +96,9 @@
 		{/if}
 {/snippet}
 
-<Command.Dialog bind:open title="Go to" description="Jump to a page, a person or a task" filter={match}>
+<Command.Dialog bind:open class="top-[min(12svh,7rem)] p-2 sm:max-w-2xl sm:p-3" title="Go to" description="Jump to a page, a person or a task" filter={match}>
 	<Command.Input placeholder="Go to a page, a person or a task, or do something…" bind:value={search} />
-	<Command.List class="max-h-[min(28rem,60svh)]">
+	<Command.List class="max-h-[min(28rem,60svh,calc(80svh-6rem))]">
 		<Command.Empty>Nothing matches.</Command.Empty>
 		<!-- While searching, people and tasks come first: a name is what's usually looked for. -->
 		{#if searching}{@render entities()}{/if}
