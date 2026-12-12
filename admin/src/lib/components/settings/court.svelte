@@ -52,7 +52,7 @@
 <SettingsGroup
 	title="Members"
 	meta={users.data ? String(court.length) : undefined}
-	description="The monarch may grant each courtier extra powers, one by one (under Powers). A power holds in every server Herald is in, from the courtier's next Discord call: calls already queued still go out, so stop their task too when taking one away."
+	description="The monarch may grant each courtier extra powers, one by one (under Powers). Changes apply only in this server, starting with the courtier’s next Discord call. Queued calls still go out, so stop their task too when revoking a power."
 >
 	{#snippet actions()}
 		<MonarchOnly><Button variant="outline" size="sm" onclick={() => (appointing = true)}><UserPlus /> Appoint a courtier</Button></MonarchOnly>

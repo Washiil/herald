@@ -3,7 +3,7 @@ import type { Builtin } from "./types.ts";
 const INTRO = `**Herald** carries out plain-English decrees.
 
 **Decrees**
-In a server: \`@herald <decree>\`. In a DM: just type it.
+In a server: \`@herald <decree>\`. In a DM, send \`SERVER_ID <decree>\` or type the decree and pick a server.
 ⏳ working · ✅ done · ❌ failed · 🚫 declined (I'll DM you why)
 Courtiers may give only mild decrees: posting (as Herald or a persona), reading, reacting, buttons and polls, nicknames, timeouts and voice, and whatever powers the monarch grants them besides (\`court\` lists them).`;
 

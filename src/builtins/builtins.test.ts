@@ -55,7 +55,7 @@ test("help has aliases and explains DMs and the court", async () => {
   expect(await run("help")).toContain(
     "`code <task id>` — show the code a task runs\n`code [decree #]` — show the code a decree ran (default: the last one) 👑",
   );
-  expect(await run("help")).toContain("In a DM: just type it");
+  expect(await run("help")).toContain("In a DM, send `SERVER_ID <decree>` or type the decree and pick a server");
   expect(await run("help")).toContain("Courtiers may give only mild decrees");
   expect(await run("help")).toContain("and whatever powers the monarch grants them besides (`court` lists them)");
 });

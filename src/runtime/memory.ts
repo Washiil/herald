@@ -1,5 +1,5 @@
 /**
- * What Herald remembers about people: a few short notes on each person, kept across servers, of durable things said about
+ * What Herald remembers about people: a few short notes on each person, kept per server, of durable things said about
  * them (what they like to be called, their preferences, a running joke, their timezone), by themselves or by someone in
  * the court. Decrees save and drop them (the remember and forget tools, the forget built-in), the monarch edits them in the
  * panel, and code reads them (ctx.memory.of). A person's latest notes go into the context of every decree they give,
