@@ -97,7 +97,7 @@ Review appointments, channel IDs, custom SQL and task code. Herald disables acti
 
 Use [herald.example.toml](../herald.example.toml) for the full reference. Set `HERALD_CONFIG` to load a different file. Relative paths resolve from the project root.
 
-- **Model and effort** default to `claude-opus-5-5` and `medium`. Dashboard choices override these defaults per server until reset.
+- **Model and effort** are `claude-haiku-5-5` and `medium` in the example file. Haiku keeps costs low. Pick a stronger model for complex decrees. Dashboard choices override these defaults per server until reset.
 - **Blocked channels** in `channels.blocked_by_default` seed a new database once. Use `@herald block #staff` or Server settings for later changes.
 - **Inbox retention** defaults to 30 days through `admin.inbox_retention_days`, even if the dashboard is off.
 - **Standing instructions** come from [prompt.md](../prompt.md). The shipped instructions tell Claude to keep host details private. For personal instructions, set `prompt` to a private file under the ignored `data/` directory. A server's `guilds/<id>/prompt.md` in active storage replaces the default. Restart after changes. Instructions guide new decrees and cannot override permissions or change existing task code.
