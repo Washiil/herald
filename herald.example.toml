@@ -1,55 +1,55 @@
-# Herald's settings. Copy this file to herald.toml (which git ignores) and fill in monarch_id.
-# Secrets don't go here: DISCORD_TOKEN and ANTHROPIC_API_KEY stay in .env.
+# Herald's settings. Copy this file to herald.toml (Git ignores it) and set monarch_id.
+# Secrets go in .env, not here.
 
-# Your Discord user id (Developer Mode → right-click yourself → Copy User ID). Required.
+# Your Discord user ID. Required. Enable Developer Mode, then right-click your profile and choose Copy User ID.
 monarch_id = ""
 
-# Model and effort used for decrees and ctx.ai. Effort: low, medium, high, xhigh or max.
-# The admin panel's Settings can switch them while Herald runs; that choice is kept until you go back to these.
+# Default model and effort for Claude calls. Effort: low, medium, high, xhigh or max.
+# Server settings in the dashboard can override them per server until you reset them.
 model = "claude-haiku-5-5"
 effort = "medium"
 
-# Each guild gets a database in data_root/guilds/<id>/. DMs use an explicit ID or picker.
+# Storage root. Each server gets a database in data_root/guilds/<id>/.
 data_root = "data"
 
-# Legacy SQLite file for migration and your default system prompt (relative paths resolve from the project root).
+# Legacy single-database file, used only for migration. Relative paths resolve from the project root.
 db = "herald.db"
+# Standing instructions for Claude. Relative paths resolve from the project root.
 prompt = "prompt.md"
 
-# Boot without restoring tasks. HERALD_SAFE_MODE=1 in the environment does the same for one run.
+# Start without restoring tasks. HERALD_SAFE_MODE=1 does the same for one run.
 safe_mode = false
 
 # debug, info, warn or error.
 log_level = "info"
 
 [channels]
-# Channels Herald stays out of from the start (ids). Seeded once into a fresh database;
-# after that, use `@herald block #channel` and `@herald unblock #channel`.
+# Channel IDs to block from the start. Herald reads this list once, when it creates a server's database.
+# After that, use `@herald block #channel` and `@herald unblock #channel`.
 blocked_by_default = []
 
 [admin]
-# The admin panel: a web page for usage, users, messages to Herald, and task code.
-# Configure Discord below for HTTPS. For private token login only, set HERALD_ADMIN_TOKEN in .env.
+# The web dashboard for usage, people, the inbox and task code.
+# Use Discord login (below) for HTTPS access. For local token login, set HERALD_ADMIN_TOKEN in .env.
 enabled = false
-# Keep the plain HTTP listener on loopback behind a local HTTPS proxy.
+# Keep the plain HTTP listener on loopback. Use a local HTTPS proxy such as Tailscale Serve for remote access.
 host = "127.0.0.1"
 port = 8787
-# Days to keep the log of DMs and @mentions sent to Herald. Applies even with the panel off.
+# Days to keep DMs and mentions sent to Herald. Applies even when the dashboard is off.
 inbox_retention_days = 30
-# The panel's public address, an https origin without a path (what `tailscale serve` gives it). Discord sends people back
-# to it after they sign in, so it's never taken from a request. Needed for Discord login; empty means not set.
+# The dashboard's HTTPS origin, with no path. Example: https://herald.your-tailnet.ts.net
+# Discord login requires it. Discord returns people to this address after sign-in. Empty means not set.
 public_url = ""
-# Optional courtier ID for HERALD_ADMIN_COURTIER_TOKEN in private token mode.
-# Set both or neither; they must be in the court when signing in. Empty means off.
+# Optional courtier ID for HERALD_ADMIN_COURTIER_TOKEN in local token mode. Set both or neither.
+# The courtier must be in the court to sign in. Empty means off.
 courtier_login = ""
 
 [admin.discord]
-# Discord login disables both dashboard tokens. Courtiers can look, change their own tasks only,
-# and spend on Claude (the Studio, Ask, the copilot, triage) on Herald's model, charged to them.
-# It's on when client_id, public_url and DISCORD_CLIENT_SECRET (in .env) are all set; setting only some is an error.
-# In the Discord developer portal (OAuth2 -> Redirects) add: <public_url>/api/auth/discord/callback
+# Discord login turns on when client_id, public_url and DISCORD_CLIENT_SECRET (in .env) are all set.
+# Setting only some of them is an error. Discord login disables both dashboard tokens.
+# For what courtiers can see and change, read docs/dashboard.md.
+# In the Discord developer portal, add this redirect under OAuth2: <public_url>/api/auth/discord/callback
 client_id = ""
-# What people are asked to allow. Only `identify` is used (it says who signed in) and must stay in the list. Herald
-# revokes the access token right after and keeps nothing, so extra scopes would only lengthen the consent screen, and
-# Discord refuses the whole sign-in ("invalid_scope") over some scopes its docs list as open. Leave it at identify.
+# Herald uses only `identify` and revokes the access token right after sign-in. Keep this list as is.
+# Extra scopes only lengthen the consent screen, and Discord rejects some of them with "invalid_scope".
 scopes = ["identify"]
