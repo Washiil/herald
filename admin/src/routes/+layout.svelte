@@ -2,7 +2,7 @@
 	import "./layout.css";
 	import { QueryClientProvider } from "@tanstack/svelte-query";
 	import { ModeWatcher } from "mode-watcher";
-	import favicon from "#lib/assets/favicon.svg";
+	import favicon from "#lib/assets/herald.svg";
 	import { Toaster } from "#lib/components/ui/sonner/index.js";
 	import { queryClient } from "#lib/query-client.ts";
 	import type { LayoutProps } from "./$types";

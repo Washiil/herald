@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="admin/src/lib/assets/favicon.svg" width="64" height="64" alt="">
+  <img src="admin/src/lib/assets/herald.svg" width="64" height="64" alt="Herald trumpet with a red banner">
 </p>
 
 <h1 align="center">Herald</h1>

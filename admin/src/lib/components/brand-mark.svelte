@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
 	import { Avatar } from "bits-ui";
-	import favicon from "#lib/assets/favicon.svg";
+	import favicon from "#lib/assets/herald.svg";
 	import { queries } from "#lib/queries.ts";
 	import { cn } from "#lib/utils.js";
 
