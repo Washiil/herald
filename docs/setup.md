@@ -8,7 +8,7 @@ These steps assume a fresh installation on Linux with rootless Podman or Docker.
 
 Install Bun 1.4.5, Make and a local rootless container engine. Use a normal login with subordinate UID/GID mappings, cgroup v2, systemd and nftables support. On a Raspberry Pi use a 64-bit OS (`uname -m` should print `aarch64`).
 
-See the [Podman rootless tutorial](https://github.com/containers/podman/blob/main/docs/tutorials/rootless_tutorial.md) or [Docker rootless setup](https://docs.docker.com/engine/security/rootless/). Herald prefers Podman. Set `ENGINE=docker` or `ENGINE=podman` on any secure target to choose explicitly. Stick to one engine and user because each has separate storage.
+See the [Podman rootless tutorial](https://github.com/podman-container-tools/podman/blob/main/docs/tutorials/rootless_tutorial.md) or [Docker rootless setup](https://docs.docker.com/engine/security/rootless/). Herald prefers Podman. Set `ENGINE=docker` or `ENGINE=podman` on any secure target to choose explicitly. Use one engine and one user. Each has its own storage.
 
 Run these commands from the repository root.
 
@@ -26,7 +26,7 @@ The check builds both images and tests the network namespace, loopback port, Dis
 3. Under **General Information**, leave **Interactions Endpoint URL** empty so Herald receives button clicks and menu selections.
 4. In **OAuth2 → URL Generator**, choose the `bot` scope. For a first test, grant View Channels, Send Messages, Read Message History and Add Reactions. Open the generated URL to invite Herald to a test server.
 
-Grant more permissions as you need them. For example, renaming members requires Manage Nicknames and a role above the affected members. Review [Discord’s permission hierarchy](https://docs.discord.com/developers/topics/permissions) before granting moderation access. Administrator bypasses channel permission overrides.
+Grant more permissions as you need them. For example, renaming members requires Manage Nicknames and a role above the affected members. Review [Discord's permission hierarchy](https://docs.discord.com/developers/topics/permissions) before granting moderation access. Administrator bypasses channel permission overrides.
 
 ## 3. Configure Herald
 
@@ -41,7 +41,7 @@ Edit the existing entries in each file. Git ignores both files. Nonempty shell v
 | File | Setting | Value |
 |---|---|---|
 | [`.env`](../.env.example) | `DISCORD_TOKEN` | Your application's bot token |
-| | `ANTHROPIC_API_KEY` | A dedicated key for Herald |
+| | `ANTHROPIC_API_KEY` | A dedicated key for Herald. Containers require it. |
 | [`herald.toml`](../herald.example.toml) | `monarch_id` | Your Discord user ID, in quotes. Enable Developer Mode and right-click your profile to copy it. |
 
 Leave the dashboard disabled for now. Keep `admin.host` set to `127.0.0.1`.
@@ -67,7 +67,7 @@ Press **Ctrl+C** to stop. Herald saves task progress and restores active tasks o
 
 Both HTTPS modes require [Discord sign-in](dashboard.md#discord-sign-in). The launcher never publishes Vite through these modes.
 
-**Native modes run generated code with your operating system account’s access.** Native installs and hot reload require Node.js 24 and `bun install --frozen-lockfile`. Native installs can use `ant auth login` instead of an API key. The container launcher never mounts your login profile.
+**Native modes run generated code with your operating system account's access.** Native installs and hot reload require Node.js 24 and `bun install --frozen-lockfile`. Native installs can use `ant auth login` instead of an API key. The container launcher never mounts your login profile.
 
 For hot reload, open `http://127.0.0.1:5173`. The launcher uses a separate random API port and prints a temporary monarch token. If output is redirected, it prints the location of an owner-only token file instead. The token expires on shutdown.
 
@@ -76,7 +76,7 @@ For hot reload, open `http://127.0.0.1:5173`. The launcher uses a separate rando
 Stop Herald before a backup or migration. Keep a copy outside the repository and protect it like a credential.
 
 - **Native storage** lives in `data_root`. Back up the whole directory, including the registry `herald.db`, per-server databases in `guilds/<id>/`, SQLite sidecars and prompt overrides.
-- **Container storage** lives in the engine’s named volume `herald-data`, mounted at `/data`. Back up this volume using the same engine and user. Monitor disk usage because the volume has no size quota.
+- **Container storage** lives in the engine's named volume `herald-data`, mounted at `/data`. Back up this volume using the same engine and user. Monitor disk usage because the volume has no size quota.
 - **Moving from native to containers** requires `make secure-import` once, before starting the container. It copies the registry, sidecars and guild directories into an empty volume. The host directory and volume then evolve independently. Skip this step for a fresh installation.
 
 ### Upgrading a single-database installation
@@ -100,7 +100,7 @@ Use [herald.example.toml](../herald.example.toml) for the full reference. Set `H
 - **Model and effort** default to `claude-opus-5-5` and `medium`. Dashboard choices override these defaults per server until reset.
 - **Blocked channels** in `channels.blocked_by_default` seed a new database once. Use `@herald block #staff` or Server settings for later changes.
 - **Inbox retention** defaults to 30 days through `admin.inbox_retention_days`, even if the dashboard is off.
-- **Standing instructions** come from [prompt.md](../prompt.md). The shipped instructions tell Claude to keep host details private. For personal instructions, set `prompt` to a private file under the ignored `data/` directory. A server’s `guilds/<id>/prompt.md` in active storage replaces the default. Restart after changes. Instructions guide new decrees and cannot override permissions or change existing task code.
+- **Standing instructions** come from [prompt.md](../prompt.md). The shipped instructions tell Claude to keep host details private. For personal instructions, set `prompt` to a private file under the ignored `data/` directory. A server's `guilds/<id>/prompt.md` in active storage replaces the default. Restart after changes. Instructions guide new decrees and cannot override permissions or change existing task code.
 
 ## Troubleshooting
 
@@ -111,7 +111,7 @@ Use [herald.example.toml](../herald.example.toml) for the full reference. Set `H
 
 ### Missing memory.max
 
-If `crun` cannot open `memory.max`, the container runtime could not set the memory limit. A subsequent `tar` broken pipe or connection reset means the importer never started extracting that archive. Keep the original data and the volume. The offline importer now uses a per-process address-space limit and can copy data without the memory controller. The bot and firewall still need it.
+If `crun` cannot open `memory.max`, the container runtime could not set the memory limit. A subsequent `tar` broken pipe or connection reset means the importer never started extracting that archive. Keep the original data and the volume. The offline importer uses a per-process address-space limit, so it can copy data without the memory controller. The bot and firewall still need it.
 
 Run both checks on the machine that runs Podman, as the same user as Herald.
 
@@ -120,9 +120,9 @@ cat /sys/fs/cgroup/cgroup.controllers
 cat "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"
 ```
 
-- **First file missing** — check that the host uses cgroup v2.
-- **First line lacks `memory`** — on Raspberry Pi OS, back up the active [kernel command line file](https://www.raspberrypi.com/documentation/computers/configuration.html#configure-the-kernel-command-line), usually `/boot/firmware/cmdline.txt` (older systems use `/boot/cmdline.txt`). Append [`cgroup_memory=1 cgroup_enable=memory`](https://docs.k3s.io/installation/requirements?os=pi) to the existing single line, separated by a space. Preserve all other boot parameters. Reboot and check again.
-- **Only the user service lacks `memory`** — check [Podman's systemd delegation instructions](https://github.com/podman-container-tools/podman/blob/main/troubleshooting.md). A systemd service override for `user@$(id -u).service` can delegate `memory pids cpu` under `[Service]` with `Delegate=memory pids cpu`. Preserve any other delegated controllers. Restart the user session or reboot.
-- **Both include `memory`** — check `podman info` for the cgroup version and manager. Run from a normal user login with systemd. Avoid changing boot parameters in this case.
+- **First file missing.** Check that the host uses cgroup v2.
+- **First line lacks `memory`.** On Raspberry Pi OS, back up the active [kernel command line file](https://www.raspberrypi.com/documentation/computers/configuration.html#configure-the-kernel-command-line), usually `/boot/firmware/cmdline.txt` (older systems use `/boot/cmdline.txt`). Append [`cgroup_memory=1 cgroup_enable=memory`](https://docs.k3s.io/installation/requirements?os=pi) to the existing single line, separated by a space. Preserve all other boot parameters. Reboot and check again.
+- **Only the user service lacks `memory`.** Check [Podman's systemd delegation instructions](https://github.com/podman-container-tools/podman/blob/main/troubleshooting.md). A systemd service override for `user@$(id -u).service` can delegate `memory pids cpu` under `[Service]` with `Delegate=memory pids cpu`. Preserve any other delegated controllers. Restart the user session or reboot.
+- **Both include `memory`.** Check `podman info` for the cgroup version and manager. Run from a normal user login with systemd. Avoid changing boot parameters in this case.
 
 Stop any running Herald instance, then run `make secure-check`. Retry `make secure-import` only if you still need to import a stopped installation into an empty volume.
