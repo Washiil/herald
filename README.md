@@ -15,9 +15,9 @@
   <a href="docs/commands.md#safety-and-privacy">Safety &amp; privacy</a>
 </p>
 
-> **@herald** Every Friday at 5pm UTC, post a poll in **#books** with this week’s nominations.
+> **@herald** Every Friday at 5pm UTC, post a poll in **#books** with this week's nominations.
 
-Claude writes the discord.js code and Herald runs it. Reply to your request with “make that Thursday” to change the schedule. Herald saves the task and its progress, so it picks up where it left off after a restart.
+Claude writes the discord.js code and Herald runs it. To change the schedule, reply to your request with "make that Thursday". Herald saves each task and its state, so tasks continue after a restart.
 
 [![Herald dashboard showing three running tasks and a month of estimated Claude spending for a sample book club](docs/dashboard.png)](docs/dashboard.md)
 
@@ -33,9 +33,9 @@ Claude writes the discord.js code and Herald runs it. Reply to your request with
 
 ## Run Herald
 
-The [setup guide](docs/setup.md) walks you through installing rootless Podman or Docker, inviting your bot and setting your Discord and Anthropic credentials. You’ll need Linux, Bun and Make.
+You need Linux, Bun, Make and rootless Podman or Docker. The [setup guide](docs/setup.md) covers the install, the bot invite and your Discord and Anthropic keys.
 
-Once configured, start Herald from the project root.
+After setup, start Herald from the project root:
 
 ```sh
 make secure
