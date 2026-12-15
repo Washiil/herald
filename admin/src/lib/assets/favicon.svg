@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Herald</title><rect width="64" height="64" rx="14" fill="#0a0a0b"/><rect x="17" y="12" width="4" height="42" rx="2" fill="#ededef"/><path d="M21 14h26l-7 9 7 9H21z" fill="#e5484d"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+	<title>Herald</title>
+	<rect width="64" height="64" rx="14" fill="#0a0a0b"/>
+	<path fill="#e5484d" d="M30 33l1-.25V28l3-.75V32l6-1.5V26l3-.75v4.5l1-.25V52l-7-6.5L30 52Z"/>
+	<g fill="#ededef" transform="rotate(-15 32 28)">
+		<path fill-rule="evenodd" d="M26 34a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-3.5 0a4.5 4.5 0 1 0-9 0 4.5 4.5 0 1 0 9 0Z"/>
+		<path fill-rule="evenodd" d="M7 25q0-2 2-2c2 0 1 3 5 3h17c13 0 16-8 21-8 6 0 6 20 0 20-5 0-8-8-21-8H14c-4 0-3 3-5 3q-2 0-2-2Zm45-4c-2.6 0-2.6 14 0 14s2.6-14 0-14Z"/>
+	</g>
+</svg>

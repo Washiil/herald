@@ -5,7 +5,7 @@
 	import { queries } from "#lib/queries.ts";
 	import { cn } from "#lib/utils.js";
 
-	/** Herald's mark: its own picture on Discord, or the favicon's pennant until that's known (or if it has none, or it won't load). */
+	/** Herald's mark: its own picture on Discord, or the favicon's trumpet until that's known (or if it has none, or it won't load). */
 	let { class: className }: { class?: string } = $props();
 	const bot = createQuery(() => queries.bot());
 </script>
